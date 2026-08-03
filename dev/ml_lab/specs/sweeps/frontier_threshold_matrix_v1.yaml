@@ -1,0 +1,12 @@
+schema_version: v1
+title: Frontier Threshold Matrix
+sweep_id: frontier_threshold_matrix_v1
+base_pipeline: frontier_buy_binary_single_stage_v1
+variants:
+  - id: threshold_040
+    overrides:
+      final_decision.threshold: 0.4
+  - id: threshold_050
+    overrides:
+      final_decision.threshold: 0.5
+comparison_baseline: frontier_buy_binary_single_stage_v1

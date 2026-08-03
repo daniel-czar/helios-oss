@@ -1,0 +1,804 @@
+{
+  "$defs": {
+    "ColumnValueSampleWeightSpec": {
+      "additionalProperties": false,
+      "description": "Describe row weights derived from one stage-frame column.",
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "default_weight": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Default Weight",
+          "type": "number"
+        },
+        "missing_weight": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing Weight"
+        },
+        "weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "minProperties": 1,
+          "title": "Weights",
+          "type": "object"
+        }
+      },
+      "required": [
+        "column",
+        "weights"
+      ],
+      "title": "ColumnValueSampleWeightSpec",
+      "type": "object"
+    },
+    "FeatureColumnSpec": {
+      "additionalProperties": false,
+      "description": "Describe one feature column.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "title": "FeatureColumnSpec",
+      "type": "object"
+    },
+    "PreprocessingPolicySpec": {
+      "additionalProperties": false,
+      "description": "Describe preprocessing rules attached to a feature frame.",
+      "properties": {
+        "fit_on_train_only": {
+          "default": true,
+          "title": "Fit On Train Only",
+          "type": "boolean"
+        },
+        "imputation": {
+          "default": "none",
+          "enum": [
+            "none",
+            "zero",
+            "median"
+          ],
+          "title": "Imputation",
+          "type": "string"
+        },
+        "normalize": {
+          "default": false,
+          "title": "Normalize",
+          "type": "boolean"
+        }
+      },
+      "title": "PreprocessingPolicySpec",
+      "type": "object"
+    },
+    "ResearchFamilyFeatureProfileSpec": {
+      "additionalProperties": false,
+      "description": "Describe one generated feature-frame profile across cutoffs.",
+      "properties": {
+        "aggregation_windows": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aggregation Windows",
+          "type": "array"
+        },
+        "feature_columns": {
+          "items": {
+            "$ref": "#/$defs/FeatureColumnSpec"
+          },
+          "minItems": 1,
+          "title": "Feature Columns",
+          "type": "array"
+        },
+        "feature_frame_id_template": {
+          "title": "Feature Frame Id Template",
+          "type": "string"
+        },
+        "preprocessing": {
+          "$ref": "#/$defs/PreprocessingPolicySpec"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "title_template": {
+          "title": "Title Template",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "feature_frame_id_template",
+        "title_template",
+        "feature_columns"
+      ],
+      "title": "ResearchFamilyFeatureProfileSpec",
+      "type": "object"
+    },
+    "ResearchFamilyKMeansProfileSpec": {
+      "additionalProperties": false,
+      "description": "Describe one generated K-means reference pipeline profile across cutoffs.",
+      "properties": {
+        "centroid_distance_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "kmeans_centroid_dist",
+          "title": "Centroid Distance Prefix"
+        },
+        "cluster_label_column": {
+          "default": "kmeans_cluster_id",
+          "title": "Cluster Label Column",
+          "type": "string"
+        },
+        "evaluation_metrics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evaluation Metrics",
+          "type": "array"
+        },
+        "evaluator_stage_id": {
+          "default": "kmeans_eval",
+          "title": "Evaluator Stage Id",
+          "type": "string"
+        },
+        "feature_profile_id": {
+          "title": "Feature Profile Id",
+          "type": "string"
+        },
+        "input_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Input Columns",
+          "type": "array"
+        },
+        "margin_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "kmeans_margin",
+          "title": "Margin Column"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "nearest_distance_column": {
+          "default": "kmeans_nearest_distance",
+          "title": "Nearest Distance Column",
+          "type": "string"
+        },
+        "output_head_id": {
+          "default": "buy_binary",
+          "title": "Output Head Id",
+          "type": "string"
+        },
+        "overlay_label_field": {
+          "title": "Overlay Label Field",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "pipeline_evaluator_stage_id": {
+          "default": "pipeline_eval",
+          "title": "Pipeline Evaluator Stage Id",
+          "type": "string"
+        },
+        "pipeline_id_template": {
+          "title": "Pipeline Id Template",
+          "type": "string"
+        },
+        "prediction_stage_id": {
+          "default": "buy_stage",
+          "title": "Prediction Stage Id",
+          "type": "string"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "sidecar_sink": {
+          "default": "stage_evaluator_only",
+          "enum": [
+            "run_local",
+            "stage_evaluator_only"
+          ],
+          "title": "Sidecar Sink",
+          "type": "string"
+        },
+        "task_profile_id": {
+          "title": "Task Profile Id",
+          "type": "string"
+        },
+        "title_template": {
+          "title": "Title Template",
+          "type": "string"
+        },
+        "training_policy": {
+          "$ref": "#/$defs/TrainingPolicySpec"
+        },
+        "transform_id_template": {
+          "title": "Transform Id Template",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "pipeline_id_template",
+        "title_template",
+        "feature_profile_id",
+        "task_profile_id",
+        "model_id",
+        "transform_id_template",
+        "input_columns",
+        "overlay_label_field",
+        "training_policy"
+      ],
+      "title": "ResearchFamilyKMeansProfileSpec",
+      "type": "object"
+    },
+    "ResearchFamilyPipelineProfileSpec": {
+      "additionalProperties": false,
+      "description": "Describe one generated single-stage pipeline profile across cutoffs.",
+      "properties": {
+        "decision_stage_id": {
+          "default": "final_decision",
+          "title": "Decision Stage Id",
+          "type": "string"
+        },
+        "decision_threshold_ge": {
+          "default": 0.5,
+          "title": "Decision Threshold Ge",
+          "type": "number"
+        },
+        "evaluator_stage_id": {
+          "default": "end_to_end_eval",
+          "title": "Evaluator Stage Id",
+          "type": "string"
+        },
+        "feature_profile_id": {
+          "title": "Feature Profile Id",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "output_head_id": {
+          "default": "buy_binary",
+          "title": "Output Head Id",
+          "type": "string"
+        },
+        "pipeline_id_template": {
+          "title": "Pipeline Id Template",
+          "type": "string"
+        },
+        "prediction_stage_id": {
+          "default": "buy_stage",
+          "title": "Prediction Stage Id",
+          "type": "string"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "task_profile_id": {
+          "title": "Task Profile Id",
+          "type": "string"
+        },
+        "title_template": {
+          "title": "Title Template",
+          "type": "string"
+        },
+        "training_policy": {
+          "$ref": "#/$defs/TrainingPolicySpec"
+        }
+      },
+      "required": [
+        "profile_id",
+        "pipeline_id_template",
+        "title_template",
+        "feature_profile_id",
+        "task_profile_id",
+        "model_id",
+        "training_policy"
+      ],
+      "title": "ResearchFamilyPipelineProfileSpec",
+      "type": "object"
+    },
+    "ResearchFamilySplitPartitionSpec": {
+      "additionalProperties": false,
+      "description": "Describe a generated seeded split partition for a research family.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ratio": {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Ratio",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "ratio"
+      ],
+      "title": "ResearchFamilySplitPartitionSpec",
+      "type": "object"
+    },
+    "ResearchFamilySplitProfileSpec": {
+      "additionalProperties": false,
+      "description": "Describe the label-rooted split sibling generated for a family.",
+      "properties": {
+        "label_view_id": {
+          "title": "Label View Id",
+          "type": "string"
+        },
+        "partitions": {
+          "items": {
+            "$ref": "#/$defs/ResearchFamilySplitPartitionSpec"
+          },
+          "minItems": 1,
+          "title": "Partitions",
+          "type": "array"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "split_id": {
+          "title": "Split Id",
+          "type": "string"
+        },
+        "stratify_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stratify Fields",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "split_id",
+        "title",
+        "seed",
+        "partitions",
+        "label_view_id"
+      ],
+      "title": "ResearchFamilySplitProfileSpec",
+      "type": "object"
+    },
+    "ResearchFamilyTaskProfileSpec": {
+      "additionalProperties": false,
+      "description": "Describe one generated supervised task profile across cutoffs.",
+      "properties": {
+        "default_output_kind": {
+          "enum": [
+            "binary_score",
+            "multiclass_distribution",
+            "regression_value",
+            "rank_score",
+            "anomaly_score",
+            "prediction_set"
+          ],
+          "title": "Default Output Kind",
+          "type": "string"
+        },
+        "evaluation_metrics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evaluation Metrics",
+          "type": "array"
+        },
+        "framing": {
+          "enum": [
+            "discriminator",
+            "estimator",
+            "anomaly_screen"
+          ],
+          "title": "Framing",
+          "type": "string"
+        },
+        "label_role": {
+          "enum": [
+            "target",
+            "filter",
+            "auxiliary",
+            "none"
+          ],
+          "title": "Label Role",
+          "type": "string"
+        },
+        "prevalence_interpretation": {
+          "default": "enriched_dataset",
+          "enum": [
+            "enriched_dataset",
+            "rebased_live",
+            "none"
+          ],
+          "title": "Prevalence Interpretation",
+          "type": "string"
+        },
+        "primary_metric": {
+          "title": "Primary Metric",
+          "type": "string"
+        },
+        "profile_id": {
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "supervision_mode": {
+          "enum": [
+            "supervised",
+            "weakly_supervised",
+            "unsupervised"
+          ],
+          "title": "Supervision Mode",
+          "type": "string"
+        },
+        "target_definition_template": {
+          "title": "Target Definition Template",
+          "type": "string"
+        },
+        "target_field_template": {
+          "title": "Target Field Template",
+          "type": "string"
+        },
+        "target_kind": {
+          "enum": [
+            "binary",
+            "multiclass",
+            "regression",
+            "ranking"
+          ],
+          "title": "Target Kind",
+          "type": "string"
+        },
+        "task_id_template": {
+          "title": "Task Id Template",
+          "type": "string"
+        },
+        "title_template": {
+          "title": "Title Template",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "task_id_template",
+        "title_template",
+        "framing",
+        "supervision_mode",
+        "label_role",
+        "target_kind",
+        "target_field_template",
+        "target_definition_template",
+        "default_output_kind",
+        "primary_metric",
+        "evaluation_metrics"
+      ],
+      "title": "ResearchFamilyTaskProfileSpec",
+      "type": "object"
+    },
+    "SampleWeightingSpec": {
+      "additionalProperties": false,
+      "description": "Describe optional stage-local sample weighting for model fits.",
+      "properties": {
+        "column_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnValueSampleWeightSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mode": {
+          "default": "none",
+          "enum": [
+            "none",
+            "balanced_binary",
+            "column_value",
+            "balanced_binary_x_column_value"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "title": "SampleWeightingSpec",
+      "type": "object"
+    },
+    "TrainingPolicySpec": {
+      "additionalProperties": false,
+      "description": "Describe how a stage should train with respect to leakage.",
+      "properties": {
+        "final_refit": {
+          "default": true,
+          "title": "Final Refit",
+          "type": "boolean"
+        },
+        "group_key": {
+          "default": "pool_address",
+          "title": "Group Key",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "full_fit",
+            "oof_kfold"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "n_splits": {
+          "anyOf": [
+            {
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Splits"
+        },
+        "sample_weighting": {
+          "$ref": "#/$defs/SampleWeightingSpec"
+        },
+        "stratify_field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stratify Field"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "TrainingPolicySpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe one non-loaded research family source.",
+  "properties": {
+    "base_representation_id": {
+      "title": "Base Representation Id",
+      "type": "string"
+    },
+    "cutoff_minutes": {
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 1,
+      "title": "Cutoff Minutes",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "family_id": {
+      "title": "Family Id",
+      "type": "string"
+    },
+    "feature_profiles": {
+      "items": {
+        "$ref": "#/$defs/ResearchFamilyFeatureProfileSpec"
+      },
+      "minItems": 1,
+      "title": "Feature Profiles",
+      "type": "array"
+    },
+    "kmeans_profiles": {
+      "items": {
+        "$ref": "#/$defs/ResearchFamilyKMeansProfileSpec"
+      },
+      "title": "Kmeans Profiles",
+      "type": "array"
+    },
+    "label_view_id": {
+      "title": "Label View Id",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "pipeline_profiles": {
+      "items": {
+        "$ref": "#/$defs/ResearchFamilyPipelineProfileSpec"
+      },
+      "minItems": 1,
+      "title": "Pipeline Profiles",
+      "type": "array"
+    },
+    "renderer_id": {
+      "const": "research_family_renderer_v1",
+      "default": "research_family_renderer_v1",
+      "title": "Renderer Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "split_profile": {
+      "$ref": "#/$defs/ResearchFamilySplitProfileSpec"
+    },
+    "target_recipe_id": {
+      "title": "Target Recipe Id",
+      "type": "string"
+    },
+    "task_profiles": {
+      "items": {
+        "$ref": "#/$defs/ResearchFamilyTaskProfileSpec"
+      },
+      "minItems": 1,
+      "title": "Task Profiles",
+      "type": "array"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "family_id",
+    "dataset_id",
+    "export_id",
+    "label_view_id",
+    "target_recipe_id",
+    "base_representation_id",
+    "cutoff_minutes",
+    "split_profile",
+    "feature_profiles",
+    "task_profiles",
+    "pipeline_profiles"
+  ],
+  "title": "ResearchFamilySpec",
+  "type": "object"
+}

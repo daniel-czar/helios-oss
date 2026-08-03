@@ -1,0 +1,115 @@
+schema_version: v1
+title: Frontier Buy Cutoff Proving Family V1
+family_id: frontier_buy_cutoff_proving_v1
+renderer_id: research_family_renderer_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v2
+label_view_id: research_label_matrix_v1
+target_recipe_id: r_realizable_60s_v1
+base_representation_id: dense_grid_15s_v1
+cutoff_minutes:
+  - 2
+  - 15
+split_profile:
+  split_id: pool_split_seed42_research_label_matrix_v1
+  title: Pool-Level Seed Split For Research Label Matrix V1
+  seed: 42
+  partitions:
+    - name: train
+      ratio: 0.7
+    - name: validation
+      ratio: 0.15
+    - name: test
+      ratio: 0.15
+  label_view_id: research_label_matrix_v1
+  stratify_fields: []
+feature_profiles:
+  - profile_id: frontier_buy
+    feature_frame_id_template: frontier_t{cutoff}_research_buy_v1
+    title_template: Frontier T{cutoff} Research Buy Feature Frame V1
+    aggregation_windows:
+      - 15s
+      - 60s
+      - 300s
+    feature_columns:
+      - name: pool_age_seconds
+        source: dense_grid_15s_v1
+        description: Pool age at cutoff
+      - name: liquidity_usd
+        source: dense_grid_15s_v1
+        description: Liquidity at cutoff
+      - name: volume_15s
+        source: dense_grid_15s_v1
+        description: Recent swap volume
+    preprocessing:
+      normalize: false
+      imputation: median
+      fit_on_train_only: true
+task_profiles:
+  - profile_id: buy_binary
+    task_id_template: buy_binary_t{cutoff}_research_v1
+    title_template: Buy Binary Research Task T{cutoff} V1
+    framing: discriminator
+    supervision_mode: supervised
+    label_role: target
+    target_kind: binary
+    target_field_template: r_realizable_60s_at_{cutoff}min
+    target_definition_template: r_realizable_60s_at_{cutoff}min >= 2.0
+    default_output_kind: binary_score
+    primary_metric: average_precision
+    evaluation_metrics:
+      - average_precision
+      - roc_auc
+      - top_k_precision
+    prevalence_interpretation: enriched_dataset
+pipeline_profiles:
+  - profile_id: single_stage
+    pipeline_id_template: frontier_buy_binary_single_stage_t{cutoff}_research_v1
+    title_template: Frontier Buy Binary Single Stage T{cutoff} Research V1
+    feature_profile_id: frontier_buy
+    task_profile_id: buy_binary
+    model_id: lgbm_buy_v1
+    prediction_stage_id: buy_stage
+    output_head_id: buy_binary
+    decision_stage_id: final_decision
+    evaluator_stage_id: end_to_end_eval
+    decision_threshold_ge: 0.5
+    training_policy:
+      mode: oof_kfold
+      n_splits: 5
+      group_key: pool_address
+      final_refit: true
+kmeans_profiles:
+  - profile_id: kmeans_single_stage
+    pipeline_id_template: frontier_buy_kmeans_single_stage_t{cutoff}_research_v1
+    title_template: Frontier Buy KMeans Single Stage T{cutoff} Research V1
+    feature_profile_id: frontier_buy
+    task_profile_id: buy_binary
+    model_id: lgbm_buy_v1
+    prediction_stage_id: buy_stage
+    output_head_id: buy_binary
+    evaluator_stage_id: kmeans_eval
+    pipeline_evaluator_stage_id: pipeline_eval
+    transform_id_template: buy_kmeans_t{cutoff}_research_v1
+    input_columns:
+      - pool_age_seconds
+      - liquidity_usd
+      - volume_15s
+    params:
+      n_clusters: 4
+      random_state: 42
+      input_scaling: zscore_train_only
+    nearest_distance_column: kmeans_nearest_distance
+    margin_column: kmeans_margin
+    centroid_distance_prefix: kmeans_centroid_dist
+    cluster_label_column: kmeans_cluster_id
+    overlay_label_field: scam_blacklist_flag
+    sidecar_sink: stage_evaluator_only
+    training_policy:
+      mode: oof_kfold
+      n_splits: 5
+      group_key: pool_address
+      final_refit: true
+    evaluation_metrics:
+      - average_precision
+      - roc_auc

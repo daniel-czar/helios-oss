@@ -1,0 +1,68 @@
+{
+  "family_id": "fresh_pumpswap_tn_cutoff_proving_v1",
+  "outputs": [
+    {
+      "family": "features",
+      "path": "features/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_t2_research_buy_v1.yaml",
+      "sha256": "aa8d0d1d3a1d8d171254ea380dc58be133c230d0fc7fff56032f3338c74bf5b3",
+      "spec_id": "fresh_pumpswap_t2_research_buy_v1"
+    },
+    {
+      "family": "features",
+      "path": "features/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_t3_research_buy_v1.yaml",
+      "sha256": "0088f1559eae8a2b85370e78dce0ac37051da30454c048a3e441172ff090f98a",
+      "spec_id": "fresh_pumpswap_t3_research_buy_v1"
+    },
+    {
+      "family": "features",
+      "path": "features/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_t5_research_buy_v1.yaml",
+      "sha256": "ad978819a3e4d5d1de417fb41f6840a583b3b45b6fd0177ac960e6d11f52fad3",
+      "spec_id": "fresh_pumpswap_t5_research_buy_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_buy_binary_single_stage_t2_research_v1.yaml",
+      "sha256": "eca54f9d967407947a47be6be3c357b33861099e3c75199c28073a984af2b9ea",
+      "spec_id": "fresh_pumpswap_buy_binary_single_stage_t2_research_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_buy_binary_single_stage_t3_research_v1.yaml",
+      "sha256": "61b696b4f3c48f43a5f1985a89a55633677a166264eb7e6c6d2284d458747617",
+      "spec_id": "fresh_pumpswap_buy_binary_single_stage_t3_research_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_buy_binary_single_stage_t5_research_v1.yaml",
+      "sha256": "3cf3a0181b78bb07ea1b8c7fcbb517144bd7dfec3ceeba87a7c73e72dbfd0415",
+      "spec_id": "fresh_pumpswap_buy_binary_single_stage_t5_research_v1"
+    },
+    {
+      "family": "splits",
+      "path": "splits/generated/fresh_pumpswap_tn_cutoff_proving_v1/pool_split_seed42_fresh_pumpswap_tn_label_matrix_v1.yaml",
+      "sha256": "e7c7dc92f74560bc6fbdb2e5498d5ae525c0914834c931be4aa909f3e661fe60",
+      "spec_id": "pool_split_seed42_fresh_pumpswap_tn_label_matrix_v1"
+    },
+    {
+      "family": "tasks",
+      "path": "tasks/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_buy_binary_t2_research_v1.yaml",
+      "sha256": "7ebe803bbc7180d8e5f846a355051e6d316c6d3078b2a698de587f9a339beacc",
+      "spec_id": "fresh_pumpswap_buy_binary_t2_research_v1"
+    },
+    {
+      "family": "tasks",
+      "path": "tasks/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_buy_binary_t3_research_v1.yaml",
+      "sha256": "f76ddc275d0bc620a5d82e6b34e0a68adeb946095a207806cac10bd1e5ad49fe",
+      "spec_id": "fresh_pumpswap_buy_binary_t3_research_v1"
+    },
+    {
+      "family": "tasks",
+      "path": "tasks/generated/fresh_pumpswap_tn_cutoff_proving_v1/fresh_pumpswap_buy_binary_t5_research_v1.yaml",
+      "sha256": "c1ce64467dae6d6a7eb288f8dac03d3843bbcf3f16c1be4008456d5a09eb83f5",
+      "spec_id": "fresh_pumpswap_buy_binary_t5_research_v1"
+    }
+  ],
+  "renderer_id": "research_family_renderer_v1",
+  "schema_version": "v1",
+  "source_fingerprint": "0b0a1fa4402f6176f85264379c81f9822b7f4774e86de815faaaf2605ec67692"
+}

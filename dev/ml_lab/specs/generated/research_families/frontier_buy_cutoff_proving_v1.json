@@ -1,0 +1,62 @@
+{
+  "family_id": "frontier_buy_cutoff_proving_v1",
+  "outputs": [
+    {
+      "family": "features",
+      "path": "features/generated/frontier_buy_cutoff_proving_v1/frontier_t15_research_buy_v1.yaml",
+      "sha256": "9ceda31d195c70916c02329fabcc51731f1d7db79f53e99887ec730d6f2f267f",
+      "spec_id": "frontier_t15_research_buy_v1"
+    },
+    {
+      "family": "features",
+      "path": "features/generated/frontier_buy_cutoff_proving_v1/frontier_t2_research_buy_v1.yaml",
+      "sha256": "bf7228fb7bfd68911bc1b069c9e9afbc01db3399d7f1abf27860c88e57ed938f",
+      "spec_id": "frontier_t2_research_buy_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/frontier_buy_cutoff_proving_v1/frontier_buy_binary_single_stage_t15_research_v1.yaml",
+      "sha256": "78dcd672688f8f864955ad81c897e8b1097c1104cd3f3aa0004476417f3f5a6a",
+      "spec_id": "frontier_buy_binary_single_stage_t15_research_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/frontier_buy_cutoff_proving_v1/frontier_buy_binary_single_stage_t2_research_v1.yaml",
+      "sha256": "bb80806d92adf4672379ffa03b56e4a29606d76c14c6a1249b26b8613334f77d",
+      "spec_id": "frontier_buy_binary_single_stage_t2_research_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/frontier_buy_cutoff_proving_v1/frontier_buy_kmeans_single_stage_t15_research_v1.yaml",
+      "sha256": "c042d49d1f0cf9f0847df7775b4dff41746a7b59f5f360f1e2d28947b1c7c3ad",
+      "spec_id": "frontier_buy_kmeans_single_stage_t15_research_v1"
+    },
+    {
+      "family": "pipelines",
+      "path": "pipelines/generated/frontier_buy_cutoff_proving_v1/frontier_buy_kmeans_single_stage_t2_research_v1.yaml",
+      "sha256": "fc558321c9c25c107abb88953f9ee42e54f76e4ee8f60f3682255089f50d4405",
+      "spec_id": "frontier_buy_kmeans_single_stage_t2_research_v1"
+    },
+    {
+      "family": "splits",
+      "path": "splits/generated/frontier_buy_cutoff_proving_v1/pool_split_seed42_research_label_matrix_v1.yaml",
+      "sha256": "7a0aacad98ab7c735aaf51bdba839d3b7026443e10d55d52f097a9f8484d474a",
+      "spec_id": "pool_split_seed42_research_label_matrix_v1"
+    },
+    {
+      "family": "tasks",
+      "path": "tasks/generated/frontier_buy_cutoff_proving_v1/buy_binary_t15_research_v1.yaml",
+      "sha256": "c8053fc8247e4e6af9f455dbccb90f803f32b760e85bd7e11bf75755fecacc3f",
+      "spec_id": "buy_binary_t15_research_v1"
+    },
+    {
+      "family": "tasks",
+      "path": "tasks/generated/frontier_buy_cutoff_proving_v1/buy_binary_t2_research_v1.yaml",
+      "sha256": "8a70ac27ccea8c4bb1935e7e940598982b4d2c5b06943472d109e891b19fa117",
+      "spec_id": "buy_binary_t2_research_v1"
+    }
+  ],
+  "renderer_id": "research_family_renderer_v1",
+  "schema_version": "v1",
+  "source_fingerprint": "e3b3df596954b3e4335b0b4df2b4737e85db5474ca82ead3d679996061b47bf1"
+}

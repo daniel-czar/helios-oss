@@ -1,0 +1,27 @@
+schema_version: v1
+sidecar_recipe_id: proving_sidecar_recipe_v1
+title: Proving Sidecar Recipe V1
+recipe_kind: deterministic_transform
+implementation:
+  module: dev.ml_lab.lib.sidecars.recipes
+  fit_function: fit_mean_centered_score
+  transform_function: transform_mean_centered_score
+cutoff_minutes: 15
+row_grain: pool_address_split
+join_keys:
+  - pool_address
+  - split
+input_columns:
+  - feature_a
+  - feature_b
+forbidden_transform_columns:
+  - target_signal
+  - r_realizable
+  - organic_label
+target_dependency: none
+output_columns:
+  - name: proving_score
+    kind: score
+    nullable: false
+    description: Non-production proving score for semantic sidecar package wiring.
+promotion_status_floor: recipe_backed

@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "PredictionHeadSpec": {
+      "additionalProperties": false,
+      "description": "Describe a stage output head.",
+      "properties": {
+        "head_id": {
+          "title": "Head Id",
+          "type": "string"
+        },
+        "output_kind": {
+          "enum": [
+            "binary_score",
+            "multiclass_distribution",
+            "regression_value",
+            "rank_score",
+            "anomaly_score",
+            "prediction_set"
+          ],
+          "title": "Output Kind",
+          "type": "string"
+        },
+        "primary_field": {
+          "default": "primary_value",
+          "title": "Primary Field",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "head_id",
+        "task_id",
+        "output_kind"
+      ],
+      "title": "PredictionHeadSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a small multi-head task bundle.",
+  "properties": {
+    "heads": {
+      "items": {
+        "$ref": "#/$defs/PredictionHeadSpec"
+      },
+      "minItems": 1,
+      "title": "Heads",
+      "type": "array"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "task_bundle_id": {
+      "title": "Task Bundle Id",
+      "type": "string"
+    },
+    "task_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Task Ids",
+      "type": "array"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "task_bundle_id",
+    "task_ids",
+    "heads"
+  ],
+  "title": "TaskBundleSpec",
+  "type": "object"
+}

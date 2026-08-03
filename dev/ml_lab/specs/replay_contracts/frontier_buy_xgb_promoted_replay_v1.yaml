@@ -1,0 +1,229 @@
+schema_version: v1
+status: active
+title: Frontier Buy XGB Promoted Replay
+replay_contract_id: frontier_buy_xgb_promoted_replay_v1
+notes: >
+  No-training source-artifact replay contract for the repo-declared promoted
+  XGB frontier buy runtime lineage. This is not a Render or production served-
+  byte certification.
+scope: source_artifact_replay_only
+certification_scope:
+  repo_declared_promoted_runtime_recipe: true
+  render_or_production_runtime_certified: false
+  note: >
+    This contract replays checked-in local ML Lab and repo artifacts only. It
+    does not inspect Render service env, production DB model_registry rows,
+    production artifact paths, or served-byte checksums.
+hard_boundaries:
+  train_new_model: false
+  deploy_or_promote_artifacts: false
+  mutate_production_db: false
+  mutate_render_services: false
+  write_runtime_artifacts_or_registry_config: false
+  change_live_runtime_gates: false
+deployed_recipe:
+  dataset_id: helios_research_v1
+  export_id: export_seed_v1
+  feature_frame_id: behavior_trajectory_t15_v1
+  filtered_universe_id: behavior_trajectory_t15_v1_entryliq_ge_5000_v1
+  label_view_id: r_realizable_scam_v1
+  model_id: xgb_buy_v1
+  split_id: pool_split_seed42_v1
+  source_run_id: withheld_frontier_buy_source_run_v1
+  source_model_artifact_id: withheld_buy_stage_model_v1
+  source_prediction_artifact_id: withheld_buy_stage_prediction_v1
+  promoted_policy_name: xgb_raw_balanced_040
+  runtime_model_artifact_name: frontier_model_xgb_buy_v1
+  runtime_companion_artifact_name: frontier_threshold_gate_xgb_raw_balanced_040_v1
+  staged_only_companion_artifact_name: frontier_threshold_gate_xgb_raw_default_050_v1
+  direct_exit_posture: 4x + 6h
+runtime_artifacts:
+  model:
+    name: frontier_model_xgb_buy_v1
+    version: v1.0
+    path: frontier_model_xgb_buy_v1.joblib
+    sha256: 0803ad0e36c6d450d2b5030ab2352593059550e4fcf0953f6d097cb2d5fef241
+    source_artifact_id: withheld_buy_stage_model_v1
+    no_faiss: true
+  companion:
+    name: frontier_threshold_gate_xgb_raw_balanced_040_v1
+    version: v1.0
+    path: frontier_threshold_gate_xgb_raw_balanced_040_v1.json
+    sha256: 33676103526d7ee91eca119b0b8acc3b4d3347b91503bcf1dc5af6452caf7a0a
+    source_artifact_id: withheld_buy_stage_prediction_v1
+    companion_kind: binary_threshold_gate_v1
+    policy_name: xgb_raw_balanced_040
+    threshold: 0.4
+  staged_only_alternate:
+    name: frontier_threshold_gate_xgb_raw_default_050_v1
+    version: v1.0
+    path: frontier_threshold_gate_xgb_raw_default_050_v1.json
+    sha256: e884608ce4033ff34053c5254e09c8cba7be29f454b15d51e7b378f8e29b2fb4
+    source_artifact_id: withheld_buy_stage_prediction_v1
+    companion_kind: binary_threshold_gate_v1
+    policy_name: xgb_raw_default_050
+    threshold: 0.5
+    status: on_disk_only_noncanonical
+  feature_order:
+    name: feature_order
+    version: v1.0
+    path: feature_order.json
+    sha256: 8a0ad455500f3bf79b8507088afa22e51912572bdc83449f80e91ada726fb4f0
+inputs:
+  predictions:
+    path: dev/ml_lab/artifacts/predictions/withheld_buy_stage_prediction_v1/data/predictions.parquet
+    join_key: pool_address
+    score_column: primary_value
+    expected_rows: 2218
+  labels:
+    path: dev/ml_lab/datasets/helios_research_v1/labels/r_realizable_scam_v1/data/labels.parquet
+    join_key: pool_address
+    primary_outcome: r_realizable
+  features:
+    path: dev/ml_lab/datasets/helios_research_v1/features/behavior_trajectory_t15_v1/data/features.parquet
+    join_key: pool_address
+    feature_frame_id: behavior_trajectory_t15_v1
+    entry_liquidity_source_column: liquidity_usd_locf_step_03
+    replay_alias: entry_liquidity_usd
+    expected_rows: 2218
+  filtered_universe_spec:
+    path: dev/ml_lab/specs/filtered_universes/behavior_trajectory_t15_v1_entryliq_ge_5000_v1.yaml
+    expected_rows: 1935
+    semantic: >
+      The canonical XGB replay denominator is the official entry-liquidity
+      filtered universe, so `entry_liquidity_usd >= 5000` is already baked into
+      the promoted replay population.
+thresholds:
+  canonical_policy:
+    threshold_id: canonical_policy
+    field: primary_value
+    comparator: ">="
+    value: 0.4
+    semantic: Raw-threshold XGB gate for the promoted `xgb_raw_balanced_040` row.
+    source: models/frontier_threshold_gate_xgb_raw_balanced_040_v1.json
+  staged_sharper_alternate:
+    threshold_id: staged_sharper_alternate
+    field: primary_value
+    comparator: ">="
+    value: 0.5
+    semantic: Staged-only sharper sibling carried on disk for later discussion.
+    source: models/frontier_threshold_gate_xgb_raw_default_050_v1.json
+population_disclosure:
+  denominator: >
+    All rows in the official filtered universe
+    `behavior_trajectory_t15_v1_entryliq_ge_5000_v1` after one-to-one joins.
+  selected_rows: Rows meeting each threshold on that filtered population.
+  null_label_rows_retained: true
+  ge_4x_rates: Report primary-positive counts and rates for the `>= 4x` branch.
+  ge_2x_rates: Retain `ge_2x` as a softer side metric for continuity comparison.
+  median_and_means: Compute medians and means on non-null `r_realizable` rows.
+metric_contract:
+  required_fields:
+    - denominator_rows
+    - non_null_denominator_rows
+    - selected_rows
+    - selected_rows_non_null
+    - selected_rate
+    - selected_rate_of_non_null_rows
+    - primary_positive_rows_selected
+    - primary_positive_rate_of_selected_rows
+    - ge_2x_count
+    - ge_2x_rate_of_selected_rows
+    - median_r_realizable
+    - cap80_mean_r_realizable
+    - raw_mean_r_realizable
+expected_results:
+  canonical_policy:
+    scope: filtered_universe
+    validation:
+      denominator_rows: 304
+      non_null_denominator_rows: 302
+      null_rows_excluded: 2
+      selected_rows: 192
+      selected_rows_non_null: 190
+      selected_rate: 0.631579
+      selected_rate_of_non_null_rows: 0.629139
+      primary_positive_rows_selected: 49
+      primary_positive_rate_of_selected_rows: 0.257895
+      ge_2x_count: 128
+      ge_2x_rate_of_selected_rows: 0.666667
+      median_r_realizable: 2.399438
+      cap80_mean_r_realizable: 4.481557
+      raw_mean_r_realizable: 4.828752
+    test:
+      denominator_rows: 286
+      non_null_denominator_rows: 282
+      null_rows_excluded: 4
+      selected_rows: 164
+      selected_rows_non_null: 161
+      selected_rate: 0.573427
+      selected_rate_of_non_null_rows: 0.570922
+      primary_positive_rows_selected: 36
+      primary_positive_rate_of_selected_rows: 0.223602
+      ge_2x_count: 91
+      ge_2x_rate_of_selected_rows: 0.554878
+      median_r_realizable: 2.240213
+      cap80_mean_r_realizable: 4.324808
+      raw_mean_r_realizable: 4.506793
+    all_filtered:
+      denominator_rows: 1935
+      non_null_denominator_rows: 1919
+      null_rows_excluded: 16
+      selected_rows: 1171
+      selected_rows_non_null: 1163
+      selected_rate: 0.605168
+      selected_rate_of_non_null_rows: 0.606045
+      primary_positive_rows_selected: 305
+      primary_positive_rate_of_selected_rows: 0.262253
+      ge_2x_count: 707
+      ge_2x_rate_of_selected_rows: 0.603757
+      median_r_realizable: 2.435925
+      cap80_mean_r_realizable: 5.036012
+      raw_mean_r_realizable: 5.891495
+  staged_sharper_alternate:
+    scope: filtered_universe
+    validation:
+      denominator_rows: 304
+      non_null_denominator_rows: 302
+      null_rows_excluded: 2
+      selected_rows: 137
+      selected_rows_non_null: 137
+      selected_rate: 0.450658
+      selected_rate_of_non_null_rows: 0.453642
+      primary_positive_rows_selected: 43
+      primary_positive_rate_of_selected_rows: 0.313869
+      ge_2x_count: 96
+      ge_2x_rate_of_selected_rows: 0.70073
+      median_r_realizable: 2.527376
+      cap80_mean_r_realizable: 5.24272
+      raw_mean_r_realizable: 5.724232
+    test:
+      denominator_rows: 286
+      non_null_denominator_rows: 282
+      null_rows_excluded: 4
+      selected_rows: 133
+      selected_rows_non_null: 133
+      selected_rate: 0.465035
+      selected_rate_of_non_null_rows: 0.471631
+      primary_positive_rows_selected: 32
+      primary_positive_rate_of_selected_rows: 0.240602
+      ge_2x_count: 80
+      ge_2x_rate_of_selected_rows: 0.601504
+      median_r_realizable: 2.45487
+      cap80_mean_r_realizable: 4.584021
+      raw_mean_r_realizable: 4.804318
+    all_filtered:
+      denominator_rows: 1935
+      non_null_denominator_rows: 1919
+      null_rows_excluded: 16
+      selected_rows: 908
+      selected_rows_non_null: 908
+      selected_rate: 0.469251
+      selected_rate_of_non_null_rows: 0.473163
+      primary_positive_rows_selected: 259
+      primary_positive_rate_of_selected_rows: 0.285242
+      ge_2x_count: 581
+      ge_2x_rate_of_selected_rows: 0.639868
+      median_r_realizable: 2.554584
+      cap80_mean_r_realizable: 5.406245
+      raw_mean_r_realizable: 6.482997

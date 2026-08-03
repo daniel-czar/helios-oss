@@ -1,0 +1,69 @@
+schema_version: v1
+decision_stack_id: fresh_pumpswap_t3_notouch_family_sequence_stack_v1
+title: Fresh PumpSwap T3 No-Touch Family Sequence Stack V1
+stack_name: Fresh PumpSwap T3 No-Touch Family Sequence Stack V1
+stack_status: promotion_candidate
+root_universe_ref: fresh_pumpswap_post_full_cascade_survivors_v1
+root_row_count_contract: preserve_full_denominator
+root_input_columns:
+  - fresh_pumpswap_t3_notouch_family_sequence_score
+stack_output_kind: filtered_population
+stages:
+  - stage_id: t3_notouch_family_sequence_gate
+    component_id: fresh_pumpswap_t3_notouch_family_sequence_component_v1
+    stage_kind: model_gate
+    consumes_population: root
+    required_input_columns:
+      - fresh_pumpswap_t3_notouch_family_sequence_score
+    emitted_columns:
+      - fresh_pumpswap_t3_notouch_family_sequence_score
+      - fresh_pumpswap_t3_notouch_family_sequence_no_touch
+      - fresh_pumpswap_t3_notouch_family_sequence_terminal_reason
+    terminal_reason_column: fresh_pumpswap_t3_notouch_family_sequence_terminal_reason
+    route_policy:
+      pass_condition:
+        kind: threshold
+        column: fresh_pumpswap_t3_notouch_family_sequence_score
+        operator: <
+        value: 0.0580296896086369
+      fail_condition:
+        kind: threshold
+        column: fresh_pumpswap_t3_notouch_family_sequence_score
+        operator: ">="
+        value: 0.0580296896086369
+      pass_route: pass_to_buy_models
+      pass_route_outcome: final_candidate_set
+      fail_route: terminal_no_touch
+      default_route: forbidden
+    denominator_accounting:
+      mode: preserve_full_denominator
+      root_row_count: 1738
+      input_count: 1738
+      pass_count: 1003
+      fail_count: 735
+      abstain_count: 0
+      no_score_count: 0
+      require_input_count: true
+      require_pass_count: true
+      require_fail_count: true
+      require_terminal_reason_column: true
+      no_silent_drops: true
+      denominator_accounting_report_ref: <withheld-evidence>
+final_outputs:
+  selected_route: pass_to_buy_models
+  terminal_routes:
+    - terminal_no_touch
+  required_reports:
+    - full_denominator_counts
+    - terminal_reason_counts
+    - downstream_survivor_counts
+  output_columns:
+    - fresh_pumpswap_t3_notouch_family_sequence_score
+    - fresh_pumpswap_t3_notouch_family_sequence_no_touch
+    - fresh_pumpswap_t3_notouch_family_sequence_terminal_reason
+notes: >
+  Formalizes the T3-NOTOUCH-01 winner as a learned no-touch sidecar after the
+  accepted deterministic full cascade. The package root denominator is the
+  post-full-cascade survivor set. The no-touch route is score >=
+  0.0580296896086369; pass-to-buy-models is score < threshold. Evidence comes
+  from a withheld evaluated run and the governed package contract.

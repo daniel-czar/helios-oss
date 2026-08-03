@@ -1,0 +1,8 @@
+schema_version: v1
+title: LightGBM Buy And Exit Model
+model_id: lgbm_buy_exit_v1
+family: lightgbm
+params:
+  objective: multiclass
+  num_class: 4
+  learning_rate: 0.05

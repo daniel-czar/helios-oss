@@ -1,0 +1,97 @@
+schema_version: v1
+title: Research Label Matrix V1
+label_view_id: research_label_matrix_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v2
+source_columns:
+  - r_realizable_60s_at_1min
+  - r_realizable_60s_at_2min
+  - r_realizable_60s_at_5min
+  - r_realizable_60s_at_10min
+  - r_realizable_60s_at_15min
+  - scam_blacklist_flag
+  - manual_price_manipulation
+  - manual_review_comment
+  - manual_review_cohort
+target_matrix_sources:
+  - target_matrix_id: r_realizable_60s_v1
+    columns:
+      - r_realizable_60s_at_1min
+      - r_realizable_60s_at_2min
+      - r_realizable_60s_at_5min
+      - r_realizable_60s_at_10min
+      - r_realizable_60s_at_15min
+imported_label_sources:
+  - label_source_id: scam_blacklist_pool_addresses_v1
+    columns:
+      - scam_blacklist_flag
+    fill_values:
+      scam_blacklist_flag: 0
+    unmatched_row_policy: ignore_with_provenance
+  - label_source_id: manual_price_manipulation_labels_v1
+    columns:
+      - manual_price_manipulation
+      - manual_review_comment
+      - manual_review_cohort
+    unmatched_row_policy: ignore_with_provenance
+output_columns:
+  - name: pool_address
+    kind: string
+    description: Pool identifier.
+  - name: source_export_id
+    kind: string
+    description: Export lineage for this label row.
+  - name: label_spec_id
+    kind: string
+    description: Label spec that produced this row.
+  - name: r_realizable_60s_at_1min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the one-minute cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v1
+      source_target_matrix_id: r_realizable_60s_v1
+      cutoff_minutes: 1
+  - name: r_realizable_60s_at_2min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the two-minute cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v1
+      source_target_matrix_id: r_realizable_60s_v1
+      cutoff_minutes: 2
+  - name: r_realizable_60s_at_5min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the five-minute cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v1
+      source_target_matrix_id: r_realizable_60s_v1
+      cutoff_minutes: 5
+  - name: r_realizable_60s_at_10min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the ten-minute cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v1
+      source_target_matrix_id: r_realizable_60s_v1
+      cutoff_minutes: 10
+  - name: r_realizable_60s_at_15min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the fifteen-minute cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v1
+      source_target_matrix_id: r_realizable_60s_v1
+      cutoff_minutes: 15
+  - name: scam_blacklist_flag
+    kind: flag
+    description: Imported pool-address blacklist membership flag.
+  - name: manual_price_manipulation
+    kind: string
+    description: Imported manual price-manipulation label.
+  - name: manual_review_comment
+    kind: string
+    description: Imported manual review comment.
+  - name: manual_review_cohort
+    kind: string
+    description: Imported manual review source cohort.
+primary_outcome_field: r_realizable_60s_at_2min
+weak_label_fields:
+  - scam_blacklist_flag
+  - manual_price_manipulation

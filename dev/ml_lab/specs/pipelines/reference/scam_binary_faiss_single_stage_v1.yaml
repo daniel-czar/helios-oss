@@ -1,0 +1,73 @@
+schema_version: v1
+title: Scam Binary FAISS Single Stage
+pipeline_id: scam_binary_faiss_single_stage_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v1
+default_label_view_id: r_realizable_scam_v1
+split_id: pool_split_seed42_v1
+nodes:
+  - id: scam_stage
+    kind: prediction_stage
+    feature_frame_id: behavior_trajectory_t15_v1
+    model_id: lgbm_scam_v1
+    relational_runtime_features:
+      - transform_id: trader_faiss_v1
+        method: faiss_neighbor_features
+        input_columns:
+          - price_state_step_00
+          - price_state_step_01
+          - price_state_step_02
+          - price_state_step_03
+          - liquidity_usd_locf_step_00
+          - liquidity_usd_locf_step_01
+          - liquidity_usd_locf_step_02
+          - liquidity_usd_locf_step_03
+          - swap_count_15s_step_00
+          - swap_count_15s_step_01
+          - swap_count_15s_step_02
+          - swap_count_15s_step_03
+          - volume_15s_usd_step_00
+          - volume_15s_usd_step_01
+          - volume_15s_usd_step_02
+          - volume_15s_usd_step_03
+          - unique_traders_15s_step_00
+          - unique_traders_15s_step_01
+          - unique_traders_15s_step_02
+          - unique_traders_15s_step_03
+        params:
+          backend: flat
+          distance_metric: l2
+          input_scaling: zscore_train_only
+          k: 8
+          self_exclusion: true
+        output_columns:
+          - name: mean_neighbor_distance
+            kind: mean_neighbor_distance
+          - name: local_density
+            kind: local_density
+        sidecar:
+          kind: retrieval_rows
+          label_field: scam_flag
+          sink: run_local
+    output_heads:
+      - head_id: scam_binary
+        task_id: scam_binary
+        output_kind: binary_score
+    training_policy:
+      mode: full_fit
+  - id: scam_stage_eval
+    kind: stage_evaluator
+    depends_on:
+      - scam_stage
+    target_stage_id: scam_stage
+    metrics:
+      - average_precision
+      - roc_auc
+  - id: pipeline_eval
+    kind: pipeline_evaluator
+    depends_on:
+      - scam_stage
+    report_policy:
+      include_stage_metrics: true
+      include_economic_metrics: true
+      include_filtered_denominator_disclosure: true

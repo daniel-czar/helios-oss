@@ -1,0 +1,27 @@
+schema_version: v1
+title: Fresh PumpSwap T+n R Realizable 60s Target Recipe V2
+target_recipe_id: r_realizable_60s_v2
+target_input_source_kind: frozen_export_raw_tables_v1
+recipe_kind: r_realizable_custom
+required_source_tables:
+  - pool_membership
+  - windows_15s_grid_source
+  - pool_timeseries
+  - pool_metadata
+source_algorithm_provenance:
+  - dev/ml_lab/spec_sources/target_recipes/r_realizable_60s_v1.yaml
+  - <withheld-evidence>
+output_columns:
+  - r_realizable_60s_at_2min
+  - r_realizable_60s_at_3min
+  - r_realizable_60s_at_5min
+parameters:
+  persistence_seconds: 60
+  max_drop_pct: 0.1
+  min_liq_during_persistence_usd: 5000
+  min_liq_at_entry_usd: 5000
+  exit_at_inception_min: 60
+  cutoff_minutes:
+    - 2
+    - 3
+    - 5

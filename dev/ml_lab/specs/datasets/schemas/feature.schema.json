@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "FeatureColumnSpec": {
+      "additionalProperties": false,
+      "description": "Describe one feature column.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "title": "FeatureColumnSpec",
+      "type": "object"
+    },
+    "PreprocessingPolicySpec": {
+      "additionalProperties": false,
+      "description": "Describe preprocessing rules attached to a feature frame.",
+      "properties": {
+        "fit_on_train_only": {
+          "default": true,
+          "title": "Fit On Train Only",
+          "type": "boolean"
+        },
+        "imputation": {
+          "default": "none",
+          "enum": [
+            "none",
+            "zero",
+            "median"
+          ],
+          "title": "Imputation",
+          "type": "string"
+        },
+        "normalize": {
+          "default": false,
+          "title": "Normalize",
+          "type": "boolean"
+        }
+      },
+      "title": "PreprocessingPolicySpec",
+      "type": "object"
+    },
+    "SidecarFrameInputSpec": {
+      "additionalProperties": false,
+      "description": "Declare one packageable sidecar frame to join into a feature frame.",
+      "properties": {
+        "column_renames": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Column Renames",
+          "type": "object"
+        },
+        "dataset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset Id"
+        },
+        "join_keys": {
+          "default": [
+            "pool_address",
+            "split"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Join Keys",
+          "type": "array"
+        },
+        "required_output_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Output Columns",
+          "type": "array"
+        },
+        "sidecar_frame_id": {
+          "title": "Sidecar Frame Id",
+          "type": "string"
+        },
+        "sidecar_package_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Sidecar Package Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sidecar_frame_id",
+        "sidecar_package_id"
+      ],
+      "title": "SidecarFrameInputSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a reusable feature frame.",
+  "properties": {
+    "aggregation_windows": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Aggregation Windows",
+      "type": "array"
+    },
+    "cutoff": {
+      "title": "Cutoff",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "feature_columns": {
+      "items": {
+        "$ref": "#/$defs/FeatureColumnSpec"
+      },
+      "minItems": 1,
+      "title": "Feature Columns",
+      "type": "array"
+    },
+    "feature_frame_id": {
+      "title": "Feature Frame Id",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "preprocessing": {
+      "$ref": "#/$defs/PreprocessingPolicySpec"
+    },
+    "representation_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Representation Ids",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sidecar_frame_inputs": {
+      "items": {
+        "$ref": "#/$defs/SidecarFrameInputSpec"
+      },
+      "title": "Sidecar Frame Inputs",
+      "type": "array"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "feature_frame_id",
+    "dataset_id",
+    "export_id",
+    "cutoff",
+    "feature_columns"
+  ],
+  "title": "FeatureSpec",
+  "type": "object"
+}

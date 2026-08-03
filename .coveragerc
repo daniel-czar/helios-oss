@@ -1,0 +1,57 @@
+[run]
+source = helios
+omit = 
+    # Pure constants/configuration
+    helios/constants.py
+
+    # Legacy/unused in test suite (exclude from coverage)
+    helios/database/database_handler.py
+    
+    # Pydantic schema models (just data definitions)
+    */schemas/*.py
+    
+    # Test files themselves
+    */tests/*
+    */test_*.py
+    *_test.py
+    
+    # Virtual environments
+    */.venv/*
+    */venv/*
+    
+    # Python internals
+    */site-packages/*
+
+[report]
+# Exclude lines that shouldn't be covered
+exclude_lines =
+    # Standard pragma
+    pragma: no cover
+    
+    # Debug-only code
+    def __repr__
+    def __str__
+    
+    # Defensive assertions
+    raise AssertionError
+    raise NotImplementedError
+    
+    # Non-runnable code
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+    
+    # Abstract methods
+    @abstractmethod
+    @abc.abstractmethod
+    
+    # Protocol methods
+    @typing.runtime_checkable
+    
+    # Ellipsis placeholders
+    \.\.\.
+
+[html]
+directory = htmlcov
+
+[xml]
+output = coverage.xml

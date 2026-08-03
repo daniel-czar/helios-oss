@@ -1,0 +1,1347 @@
+{
+  "$defs": {
+    "DecisionReplayInputSpec": {
+      "additionalProperties": false,
+      "description": "Describe the decision artifact used for lineage checks.",
+      "properties": {
+        "decision_artifact_id": {
+          "title": "Decision Artifact Id",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "decision_artifact_id",
+        "purpose"
+      ],
+      "title": "DecisionReplayInputSpec",
+      "type": "object"
+    },
+    "DeployedReplayRecipeSpec": {
+      "additionalProperties": false,
+      "description": "Identify the deployed recipe lineage being replayed.",
+      "properties": {
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "decision_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Artifact Id"
+        },
+        "direct_exit_posture": {
+          "title": "Direct Exit Posture",
+          "type": "string"
+        },
+        "export_id": {
+          "title": "Export Id",
+          "type": "string"
+        },
+        "feature_frame_id": {
+          "title": "Feature Frame Id",
+          "type": "string"
+        },
+        "filtered_universe_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filtered Universe Id"
+        },
+        "label_view_id": {
+          "title": "Label View Id",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "promoted_policy_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Promoted Policy Name"
+        },
+        "runtime_companion_artifact_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime Companion Artifact Name"
+        },
+        "runtime_conformal_artifact_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime Conformal Artifact Name"
+        },
+        "runtime_model_artifact_name": {
+          "title": "Runtime Model Artifact Name",
+          "type": "string"
+        },
+        "source_model_artifact_id": {
+          "title": "Source Model Artifact Id",
+          "type": "string"
+        },
+        "source_prediction_artifact_id": {
+          "title": "Source Prediction Artifact Id",
+          "type": "string"
+        },
+        "source_run_id": {
+          "title": "Source Run Id",
+          "type": "string"
+        },
+        "split_id": {
+          "title": "Split Id",
+          "type": "string"
+        },
+        "staged_only_companion_artifact_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Staged Only Companion Artifact Name"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "export_id",
+        "feature_frame_id",
+        "label_view_id",
+        "model_id",
+        "split_id",
+        "source_run_id",
+        "source_model_artifact_id",
+        "source_prediction_artifact_id",
+        "runtime_model_artifact_name",
+        "direct_exit_posture"
+      ],
+      "title": "DeployedReplayRecipeSpec",
+      "type": "object"
+    },
+    "ExpectedReplayPanelSpec": {
+      "additionalProperties": false,
+      "description": "Record expected headline values for one replay panel.",
+      "properties": {
+        "capped_mean_r_realizable_cap_80": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capped Mean R Realizable Cap 80"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "denominator_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Denominator Rows",
+          "type": "integer"
+        },
+        "ge_2x_count": {
+          "minimum": 0,
+          "title": "Ge 2X Count",
+          "type": "integer"
+        },
+        "ge_2x_rate_of_all_rows": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Ge 2X Rate Of All Rows",
+          "type": "number"
+        },
+        "ge_2x_rate_of_non_null": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Ge 2X Rate Of Non Null",
+          "type": "number"
+        },
+        "median_r_realizable": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median R Realizable"
+        },
+        "r_realizable_non_null_rows": {
+          "minimum": 0,
+          "title": "R Realizable Non Null Rows",
+          "type": "integer"
+        },
+        "r_realizable_null_rows": {
+          "minimum": 0,
+          "title": "R Realizable Null Rows",
+          "type": "integer"
+        },
+        "raw_mean_r_realizable_tail_sensitive": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Mean R Realizable Tail Sensitive"
+        },
+        "selected_rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Selected Rate",
+          "type": "number"
+        },
+        "selected_rows": {
+          "minimum": 0,
+          "title": "Selected Rows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "definition",
+        "denominator_rows",
+        "selected_rows",
+        "selected_rate",
+        "ge_2x_count",
+        "ge_2x_rate_of_all_rows",
+        "ge_2x_rate_of_non_null",
+        "r_realizable_non_null_rows",
+        "r_realizable_null_rows"
+      ],
+      "title": "ExpectedReplayPanelSpec",
+      "type": "object"
+    },
+    "FeatureReplayInputSpec": {
+      "additionalProperties": false,
+      "description": "Describe the replay feature-frame artifact input.",
+      "properties": {
+        "entry_liquidity_source_column": {
+          "title": "Entry Liquidity Source Column",
+          "type": "string"
+        },
+        "expected_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Expected Rows",
+          "type": "integer"
+        },
+        "feature_frame_id": {
+          "title": "Feature Frame Id",
+          "type": "string"
+        },
+        "join_key": {
+          "title": "Join Key",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "replay_alias": {
+          "title": "Replay Alias",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "join_key",
+        "feature_frame_id",
+        "entry_liquidity_source_column",
+        "replay_alias",
+        "expected_rows"
+      ],
+      "title": "FeatureReplayInputSpec",
+      "type": "object"
+    },
+    "FilteredUniverseReplayInputSpec": {
+      "additionalProperties": false,
+      "description": "Describe the official filtered-universe spec consumed by replay.",
+      "properties": {
+        "expected_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Expected Rows",
+          "type": "integer"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "semantic": {
+          "title": "Semantic",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "expected_rows",
+        "semantic"
+      ],
+      "title": "FilteredUniverseReplayInputSpec",
+      "type": "object"
+    },
+    "HistoricalTreatmentSpec": {
+      "additionalProperties": false,
+      "description": "Preserve recovered historical label and reporting semantics.",
+      "properties": {
+        "auto_tags": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Auto Tags",
+          "type": "array"
+        },
+        "label_cap": {
+          "title": "Label Cap",
+          "type": "string"
+        },
+        "min_liq_threshold_used": {
+          "title": "Min Liq Threshold Used",
+          "type": "number"
+        },
+        "realizability": {
+          "title": "Realizability",
+          "type": "string"
+        },
+        "reporting_cap": {
+          "title": "Reporting Cap",
+          "type": "string"
+        },
+        "scam_flag": {
+          "title": "Scam Flag",
+          "type": "string"
+        },
+        "sellside_cap_note": {
+          "title": "Sellside Cap Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scam_flag",
+        "auto_tags",
+        "realizability",
+        "min_liq_threshold_used",
+        "reporting_cap",
+        "label_cap",
+        "sellside_cap_note"
+      ],
+      "title": "HistoricalTreatmentSpec",
+      "type": "object"
+    },
+    "LabelReplayInputSpec": {
+      "additionalProperties": false,
+      "description": "Describe the replay label-view artifact input.",
+      "properties": {
+        "expected_min_liq_threshold_used": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Min Liq Threshold Used"
+        },
+        "join_key": {
+          "title": "Join Key",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "primary_outcome": {
+          "title": "Primary Outcome",
+          "type": "string"
+        },
+        "realizability_fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Realizability Fields",
+          "type": "array"
+        },
+        "weak_label_sidecars": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Weak Label Sidecars",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "join_key",
+        "primary_outcome"
+      ],
+      "title": "LabelReplayInputSpec",
+      "type": "object"
+    },
+    "PopulationDisclosureSpec": {
+      "additionalProperties": false,
+      "description": "Describe denominator and null-label treatment for replay panels.",
+      "properties": {
+        "denominator": {
+          "title": "Denominator",
+          "type": "string"
+        },
+        "ge_2x_rates": {
+          "title": "Ge 2X Rates",
+          "type": "string"
+        },
+        "ge_4x_rates": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ge 4X Rates"
+        },
+        "median_and_means": {
+          "title": "Median And Means",
+          "type": "string"
+        },
+        "null_label_rows_retained": {
+          "title": "Null Label Rows Retained",
+          "type": "boolean"
+        },
+        "raw_mean_warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Mean Warning"
+        },
+        "selected_rows": {
+          "title": "Selected Rows",
+          "type": "string"
+        }
+      },
+      "required": [
+        "denominator",
+        "selected_rows",
+        "null_label_rows_retained",
+        "ge_2x_rates",
+        "median_and_means"
+      ],
+      "title": "PopulationDisclosureSpec",
+      "type": "object"
+    },
+    "PredictionReplayInputSpec": {
+      "additionalProperties": false,
+      "description": "Describe the source prediction artifact input.",
+      "properties": {
+        "expected_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Expected Rows",
+          "type": "integer"
+        },
+        "join_key": {
+          "title": "Join Key",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "prediction_roles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Prediction Roles",
+          "type": "object"
+        },
+        "score_column": {
+          "title": "Score Column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "join_key",
+        "score_column",
+        "expected_rows"
+      ],
+      "title": "PredictionReplayInputSpec",
+      "type": "object"
+    },
+    "ReplayCertificationScopeSpec": {
+      "additionalProperties": false,
+      "description": "Declare what this replay contract does and does not certify.",
+      "properties": {
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "render_or_production_runtime_certified": {
+          "title": "Render Or Production Runtime Certified",
+          "type": "boolean"
+        },
+        "repo_declared_promoted_runtime_recipe": {
+          "title": "Repo Declared Promoted Runtime Recipe",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repo_declared_promoted_runtime_recipe",
+        "render_or_production_runtime_certified",
+        "note"
+      ],
+      "title": "ReplayCertificationScopeSpec",
+      "type": "object"
+    },
+    "ReplayConditionSpec": {
+      "additionalProperties": false,
+      "description": "Describe one scalar replay condition.",
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "field",
+        "comparator",
+        "value"
+      ],
+      "title": "ReplayConditionSpec",
+      "type": "object"
+    },
+    "ReplayEligibilitySpec": {
+      "additionalProperties": false,
+      "description": "Describe a replay eligibility rule composed of scalar conditions.",
+      "properties": {
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/ReplayConditionSpec"
+          },
+          "minItems": 1,
+          "title": "Conditions",
+          "type": "array"
+        },
+        "eligibility_id": {
+          "title": "Eligibility Id",
+          "type": "string"
+        },
+        "semantic": {
+          "title": "Semantic",
+          "type": "string"
+        }
+      },
+      "required": [
+        "eligibility_id",
+        "conditions",
+        "semantic"
+      ],
+      "title": "ReplayEligibilitySpec",
+      "type": "object"
+    },
+    "ReplayHardBoundariesSpec": {
+      "additionalProperties": false,
+      "description": "Record prohibited side effects for a replay contract.",
+      "properties": {
+        "change_live_runtime_gates": {
+          "title": "Change Live Runtime Gates",
+          "type": "boolean"
+        },
+        "deploy_or_promote_artifacts": {
+          "title": "Deploy Or Promote Artifacts",
+          "type": "boolean"
+        },
+        "mutate_production_db": {
+          "title": "Mutate Production Db",
+          "type": "boolean"
+        },
+        "mutate_render_services": {
+          "title": "Mutate Render Services",
+          "type": "boolean"
+        },
+        "train_new_model": {
+          "title": "Train New Model",
+          "type": "boolean"
+        },
+        "write_runtime_artifacts_or_registry_config": {
+          "title": "Write Runtime Artifacts Or Registry Config",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "train_new_model",
+        "deploy_or_promote_artifacts",
+        "mutate_production_db",
+        "mutate_render_services",
+        "write_runtime_artifacts_or_registry_config",
+        "change_live_runtime_gates"
+      ],
+      "title": "ReplayHardBoundariesSpec",
+      "type": "object"
+    },
+    "ReplayInputBundleSpec": {
+      "additionalProperties": false,
+      "description": "Describe all artifact inputs consumed by source replay.",
+      "properties": {
+        "decision_artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecisionReplayInputSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "features": {
+          "$ref": "#/$defs/FeatureReplayInputSpec"
+        },
+        "filtered_universe_spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilteredUniverseReplayInputSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "labels": {
+          "$ref": "#/$defs/LabelReplayInputSpec"
+        },
+        "predictions": {
+          "$ref": "#/$defs/PredictionReplayInputSpec"
+        }
+      },
+      "required": [
+        "predictions",
+        "labels",
+        "features"
+      ],
+      "title": "ReplayInputBundleSpec",
+      "type": "object"
+    },
+    "ReplayJoinContractSpec": {
+      "additionalProperties": false,
+      "description": "Declare expected source-artifact join checks.",
+      "properties": {
+        "expected_decision_selected_mismatches_at_research_threshold": {
+          "minimum": 0,
+          "title": "Expected Decision Selected Mismatches At Research Threshold",
+          "type": "integer"
+        },
+        "expected_duplicate_pool_rows": {
+          "minimum": 0,
+          "title": "Expected Duplicate Pool Rows",
+          "type": "integer"
+        },
+        "expected_joined_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Expected Joined Rows",
+          "type": "integer"
+        },
+        "expected_min_liq_threshold_used": {
+          "title": "Expected Min Liq Threshold Used",
+          "type": "number"
+        },
+        "expected_missing_entry_liquidity_rows": {
+          "minimum": 0,
+          "title": "Expected Missing Entry Liquidity Rows",
+          "type": "integer"
+        },
+        "expected_missing_label_rows": {
+          "minimum": 0,
+          "title": "Expected Missing Label Rows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_joined_rows",
+        "expected_duplicate_pool_rows",
+        "expected_missing_entry_liquidity_rows",
+        "expected_missing_label_rows",
+        "expected_decision_selected_mismatches_at_research_threshold",
+        "expected_min_liq_threshold_used"
+      ],
+      "title": "ReplayJoinContractSpec",
+      "type": "object"
+    },
+    "ReplayMetricContractSpec": {
+      "additionalProperties": false,
+      "description": "Declare required metrics and slices for replay panels.",
+      "properties": {
+        "buy_side_r_realizable_capped_mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buy Side R Realizable Capped Mean"
+        },
+        "raw_mean_tail_sensitive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Mean Tail Sensitive"
+        },
+        "required_fields": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Fields",
+          "type": "array"
+        },
+        "required_slices": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Slices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "required_fields"
+      ],
+      "title": "ReplayMetricContractSpec",
+      "type": "object"
+    },
+    "ReplayThresholdSpec": {
+      "additionalProperties": false,
+      "description": "Describe one named score threshold in the replay.",
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "decision_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Artifact Id"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "semantic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Semantic"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "threshold_id": {
+          "title": "Threshold Id",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "field",
+        "comparator",
+        "value",
+        "threshold_id"
+      ],
+      "title": "ReplayThresholdSpec",
+      "type": "object"
+    },
+    "RuntimeArtifactBundleSpec": {
+      "additionalProperties": false,
+      "description": "Describe the runtime artifact bundle associated with the replay.",
+      "properties": {
+        "companion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeArtifactSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conformal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeArtifactSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "feature_order": {
+          "$ref": "#/$defs/RuntimeArtifactSpec"
+        },
+        "model": {
+          "$ref": "#/$defs/RuntimeArtifactSpec"
+        },
+        "staged_only_alternate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeArtifactSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "model",
+        "feature_order"
+      ],
+      "title": "RuntimeArtifactBundleSpec",
+      "type": "object"
+    },
+    "RuntimeArtifactSpec": {
+      "additionalProperties": false,
+      "description": "Describe one runtime artifact named by the replay contract.",
+      "properties": {
+        "companion_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Companion Kind"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "negative_class_threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Negative Class Threshold"
+        },
+        "no_faiss": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "No Faiss"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "policy_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Policy Name"
+        },
+        "positive_class_threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positive Class Threshold"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "source_artifact_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Artifact Id"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "path"
+      ],
+      "title": "RuntimeArtifactSpec",
+      "type": "object"
+    },
+    "ThresholdReplayPanelSpec": {
+      "additionalProperties": false,
+      "description": "Record one threshold-gate replay panel over a filtered-universe slice.",
+      "properties": {
+        "cap80_mean_r_realizable": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cap80 Mean R Realizable"
+        },
+        "denominator_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Denominator Rows",
+          "type": "integer"
+        },
+        "ge_2x_count": {
+          "minimum": 0,
+          "title": "Ge 2X Count",
+          "type": "integer"
+        },
+        "ge_2x_rate_of_selected_rows": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Ge 2X Rate Of Selected Rows",
+          "type": "number"
+        },
+        "median_r_realizable": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median R Realizable"
+        },
+        "non_null_denominator_rows": {
+          "minimum": 0,
+          "title": "Non Null Denominator Rows",
+          "type": "integer"
+        },
+        "null_rows_excluded": {
+          "minimum": 0,
+          "title": "Null Rows Excluded",
+          "type": "integer"
+        },
+        "primary_positive_rate_of_selected_rows": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Primary Positive Rate Of Selected Rows",
+          "type": "number"
+        },
+        "primary_positive_rows_selected": {
+          "minimum": 0,
+          "title": "Primary Positive Rows Selected",
+          "type": "integer"
+        },
+        "raw_mean_r_realizable": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Mean R Realizable"
+        },
+        "selected_rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Selected Rate",
+          "type": "number"
+        },
+        "selected_rate_of_non_null_rows": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Selected Rate Of Non Null Rows",
+          "type": "number"
+        },
+        "selected_rows": {
+          "minimum": 0,
+          "title": "Selected Rows",
+          "type": "integer"
+        },
+        "selected_rows_non_null": {
+          "minimum": 0,
+          "title": "Selected Rows Non Null",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "denominator_rows",
+        "non_null_denominator_rows",
+        "null_rows_excluded",
+        "selected_rows",
+        "selected_rows_non_null",
+        "selected_rate",
+        "selected_rate_of_non_null_rows",
+        "primary_positive_rows_selected",
+        "primary_positive_rate_of_selected_rows",
+        "ge_2x_count",
+        "ge_2x_rate_of_selected_rows"
+      ],
+      "title": "ThresholdReplayPanelSpec",
+      "type": "object"
+    },
+    "ThresholdReplayResultSetSpec": {
+      "additionalProperties": false,
+      "description": "Record split-scoped threshold-gate replay panels.",
+      "properties": {
+        "all_filtered": {
+          "$ref": "#/$defs/ThresholdReplayPanelSpec"
+        },
+        "scope": {
+          "const": "filtered_universe",
+          "title": "Scope",
+          "type": "string"
+        },
+        "test": {
+          "$ref": "#/$defs/ThresholdReplayPanelSpec"
+        },
+        "validation": {
+          "$ref": "#/$defs/ThresholdReplayPanelSpec"
+        }
+      },
+      "required": [
+        "scope",
+        "validation",
+        "test",
+        "all_filtered"
+      ],
+      "title": "ThresholdReplayResultSetSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a checked-in source-artifact replay contract.",
+  "properties": {
+    "certification_scope": {
+      "$ref": "#/$defs/ReplayCertificationScopeSpec"
+    },
+    "deployed_recipe": {
+      "$ref": "#/$defs/DeployedReplayRecipeSpec"
+    },
+    "expected_results": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ExpectedReplayPanelSpec"
+          },
+          {
+            "$ref": "#/$defs/ThresholdReplayResultSetSpec"
+          }
+        ]
+      },
+      "title": "Expected Results",
+      "type": "object"
+    },
+    "hard_boundaries": {
+      "$ref": "#/$defs/ReplayHardBoundariesSpec"
+    },
+    "historical_treatment_to_preserve": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HistoricalTreatmentSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "inputs": {
+      "$ref": "#/$defs/ReplayInputBundleSpec"
+    },
+    "join_contract": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReplayJoinContractSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "live_buy_eligibility": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReplayEligibilitySpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "metric_contract": {
+      "$ref": "#/$defs/ReplayMetricContractSpec"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "population_disclosure": {
+      "$ref": "#/$defs/PopulationDisclosureSpec"
+    },
+    "replay_contract_id": {
+      "title": "Replay Contract Id",
+      "type": "string"
+    },
+    "runtime_artifacts": {
+      "$ref": "#/$defs/RuntimeArtifactBundleSpec"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scope": {
+      "const": "source_artifact_replay_only",
+      "title": "Scope",
+      "type": "string"
+    },
+    "status": {
+      "default": "active",
+      "enum": [
+        "active",
+        "superseded"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "superseded_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Superseded By"
+    },
+    "thresholds": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ReplayThresholdSpec"
+      },
+      "title": "Thresholds",
+      "type": "object"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "replay_contract_id",
+    "scope",
+    "certification_scope",
+    "hard_boundaries",
+    "deployed_recipe",
+    "runtime_artifacts",
+    "inputs",
+    "thresholds",
+    "population_disclosure",
+    "metric_contract",
+    "expected_results"
+  ],
+  "title": "ReplayContractSpec",
+  "type": "object"
+}

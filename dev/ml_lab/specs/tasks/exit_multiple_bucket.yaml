@@ -1,0 +1,19 @@
+schema_version: v1
+title: Exit Multiple Bucket Task
+task_id: exit_multiple_bucket
+framing: estimator
+supervision_mode: supervised
+label_role: target
+target_kind: multiclass
+label_view_id: r_realizable_scam_v1
+label_fields:
+  - r_realizable
+target_field: r_realizable
+target_definition: bucket realized multiple into 1x/2x/5x/10x
+cutoff_minutes: 15
+default_output_kind: multiclass_distribution
+primary_metric: macro_f1
+evaluation_metrics:
+  - macro_f1
+  - log_loss
+prevalence_interpretation: enriched_dataset

@@ -1,0 +1,15 @@
+schema_version: v1
+title: Scam Screening Task
+task_id: scam_screen
+framing: anomaly_screen
+supervision_mode: unsupervised
+label_role: none
+target_kind: ranking
+label_fields: []
+target_definition: unsupervised anomaly score for suspicious pools
+default_output_kind: anomaly_score
+primary_metric: review_yield
+evaluation_metrics:
+  - review_yield
+  - enrichment_at_k
+prevalence_interpretation: none

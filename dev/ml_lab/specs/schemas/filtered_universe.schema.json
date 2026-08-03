@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "FilteredUniverseDenominatorDisclosureSpec": {
+      "additionalProperties": false,
+      "description": "Disclose denominator counts before and after filtering.",
+      "properties": {
+        "filtered_split_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "title": "Filtered Split Counts",
+          "type": "object"
+        },
+        "null_filtered_rows": {
+          "minimum": 0,
+          "title": "Null Filtered Rows",
+          "type": "integer"
+        },
+        "source_split_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "title": "Source Split Counts",
+          "type": "object"
+        },
+        "total_filtered_rows": {
+          "minimum": 0,
+          "title": "Total Filtered Rows",
+          "type": "integer"
+        },
+        "total_source_rows": {
+          "exclusiveMinimum": 0,
+          "title": "Total Source Rows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_source_rows",
+        "total_filtered_rows",
+        "source_split_counts",
+        "filtered_split_counts",
+        "null_filtered_rows"
+      ],
+      "title": "FilteredUniverseDenominatorDisclosureSpec",
+      "type": "object"
+    },
+    "FilteredUniverseFilterSpec": {
+      "additionalProperties": false,
+      "description": "Describe the explicit control-plane filter applied to the source lineage.",
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "null_policy": {
+          "const": "exclude",
+          "title": "Null Policy",
+          "type": "string"
+        },
+        "source_lineage_id": {
+          "title": "Source Lineage Id",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "field",
+        "comparator",
+        "value",
+        "null_policy",
+        "source_lineage_id"
+      ],
+      "title": "FilteredUniverseFilterSpec",
+      "type": "object"
+    },
+    "FilteredUniverseSourceLineageSpec": {
+      "additionalProperties": false,
+      "description": "Identify the immutable upstream lineage for one filtered universe.",
+      "properties": {
+        "cohort_key": {
+          "title": "Cohort Key",
+          "type": "string"
+        },
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "export_id": {
+          "title": "Export Id",
+          "type": "string"
+        },
+        "feature_frame_artifact_fingerprint": {
+          "title": "Feature Frame Artifact Fingerprint",
+          "type": "string"
+        },
+        "feature_frame_id": {
+          "title": "Feature Frame Id",
+          "type": "string"
+        },
+        "split_artifact_fingerprint": {
+          "title": "Split Artifact Fingerprint",
+          "type": "string"
+        },
+        "split_id": {
+          "title": "Split Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "export_id",
+        "feature_frame_id",
+        "feature_frame_artifact_fingerprint",
+        "split_id",
+        "split_artifact_fingerprint",
+        "cohort_key"
+      ],
+      "title": "FilteredUniverseSourceLineageSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe one immutable official filtered universe.",
+  "properties": {
+    "cohort_fingerprint": {
+      "title": "Cohort Fingerprint",
+      "type": "string"
+    },
+    "denominator_disclosure": {
+      "$ref": "#/$defs/FilteredUniverseDenominatorDisclosureSpec"
+    },
+    "filter": {
+      "$ref": "#/$defs/FilteredUniverseFilterSpec"
+    },
+    "filtered_universe_fingerprint": {
+      "title": "Filtered Universe Fingerprint",
+      "type": "string"
+    },
+    "filtered_universe_id": {
+      "title": "Filtered Universe Id",
+      "type": "string"
+    },
+    "lineage_kind": {
+      "const": "immutable_filtered_sibling",
+      "title": "Lineage Kind",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "preserve_all_row_diagnostics": {
+      "title": "Preserve All Row Diagnostics",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_lineage": {
+      "$ref": "#/$defs/FilteredUniverseSourceLineageSpec"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "universe_scope": {
+      "const": "official_experiment",
+      "title": "Universe Scope",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "filtered_universe_id",
+    "lineage_kind",
+    "universe_scope",
+    "source_lineage",
+    "filter",
+    "preserve_all_row_diagnostics",
+    "denominator_disclosure",
+    "cohort_fingerprint",
+    "filtered_universe_fingerprint"
+  ],
+  "title": "FilteredUniverseSpec",
+  "type": "object"
+}

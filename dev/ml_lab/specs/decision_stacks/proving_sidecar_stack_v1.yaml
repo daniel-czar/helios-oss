@@ -1,0 +1,54 @@
+schema_version: v1
+decision_stack_id: proving_sidecar_stack_v1
+title: Proving Sidecar Stack V1
+stack_name: Proving Sidecar Stack V1
+stack_status: promotion_candidate
+root_universe_ref: pull_e_v1/full_denominator
+root_row_count_contract: preserve_full_denominator
+root_input_columns:
+  - proving_score
+  - proving_score_terminal_reason
+stack_output_kind: filtered_population
+stages:
+  - stage_id: proving_sidecar_score
+    component_id: proving_sidecar_component_v1
+    stage_kind: scorer
+    consumes_population: root
+    required_input_columns:
+      - proving_score
+    emitted_columns:
+      - proving_score
+      - proving_score_terminal_reason
+    terminal_reason_column: proving_score_terminal_reason
+    route_policy:
+      pass_condition:
+        kind: threshold
+        column: proving_score
+        operator: ">="
+        value: 0.0
+      fail_condition:
+        kind: threshold
+        column: proving_score
+        operator: <
+        value: 0.0
+      pass_route: pass_to_quality
+      pass_route_outcome: final_candidate_set
+      fail_route: terminal_abstain
+      default_route: forbidden
+    denominator_accounting:
+      mode: preserve_full_denominator
+      require_input_count: true
+      require_pass_count: true
+      require_fail_count: true
+      require_terminal_reason_column: true
+      no_silent_drops: true
+      denominator_accounting_report_ref: dev/ml_lab/reports/proving_sidecar_denominator_report.json
+final_outputs:
+  selected_route: pass_to_quality
+  terminal_routes:
+    - terminal_abstain
+  required_reports:
+    - full_denominator_counts
+    - terminal_reason_counts
+  output_columns:
+    - proving_score

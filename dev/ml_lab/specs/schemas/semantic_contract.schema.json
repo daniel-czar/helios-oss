@@ -1,0 +1,567 @@
+{
+  "$defs": {
+    "SemanticComponentContract": {
+      "additionalProperties": false,
+      "description": "Classify one component's decision-system role and packageability.",
+      "properties": {
+        "component_id": {
+          "title": "Component Id",
+          "type": "string"
+        },
+        "component_name": {
+          "minLength": 1,
+          "title": "Component Name",
+          "type": "string"
+        },
+        "component_role": {
+          "enum": [
+            "gate",
+            "scorer",
+            "geometry_reference",
+            "action_head",
+            "ranker",
+            "calibrator",
+            "policy_rule",
+            "diagnostic"
+          ],
+          "title": "Component Role",
+          "type": "string"
+        },
+        "decision_power": {
+          "enum": [
+            "neckbreaker",
+            "strong_gate",
+            "ranker",
+            "tie_breaker",
+            "diagnostic_only"
+          ],
+          "title": "Decision Power",
+          "type": "string"
+        },
+        "fit_universe": {
+          "enum": [
+            "none",
+            "fold_train_only",
+            "pull_ad",
+            "full_ad",
+            "sealed_holdout_forbidden",
+            "live_unfitted"
+          ],
+          "title": "Fit Universe",
+          "type": "string"
+        },
+        "funnel_position": {
+          "enum": [
+            "denominator",
+            "scam_filter",
+            "organic_quality",
+            "tradability_gate",
+            "action_selection",
+            "economic_rank",
+            "final_slate",
+            "review_surface"
+          ],
+          "title": "Funnel Position",
+          "type": "string"
+        },
+        "learned_state_role": {
+          "anyOf": [
+            {
+              "enum": [
+                "fold_local_oof",
+                "heldout_safe_final_fit",
+                "frozen_reference",
+                "successor_refit",
+                "diagnostic_state"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "type": "string"
+            }
+          ],
+          "default": "none",
+          "title": "Learned State Role"
+        },
+        "mechanical_contract_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mechanical Contract Ref"
+        },
+        "output_kind": {
+          "enum": [
+            "probability",
+            "distance",
+            "class",
+            "rank",
+            "flag",
+            "score",
+            "slate"
+          ],
+          "title": "Output Kind",
+          "type": "string"
+        },
+        "packageability_check": {
+          "$ref": "#/$defs/SemanticPackageabilityCheckResult"
+        },
+        "promotion_status": {
+          "enum": [
+            "exploratory",
+            "diagnostic_only",
+            "promotion_candidate",
+            "packageable",
+            "blocked",
+            "retired"
+          ],
+          "title": "Promotion Status",
+          "type": "string"
+        },
+        "score_materialization_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "train_oof",
+                "heldout_safe_transform",
+                "fresh_transform",
+                "refit_state",
+                "diagnostic_transform"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "type": "string"
+            }
+          ],
+          "default": "none",
+          "title": "Score Materialization Mode"
+        },
+        "score_universe": {
+          "enum": [
+            "ad_oof",
+            "ad_final_fit",
+            "temporal_holdout",
+            "pull_e",
+            "live",
+            "diagnostic_ad_only"
+          ],
+          "title": "Score Universe",
+          "type": "string"
+        },
+        "sidecar_recipe_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sidecar Recipe Id"
+        },
+        "source_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "component_id",
+        "component_name",
+        "component_role",
+        "funnel_position",
+        "decision_power",
+        "fit_universe",
+        "score_universe",
+        "output_kind",
+        "promotion_status",
+        "packageability_check"
+      ],
+      "title": "SemanticComponentContract",
+      "type": "object"
+    },
+    "SemanticFeatureContract": {
+      "additionalProperties": false,
+      "description": "Classify one reusable feature or sidecar output column.",
+      "properties": {
+        "analysis_only": {
+          "default": false,
+          "title": "Analysis Only",
+          "type": "boolean"
+        },
+        "feature_name": {
+          "minLength": 1,
+          "title": "Feature Name",
+          "type": "string"
+        },
+        "feature_role": {
+          "enum": [
+            "raw_signal",
+            "fitted_geometry",
+            "model_prediction",
+            "distance",
+            "rank",
+            "policy_flag",
+            "diagnostic_label"
+          ],
+          "title": "Feature Role",
+          "type": "string"
+        },
+        "feature_time_class": {
+          "enum": [
+            "ex_ante",
+            "fit_label_reference",
+            "oof_prediction",
+            "final_fit_prediction",
+            "posthoc_diagnostic",
+            "forbidden_target"
+          ],
+          "title": "Feature Time Class",
+          "type": "string"
+        },
+        "fit_time_label_dependency": {
+          "enum": [
+            "none",
+            "ad_labels",
+            "ad_outcomes",
+            "fold_train_labels",
+            "historical_reference_labels"
+          ],
+          "title": "Fit Time Label Dependency",
+          "type": "string"
+        },
+        "fold_safety": {
+          "enum": [
+            "fold_safe",
+            "final_fit_only",
+            "not_fold_safe",
+            "unknown",
+            "not_applicable"
+          ],
+          "title": "Fold Safety",
+          "type": "string"
+        },
+        "learned_state_role": {
+          "anyOf": [
+            {
+              "enum": [
+                "fold_local_oof",
+                "heldout_safe_final_fit",
+                "frozen_reference",
+                "successor_refit",
+                "diagnostic_state"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "type": "string"
+            }
+          ],
+          "default": "none",
+          "title": "Learned State Role"
+        },
+        "live_packageability": {
+          "enum": [
+            "packageable",
+            "packageable_if_scorer_exists",
+            "diagnostic_only",
+            "forbidden",
+            "unknown"
+          ],
+          "title": "Live Packageability",
+          "type": "string"
+        },
+        "mechanical_contract_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mechanical Contract Ref"
+        },
+        "pull_e_packageability": {
+          "enum": [
+            "packageable",
+            "packageable_if_scorer_exists",
+            "diagnostic_only",
+            "forbidden",
+            "unknown"
+          ],
+          "title": "Pull E Packageability",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "required_package_kind": {
+          "default": "none",
+          "enum": [
+            "none",
+            "scorer",
+            "reference_package",
+            "sidecar_state",
+            "decision_stack",
+            "denominator_accounting_report"
+          ],
+          "title": "Required Package Kind",
+          "type": "string"
+        },
+        "score_materialization_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "train_oof",
+                "heldout_safe_transform",
+                "fresh_transform",
+                "refit_state",
+                "diagnostic_transform"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "none",
+              "type": "string"
+            }
+          ],
+          "default": "none",
+          "title": "Score Materialization Mode"
+        },
+        "score_time_available": {
+          "title": "Score Time Available",
+          "type": "boolean"
+        },
+        "scored_row_future_dependency": {
+          "enum": [
+            "none",
+            "forbidden"
+          ],
+          "title": "Scored Row Future Dependency",
+          "type": "string"
+        },
+        "scored_row_label_dependency": {
+          "enum": [
+            "none",
+            "forbidden"
+          ],
+          "title": "Scored Row Label Dependency",
+          "type": "string"
+        },
+        "sidecar_recipe_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sidecar Recipe Id"
+        },
+        "source_component_id": {
+          "title": "Source Component Id",
+          "type": "string"
+        },
+        "source_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "feature_name",
+        "source_component_id",
+        "feature_role",
+        "feature_time_class",
+        "score_time_available",
+        "fit_time_label_dependency",
+        "scored_row_label_dependency",
+        "scored_row_future_dependency",
+        "fold_safety",
+        "pull_e_packageability",
+        "live_packageability",
+        "reason"
+      ],
+      "title": "SemanticFeatureContract",
+      "type": "object"
+    },
+    "SemanticPackageabilityCheckResult": {
+      "additionalProperties": false,
+      "description": "Represent semantic packageability and its first-class blockers.",
+      "properties": {
+        "blocking": {
+          "default": false,
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "package_validation_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "passed",
+                "blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Validation Status"
+        },
+        "packageability": {
+          "enum": [
+            "packageable",
+            "packageable_if_scorer_exists",
+            "diagnostic_only",
+            "forbidden",
+            "unknown"
+          ],
+          "title": "Packageability",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "required_package_kind": {
+          "default": "none",
+          "enum": [
+            "none",
+            "scorer",
+            "reference_package",
+            "sidecar_state",
+            "decision_stack",
+            "denominator_accounting_report"
+          ],
+          "title": "Required Package Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "packageability",
+        "reason"
+      ],
+      "title": "SemanticPackageabilityCheckResult",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe semantic permissions for components and their output columns.",
+  "properties": {
+    "components": {
+      "items": {
+        "$ref": "#/$defs/SemanticComponentContract"
+      },
+      "minItems": 1,
+      "title": "Components",
+      "type": "array"
+    },
+    "contract_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Contract Name"
+    },
+    "features": {
+      "items": {
+        "$ref": "#/$defs/SemanticFeatureContract"
+      },
+      "title": "Features",
+      "type": "array"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "semantic_contract_id": {
+      "title": "Semantic Contract Id",
+      "type": "string"
+    },
+    "source_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Source Refs",
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "exploratory",
+        "diagnostic_only",
+        "promotion_candidate",
+        "packageable",
+        "blocked",
+        "retired"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "semantic_contract_id",
+    "status",
+    "components"
+  ],
+  "title": "SemanticContractSpec",
+  "type": "object"
+}

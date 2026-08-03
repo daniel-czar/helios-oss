@@ -1,0 +1,29 @@
+schema_version: v1
+title: Frontier Buy Exit Multi Output
+pipeline_id: frontier_buy_exit_multi_output_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v1
+default_label_view_id: r_realizable_scam_v1
+split_id: pool_split_seed42_v1
+nodes:
+  - id: frontier_stage
+    kind: prediction_stage
+    feature_frame_id: frontier_t15_v1
+    model_id: lgbm_buy_exit_v1
+    output_heads:
+      - head_id: buy_binary
+        task_id: buy_binary
+        output_kind: binary_score
+      - head_id: exit_multiple_bucket
+        task_id: exit_multiple_bucket
+        output_kind: multiclass_distribution
+    training_policy:
+      mode: full_fit
+  - id: end_to_end_eval
+    kind: pipeline_evaluator
+    depends_on:
+      - frontier_stage
+    report_policy:
+      include_stage_metrics: true
+      include_economic_metrics: true
+      include_filtered_denominator_disclosure: true

@@ -1,0 +1,14 @@
+schema_version: v1
+title: Scam Blacklist Pool Addresses
+label_source_id: scam_blacklist_pool_addresses_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v2
+source_kind: membership_txt
+source_path: <withheld-evidence>
+join_key: pool_address
+dedupe_policy: fail
+parser_version: membership_txt_pool_address_v1
+membership_output_column:
+  name: scam_blacklist_flag
+  kind: flag
+  description: Pool address appeared in the imported scam-blacklist membership list.

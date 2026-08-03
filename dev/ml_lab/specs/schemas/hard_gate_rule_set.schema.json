@@ -1,0 +1,564 @@
+{
+  "$defs": {
+    "HardGateCollateralPolicySpec": {
+      "additionalProperties": false,
+      "description": "Document accepted collateral and why it is allowed.",
+      "properties": {
+        "accepted_collateral": {
+          "title": "Accepted Collateral",
+          "type": "boolean"
+        },
+        "note": {
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accepted_collateral",
+        "note"
+      ],
+      "title": "HardGateCollateralPolicySpec",
+      "type": "object"
+    },
+    "HardGateEvaluationContractSpec": {
+      "additionalProperties": false,
+      "description": "Describe labels and cohorts allowed only for post-hoc evaluation.",
+      "properties": {
+        "expected_snapshots": {
+          "items": {
+            "$ref": "#/$defs/HardGateExpectedSnapshotSpec"
+          },
+          "title": "Expected Snapshots",
+          "type": "array"
+        },
+        "label_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Label Columns",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "protected_cohorts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Protected Cohorts",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "title": "HardGateEvaluationContractSpec",
+      "type": "object"
+    },
+    "HardGateExpectedSnapshotSpec": {
+      "additionalProperties": false,
+      "description": "Record expected denominator/effect counts for one evaluation snapshot.",
+      "properties": {
+        "denominator": {
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "expected_final_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Expected Final Counts",
+          "type": "object"
+        },
+        "expected_rule_hits": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Expected Rule Hits",
+          "type": "object"
+        },
+        "snapshot_id": {
+          "minLength": 1,
+          "title": "Snapshot Id",
+          "type": "string"
+        },
+        "tolerance_mode": {
+          "default": "exact",
+          "title": "Tolerance Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "denominator"
+      ],
+      "title": "HardGateExpectedSnapshotSpec",
+      "type": "object"
+    },
+    "HardGateInputContractSpec": {
+      "additionalProperties": false,
+      "description": "Declare the input columns a hard-gate rule set may inspect.",
+      "properties": {
+        "forbidden_decision_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Decision Columns",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "required_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Columns",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "required_columns"
+      ],
+      "title": "HardGateInputContractSpec",
+      "type": "object"
+    },
+    "HardGateOutputContractSpec": {
+      "additionalProperties": false,
+      "description": "Declare the columns emitted by a hard-gate rule-set materialization.",
+      "properties": {
+        "all_reasons_column": {
+          "default": "hard_gate_rule_ids",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "All Reasons Column",
+          "type": "string"
+        },
+        "emit_per_rule_columns": {
+          "default": true,
+          "title": "Emit Per Rule Columns",
+          "type": "boolean"
+        },
+        "final_hit_column": {
+          "default": "hard_gate_kill",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Final Hit Column",
+          "type": "string"
+        },
+        "first_reason_column": {
+          "default": "hard_gate_first_rule_id",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "First Reason Column",
+          "type": "string"
+        },
+        "per_rule_hit_column_prefix": {
+          "default": "hard_gate_rule_",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Per Rule Hit Column Prefix",
+          "type": "string"
+        },
+        "per_rule_hit_column_suffix": {
+          "default": "_hit",
+          "title": "Per Rule Hit Column Suffix",
+          "type": "string"
+        }
+      },
+      "title": "HardGateOutputContractSpec",
+      "type": "object"
+    },
+    "HardGatePredicateSpec": {
+      "additionalProperties": false,
+      "description": "Represent one compound hard-gate predicate without arbitrary code eval.",
+      "properties": {
+        "all": {
+          "items": {
+            "$ref": "#/$defs/HardGatePredicateSpec"
+          },
+          "minItems": 1,
+          "title": "All",
+          "type": "array"
+        },
+        "any": {
+          "items": {
+            "$ref": "#/$defs/HardGatePredicateSpec"
+          },
+          "minItems": 1,
+          "title": "Any",
+          "type": "array"
+        },
+        "center": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Center"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "lower": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lower"
+        },
+        "not": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HardGatePredicateSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "op": {
+          "anyOf": [
+            {
+              "enum": [
+                "==",
+                "!=",
+                ">",
+                ">=",
+                "<",
+                "<=",
+                "between",
+                "in",
+                "not_in",
+                "is_missing",
+                "is_present",
+                "within_abs"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Op"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upper"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "title": "HardGatePredicateSpec",
+      "type": "object"
+    },
+    "HardGateRuleSpec": {
+      "additionalProperties": false,
+      "description": "Declare one named hard-gate rule and its auditable predicate.",
+      "properties": {
+        "action": {
+          "default": "kill",
+          "enum": [
+            "kill",
+            "flag"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "collateral_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HardGateCollateralPolicySpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "family": {
+          "minLength": 1,
+          "title": "Family",
+          "type": "string"
+        },
+        "missing_value_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_match",
+                "match",
+                "validation_error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing Value Policy"
+        },
+        "predicate": {
+          "$ref": "#/$defs/HardGatePredicateSpec"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "required_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Columns",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "rule_id": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "candidate",
+            "accepted",
+            "hot_candidate",
+            "diagnostic_only",
+            "retired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "title",
+        "status",
+        "family",
+        "required_columns",
+        "predicate",
+        "rationale"
+      ],
+      "title": "HardGateRuleSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Declare a reusable, validated hard-gate rule set.",
+  "properties": {
+    "action_semantics": {
+      "enum": [
+        "kill_if_any_rule_matches",
+        "diagnostic_flags_only"
+      ],
+      "title": "Action Semantics",
+      "type": "string"
+    },
+    "default_missing_column_policy": {
+      "const": "validation_error",
+      "default": "validation_error",
+      "title": "Default Missing Column Policy",
+      "type": "string"
+    },
+    "default_missing_value_policy": {
+      "default": "no_match",
+      "enum": [
+        "no_match",
+        "match",
+        "validation_error"
+      ],
+      "title": "Default Missing Value Policy",
+      "type": "string"
+    },
+    "domain": {
+      "minLength": 1,
+      "title": "Domain",
+      "type": "string"
+    },
+    "evaluation_contract": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HardGateEvaluationContractSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "input_contract": {
+      "$ref": "#/$defs/HardGateInputContractSpec"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "output_contract": {
+      "$ref": "#/$defs/HardGateOutputContractSpec"
+    },
+    "root_universe_ref": {
+      "minLength": 1,
+      "title": "Root Universe Ref",
+      "type": "string"
+    },
+    "rule_set_id": {
+      "title": "Rule Set Id",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/HardGateRuleSpec"
+      },
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "exploratory",
+        "diagnostic_only",
+        "promotion_candidate",
+        "packageable",
+        "blocked",
+        "retired"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "rule_set_id",
+    "status",
+    "domain",
+    "action_semantics",
+    "root_universe_ref",
+    "input_contract",
+    "rules"
+  ],
+  "title": "HardGateRuleSetSpec",
+  "type": "object"
+}

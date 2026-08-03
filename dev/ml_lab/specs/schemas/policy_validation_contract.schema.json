@@ -1,0 +1,835 @@
+{
+  "$defs": {
+    "BuyPolicySpec": {
+      "additionalProperties": false,
+      "description": "Declare one frozen buy-policy selection rule.",
+      "properties": {
+        "no_pull_f_tuning": {
+          "default": true,
+          "title": "No Pull F Tuning",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "policy_id": {
+          "minLength": 1,
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "production_eligibility": {
+          "enum": [
+            "fresh_validation_candidate",
+            "diagnostic_only",
+            "blocked"
+          ],
+          "title": "Production Eligibility",
+          "type": "string"
+        },
+        "required_score_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Score Columns",
+          "type": "array"
+        },
+        "selection_rule": {
+          "discriminator": {
+            "mapping": {
+              "primary_top_k_with_support_threshold": "#/$defs/PrimaryTopKWithSupportSelectionRuleSpec",
+              "threshold": "#/$defs/ThresholdSelectionRuleSpec",
+              "top_k_frontier": "#/$defs/TopKFrontierSelectionRuleSpec",
+              "vote_threshold": "#/$defs/VoteThresholdSelectionRuleSpec"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TopKFrontierSelectionRuleSpec"
+            },
+            {
+              "$ref": "#/$defs/ThresholdSelectionRuleSpec"
+            },
+            {
+              "$ref": "#/$defs/VoteThresholdSelectionRuleSpec"
+            },
+            {
+              "$ref": "#/$defs/PrimaryTopKWithSupportSelectionRuleSpec"
+            }
+          ],
+          "title": "Selection Rule"
+        },
+        "target_outcome_id": {
+          "minLength": 1,
+          "title": "Target Outcome Id",
+          "type": "string"
+        },
+        "uses_diagnostic_support": {
+          "title": "Uses Diagnostic Support",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "policy_id",
+        "target_outcome_id",
+        "selection_rule",
+        "required_score_columns",
+        "production_eligibility",
+        "uses_diagnostic_support"
+      ],
+      "title": "BuyPolicySpec",
+      "type": "object"
+    },
+    "PolicyOutcomeSpec": {
+      "additionalProperties": false,
+      "description": "Describe one outcome evaluated after policy scoring is frozen.",
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "outcome_id": {
+          "minLength": 1,
+          "title": "Outcome Id",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "primary",
+            "diagnostic"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source_column": {
+          "minLength": 1,
+          "title": "Source Column",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "outcome_id",
+        "source_column",
+        "comparator",
+        "value",
+        "role"
+      ],
+      "title": "PolicyOutcomeSpec",
+      "type": "object"
+    },
+    "PolicyPrerequisiteStageSpec": {
+      "additionalProperties": false,
+      "description": "Describe a prerequisite stage that must run before policy evaluation.",
+      "properties": {
+        "input_population_ref": {
+          "minLength": 1,
+          "title": "Input Population Ref",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "output_population_ref": {
+          "minLength": 1,
+          "title": "Output Population Ref",
+          "type": "string"
+        },
+        "ref_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref Id"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "stage_id": {
+          "minLength": 1,
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "stage_kind": {
+          "enum": [
+            "hard_gate_rule_set",
+            "decision_stack",
+            "score_materialization"
+          ],
+          "title": "Stage Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage_id",
+        "stage_kind",
+        "input_population_ref",
+        "output_population_ref"
+      ],
+      "title": "PolicyPrerequisiteStageSpec",
+      "type": "object"
+    },
+    "PolicyScoreColumnSpec": {
+      "additionalProperties": false,
+      "description": "Describe one required materialized score/rank column.",
+      "properties": {
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "diagnostic_only": {
+          "default": false,
+          "title": "Diagnostic Only",
+          "type": "boolean"
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Formula"
+        },
+        "role": {
+          "enum": [
+            "primary_policy",
+            "sidecar_context",
+            "neural_sidecar",
+            "raw_path",
+            "policy_score",
+            "support_score"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source_lane": {
+          "minLength": 1,
+          "title": "Source Lane",
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "role",
+        "source_lane"
+      ],
+      "title": "PolicyScoreColumnSpec",
+      "type": "object"
+    },
+    "PolicyScoreSurfaceSpec": {
+      "additionalProperties": false,
+      "description": "Declare the frozen score frame consumed by policy validation.",
+      "properties": {
+        "join_keys": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Join Keys",
+          "type": "array"
+        },
+        "materialization_id": {
+          "minLength": 1,
+          "title": "Materialization Id",
+          "type": "string"
+        },
+        "materialization_status": {
+          "enum": [
+            "required_before_validation",
+            "materialized",
+            "diagnostic_only"
+          ],
+          "title": "Materialization Status",
+          "type": "string"
+        },
+        "rank_normalization": {
+          "const": "descending_percentile_rank_0_1",
+          "title": "Rank Normalization",
+          "type": "string"
+        },
+        "required_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Columns",
+          "type": "array"
+        },
+        "score_columns": {
+          "items": {
+            "$ref": "#/$defs/PolicyScoreColumnSpec"
+          },
+          "minItems": 1,
+          "title": "Score Columns",
+          "type": "array"
+        },
+        "score_frame_ref": {
+          "minLength": 1,
+          "title": "Score Frame Ref",
+          "type": "string"
+        },
+        "target_access_policy": {
+          "const": "targets_forbidden_until_after_score_freeze",
+          "title": "Target Access Policy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "materialization_id",
+        "materialization_status",
+        "score_frame_ref",
+        "join_keys",
+        "target_access_policy",
+        "rank_normalization",
+        "required_columns",
+        "score_columns"
+      ],
+      "title": "PolicyScoreSurfaceSpec",
+      "type": "object"
+    },
+    "PolicyValidationDatasetSpec": {
+      "additionalProperties": false,
+      "description": "Describe the dataset and exports bound to a policy-validation contract.",
+      "properties": {
+        "dataset_id": {
+          "minLength": 1,
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "export_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Export Ids",
+          "type": "array"
+        },
+        "root_population_description": {
+          "minLength": 1,
+          "title": "Root Population Description",
+          "type": "string"
+        },
+        "root_population_id": {
+          "minLength": 1,
+          "title": "Root Population Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "export_ids",
+        "root_population_id",
+        "root_population_description"
+      ],
+      "title": "PolicyValidationDatasetSpec",
+      "type": "object"
+    },
+    "PolicyValidationDenominatorSpec": {
+      "additionalProperties": false,
+      "description": "Declare root and policy denominators for a validation lane.",
+      "properties": {
+        "denominator_accounting_mode": {
+          "default": "preserve_full_denominator",
+          "enum": [
+            "preserve_full_denominator",
+            "survivor_only",
+            "diagnostic_subset"
+          ],
+          "title": "Denominator Accounting Mode",
+          "type": "string"
+        },
+        "expected_policy_rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Policy Rows"
+        },
+        "expected_root_rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Root Rows"
+        },
+        "no_silent_drops": {
+          "default": true,
+          "title": "No Silent Drops",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "policy_denominator_id": {
+          "minLength": 1,
+          "title": "Policy Denominator Id",
+          "type": "string"
+        },
+        "policy_denominator_source": {
+          "minLength": 1,
+          "title": "Policy Denominator Source",
+          "type": "string"
+        },
+        "root_denominator_id": {
+          "minLength": 1,
+          "title": "Root Denominator Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root_denominator_id",
+        "policy_denominator_id",
+        "policy_denominator_source"
+      ],
+      "title": "PolicyValidationDenominatorSpec",
+      "type": "object"
+    },
+    "PolicyValidationEvaluationSpec": {
+      "additionalProperties": false,
+      "description": "Declare required evaluation metrics and slices.",
+      "properties": {
+        "false_positive_audits": {
+          "items": {
+            "type": "string"
+          },
+          "title": "False Positive Audits",
+          "type": "array"
+        },
+        "report_slices": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Report Slices",
+          "type": "array"
+        },
+        "required_metrics": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Metrics",
+          "type": "array"
+        }
+      },
+      "required": [
+        "required_metrics"
+      ],
+      "title": "PolicyValidationEvaluationSpec",
+      "type": "object"
+    },
+    "PrimaryTopKWithSupportSelectionRuleSpec": {
+      "additionalProperties": false,
+      "description": "Select primary top-K rows confirmed by one or more support columns.",
+      "properties": {
+        "minimum_supports": {
+          "minimum": 1,
+          "title": "Minimum Supports",
+          "type": "integer"
+        },
+        "primary_score_column": {
+          "minLength": 1,
+          "title": "Primary Score Column",
+          "type": "string"
+        },
+        "primary_top_k": {
+          "minimum": 1,
+          "title": "Primary Top K",
+          "type": "integer"
+        },
+        "support_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Support Columns",
+          "type": "array"
+        },
+        "support_comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Support Comparator",
+          "type": "string"
+        },
+        "support_value": {
+          "title": "Support Value",
+          "type": "number"
+        },
+        "type": {
+          "const": "primary_top_k_with_support_threshold",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "primary_score_column",
+        "primary_top_k",
+        "support_columns",
+        "support_comparator",
+        "support_value",
+        "minimum_supports"
+      ],
+      "title": "PrimaryTopKWithSupportSelectionRuleSpec",
+      "type": "object"
+    },
+    "ThresholdSelectionRuleSpec": {
+      "additionalProperties": false,
+      "description": "Select rows by thresholding one score column.",
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "score_column": {
+          "minLength": 1,
+          "title": "Score Column",
+          "type": "string"
+        },
+        "type": {
+          "const": "threshold",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "score_column",
+        "comparator",
+        "value"
+      ],
+      "title": "ThresholdSelectionRuleSpec",
+      "type": "object"
+    },
+    "TopKFrontierSelectionRuleSpec": {
+      "additionalProperties": false,
+      "description": "Evaluate top-K frontiers for a continuous policy scorer.",
+      "properties": {
+        "descending": {
+          "default": true,
+          "title": "Descending",
+          "type": "boolean"
+        },
+        "score_column": {
+          "minLength": 1,
+          "title": "Score Column",
+          "type": "string"
+        },
+        "threshold_values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Threshold Values",
+          "type": "array"
+        },
+        "top_k_values": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Top K Values",
+          "type": "array"
+        },
+        "type": {
+          "const": "top_k_frontier",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "score_column",
+        "top_k_values"
+      ],
+      "title": "TopKFrontierSelectionRuleSpec",
+      "type": "object"
+    },
+    "ValidationSuiteSpec": {
+      "additionalProperties": false,
+      "description": "Bind a set of frozen policies into one validation suite.",
+      "properties": {
+        "diagnostic_outcome_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Diagnostic Outcome Ids",
+          "type": "array"
+        },
+        "no_tuning_on_pull_f": {
+          "default": true,
+          "title": "No Tuning On Pull F",
+          "type": "boolean"
+        },
+        "policy_contract_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Policy Contract Ids",
+          "type": "array"
+        },
+        "primary_outcome_id": {
+          "minLength": 1,
+          "title": "Primary Outcome Id",
+          "type": "string"
+        },
+        "required_reports": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Reports",
+          "type": "array"
+        }
+      },
+      "required": [
+        "policy_contract_ids",
+        "primary_outcome_id",
+        "required_reports"
+      ],
+      "title": "ValidationSuiteSpec",
+      "type": "object"
+    },
+    "VoteThresholdSelectionRuleSpec": {
+      "additionalProperties": false,
+      "description": "Select rows where enough input columns meet a common threshold.",
+      "properties": {
+        "comparator": {
+          "enum": [
+            ">=",
+            ">",
+            "<=",
+            "<",
+            "==",
+            "!="
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "input_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Input Columns",
+          "type": "array"
+        },
+        "minimum_votes": {
+          "minimum": 1,
+          "title": "Minimum Votes",
+          "type": "integer"
+        },
+        "type": {
+          "const": "vote_threshold",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "input_columns",
+        "comparator",
+        "value",
+        "minimum_votes"
+      ],
+      "title": "VoteThresholdSelectionRuleSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a frozen policy-validation contract or suite.",
+  "properties": {
+    "contract_kind": {
+      "enum": [
+        "validation_suite",
+        "buy_policy"
+      ],
+      "title": "Contract Kind",
+      "type": "string"
+    },
+    "dataset": {
+      "$ref": "#/$defs/PolicyValidationDatasetSpec"
+    },
+    "denominator": {
+      "$ref": "#/$defs/PolicyValidationDenominatorSpec"
+    },
+    "evaluation": {
+      "$ref": "#/$defs/PolicyValidationEvaluationSpec"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "outcomes": {
+      "items": {
+        "$ref": "#/$defs/PolicyOutcomeSpec"
+      },
+      "minItems": 1,
+      "title": "Outcomes",
+      "type": "array"
+    },
+    "policy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BuyPolicySpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "policy_validation_contract_id": {
+      "minLength": 1,
+      "title": "Policy Validation Contract Id",
+      "type": "string"
+    },
+    "prerequisite_stages": {
+      "items": {
+        "$ref": "#/$defs/PolicyPrerequisiteStageSpec"
+      },
+      "minItems": 1,
+      "title": "Prerequisite Stages",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "score_surface": {
+      "$ref": "#/$defs/PolicyScoreSurfaceSpec"
+    },
+    "status": {
+      "default": "active",
+      "enum": [
+        "draft",
+        "active",
+        "retired"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "suite": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ValidationSuiteSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "policy_validation_contract_id",
+    "contract_kind",
+    "dataset",
+    "denominator",
+    "prerequisite_stages",
+    "score_surface",
+    "outcomes",
+    "evaluation"
+  ],
+  "title": "PolicyValidationContractSpec",
+  "type": "object"
+}

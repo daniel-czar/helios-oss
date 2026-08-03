@@ -1,0 +1,195 @@
+{
+  "$defs": {
+    "SelectionRuleSpec": {
+      "additionalProperties": false,
+      "description": "Describe one review-queue selection predicate.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "ne",
+            "gt",
+            "ge",
+            "lt",
+            "le",
+            "in"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "field",
+        "operator",
+        "value"
+      ],
+      "title": "SelectionRuleSpec",
+      "type": "object"
+    },
+    "SortRuleSpec": {
+      "additionalProperties": false,
+      "description": "Describe one review-queue ordering clause.",
+      "properties": {
+        "direction": {
+          "default": "desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "SortRuleSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a human review queue contract.",
+  "properties": {
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "evidence_policy": {
+      "const": "linked_bundle_if_available",
+      "default": "linked_bundle_if_available",
+      "title": "Evidence Policy",
+      "type": "string"
+    },
+    "label_view_id": {
+      "title": "Label View Id",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "priority_order": {
+      "items": {
+        "$ref": "#/$defs/SortRuleSpec"
+      },
+      "title": "Priority Order",
+      "type": "array"
+    },
+    "review_queue_id": {
+      "title": "Review Queue Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "selection": {
+      "items": {
+        "$ref": "#/$defs/SelectionRuleSpec"
+      },
+      "title": "Selection",
+      "type": "array"
+    },
+    "summary_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Summary Fields",
+      "type": "array"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "review_queue_id",
+    "dataset_id",
+    "label_view_id"
+  ],
+  "title": "ReviewQueueSpec",
+  "type": "object"
+}

@@ -1,0 +1,8 @@
+schema_version: v1
+title: XGBoost Buy Binary Model
+model_id: xgb_buy_v1
+family: xgboost
+params:
+  objective: binary:logistic
+  max_depth: 6
+  eta: 0.05

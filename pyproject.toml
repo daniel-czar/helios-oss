@@ -1,0 +1,61 @@
+# pyproject.toml  (repo root)
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "helios"
+version = "0.11.0"
+description = "Source reference release of a production-grade Solana data-infrastructure architecture"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+license = "Apache-2.0"
+keywords = ["solana", "data-pipeline", "reference-architecture", "market-research"]
+classifiers = [
+  "Development Status :: 7 - Inactive",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Topic :: Database",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[tool.setuptools.packages.find]
+include = ["helios*"]
+
+[tool.coverage.run]
+branch = true
+source = ["helios", "deploy/observability/operator_console"]
+omit = [
+  "*/tests/*",
+  "*/migrations/*",
+  "*/__init__.py",
+]
+dynamic_context = "test_function"
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+precision = 2
+fail_under = 85
+
+[tool.coverage.html]
+directory = "htmlcov"
+
+# -------------------------------
+# Mutmut (v2.x) configuration
+# -------------------------------
+[tool.mutmut]
+# NOTE: In mutmut 2.x, list directories (filenames-as-paths landed in 3.2.3).
+# Keep it broad to avoid 2.x filename edge cases.
+paths_to_mutate = [
+  "helios/trading/",
+  "helios/prediction/",
+]
+
+# Tests location (array form required in pyproject)
+tests_dir = ["tests/"]
+
+# Use pytest and explicitly ignore the two long e2e files; skip any @pytest.mark.slow
+# You can tweak this string any time without touching CLI flags.
+runner = "python -m pytest -q -x --tb=no tests/trading tests/prediction --ignore=tests/e2e/test_prediction_to_trade.py --ignore=tests/e2e/test_trading_safety.py -m 'not slow'"

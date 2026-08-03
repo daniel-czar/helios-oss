@@ -1,0 +1,58 @@
+################################################################################
+# DIRECT DEPENDENCIES ONLY
+# Use pip-compile to generate complete requirements.txt with all transitive deps
+################################################################################
+
+# ==============================================================================
+# CORE DEPENDENCIES
+# ==============================================================================
+aiohttp==3.13.2                  # Async HTTP client for Helius/RPC providers
+httpx==0.28.1                    # HTTP client for API calls
+psycopg2-binary==2.9.10         # PostgreSQL adapter
+pydantic==2.10.5                # Data validation
+python-dotenv==1.1.0            # Environment variables
+
+# ==============================================================================
+# PIPELINE SERVICE
+# ==============================================================================
+python-telegram-bot==21.10      # Telegram notifications
+psutil==6.1.1                   # System monitoring
+
+# ==============================================================================
+# PREDICTION SERVICE
+# ==============================================================================
+pandas==2.2.3                   # DataFrames
+numpy==1.26.4                   # Numerical computing
+scikit-learn==1.6.1            # ML algorithms (align with serialized models)
+joblib==1.4.2                  # Model serialization
+lightgbm==4.5.0                # LightGBM models
+xgboost==2.1.4                 # XGBoost models
+imbalanced-learn==0.14.0       # SMOTE resampling
+mapie>=1.0.0,<1.1.0           # Conformal prediction
+faiss-cpu==1.9.0.post1        # Vector similarity search
+pyarrow==16.1.0               # Parquet engine for pandas (read/write)
+
+# ==============================================================================
+# TRADING SERVICE
+# ==============================================================================
+solana==0.36.9                 # Solana SDK
+solders==0.26.0                # Fast Solana RPC client
+base58==2.1.1                  # Base58 encoding
+fastapi==0.116.1               # API framework
+uvicorn==0.35.0                # ASGI server
+
+# ==============================================================================
+# DATABASE MIGRATIONS
+# ==============================================================================
+alembic==1.14.0                # Database migrations
+
+# ==============================================================================
+# OPTIONAL MONITORING
+# ==============================================================================
+prometheus-client==0.22.1      # Metrics export
+structlog==25.1.0              # Structured logging
+
+# ==============================================================================
+# LOCAL OPERATOR CONSOLE
+# ==============================================================================
+textual==8.2.3                 # Terminal-native operator console runtime

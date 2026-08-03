@@ -1,0 +1,181 @@
+{
+  "$defs": {
+    "CalibrationWrapperSpec": {
+      "additionalProperties": false,
+      "description": "Describe an optional calibration wrapper.",
+      "properties": {
+        "method": {
+          "enum": [
+            "platt",
+            "isotonic"
+          ],
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "CalibrationWrapperSpec",
+      "type": "object"
+    },
+    "ConformalWrapperSpec": {
+      "additionalProperties": false,
+      "description": "Describe an optional conformal wrapper.",
+      "properties": {
+        "method": {
+          "enum": [
+            "split_conformal",
+            "cv_plus"
+          ],
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "ConformalWrapperSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe one model family and its parameters.",
+  "properties": {
+    "calibration": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CalibrationWrapperSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "conformal": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConformalWrapperSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "family": {
+      "enum": [
+        "lightgbm",
+        "xgboost",
+        "logistic_regression",
+        "random_forest",
+        "isolation_forest",
+        "one_class_svm",
+        "dummy"
+      ],
+      "title": "Family",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "params": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Params",
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "model_id",
+    "family"
+  ],
+  "title": "ModelSpec",
+  "type": "object"
+}

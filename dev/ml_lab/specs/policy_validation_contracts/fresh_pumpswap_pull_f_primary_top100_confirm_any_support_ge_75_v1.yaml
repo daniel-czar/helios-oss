@@ -1,0 +1,166 @@
+schema_version: v1
+title: Fresh PumpSwap Pull F Primary Top100 Confirm Any Support GE 0.75 Policy V1
+policy_validation_contract_id: fresh_pumpswap_pull_f_primary_top100_confirm_any_support_ge_75_v1
+contract_kind: buy_policy
+status: active
+notes: >
+  Explicit lane-12 capacity policy. Select the literal top 100 downstream
+  survivors by primary-policy family rank, then require at least one eligible
+  support family rank >= 0.75. This is a frozen Pull F validation rule, not a
+  post-F threshold search.
+dataset:
+  dataset_id: fresh_pumpswap_pull_f_v1
+  export_ids:
+    - pull_f_20260505
+    - pull_f_20260506
+    - pull_f_20260509_post_0300
+    - pull_f_20260510
+  root_population_id: fresh_pumpswap_pull_f_population_v1
+  root_population_description: Full Pull F population before accepted funnel gates.
+denominator:
+  root_denominator_id: pull_f_full_population
+  policy_denominator_id: pull_f_post_g0g1_t3_notouch_downstream_survivors
+  policy_denominator_source: >
+    Full Pull F population after accepted G0/G1 base hard gate, accepted
+    post-G0/G1 hard gate, and accepted T3 no-touch family sequence gate.
+  expected_root_rows: 4710
+  expected_policy_rows:
+  denominator_accounting_mode: preserve_full_denominator
+  no_silent_drops: true
+  notes: >
+    `expected_policy_rows` is intentionally unset until the Pull F prerequisite
+    funnel is materialized. The Pull F runner must compute and persist this
+    count before opening target matrices for policy evaluation; it must not
+    reuse the A-E fixture counts from the accepted no-touch decision-stack
+    evidence.
+prerequisite_stages:
+  - stage_id: g0g1_base_gate
+    stage_kind: hard_gate_rule_set
+    ref_id: fresh_pumpswap_g0g1_base_gate_v1
+    required: true
+    input_population_ref: pull_f_full_population
+    output_population_ref: pull_f_after_g0g1_base_gate
+  - stage_id: post_g0g1_accepted_gate
+    stage_kind: hard_gate_rule_set
+    ref_id: fresh_pumpswap_post_g0g1_accepted_gate_v1
+    required: true
+    input_population_ref: pull_f_after_g0g1_base_gate
+    output_population_ref: pull_f_after_post_g0g1_accepted_gate
+  - stage_id: t3_notouch_family_sequence_gate
+    stage_kind: decision_stack
+    ref_id: fresh_pumpswap_t3_notouch_family_sequence_stack_v1
+    required: true
+    input_population_ref: pull_f_after_post_g0g1_accepted_gate
+    output_population_ref: pull_f_post_g0g1_t3_notouch_downstream_survivors
+  - stage_id: lane12_policy_score_materialization
+    stage_kind: score_materialization
+    required: true
+    input_population_ref: pull_f_post_g0g1_t3_notouch_downstream_survivors
+    output_population_ref: pull_f_lane12_policy_score_surface_v1
+score_surface:
+  materialization_id: pull_f_lane12_policy_score_surface_v1
+  materialization_status: required_before_validation
+  score_frame_ref: dev/ml_lab/datasets/fresh_pumpswap_pull_f_v1/policy_score_surfaces/pull_f_lane12_policy_score_surface_v1/data/scores.parquet
+  join_keys:
+    - pool_address
+    - export_id
+  target_access_policy: targets_forbidden_until_after_score_freeze
+  rank_normalization: descending_percentile_rank_0_1
+  required_columns:
+    - pool_address
+    - export_id
+    - family_rank__r3_ge_2__primary_policy
+    - family_rank__r3_ge_2__sidecar_context
+    - family_rank__r3_ge_2__neural_sidecar
+    - family_rank__r3_ge_2__raw_path
+    - r3_ge_2__rank_primary_plus_support_mean
+    - r3_ge_2__rank_primary_confirmed_min
+  score_columns:
+    - column: family_rank__r3_ge_2__primary_policy
+      role: primary_policy
+      source_lane: lane11
+      diagnostic_only: false
+    - column: family_rank__r3_ge_2__sidecar_context
+      role: sidecar_context
+      source_lane: lane13
+      diagnostic_only: false
+    - column: family_rank__r3_ge_2__neural_sidecar
+      role: neural_sidecar
+      source_lane: lane10
+      diagnostic_only: false
+    - column: family_rank__r3_ge_2__raw_path
+      role: raw_path
+      source_lane: lane08
+      diagnostic_only: false
+    - column: r3_ge_2__rank_primary_plus_support_mean
+      role: policy_score
+      source_lane: lane12
+      diagnostic_only: false
+      formula: 0.5 * primary_policy + 0.5 * max(sidecar_context, neural_sidecar, raw_path)
+    - column: r3_ge_2__rank_primary_confirmed_min
+      role: policy_score
+      source_lane: lane12
+      diagnostic_only: false
+      formula: min(primary_policy, max(sidecar_context, neural_sidecar, raw_path))
+outcomes:
+  - outcome_id: r3_ge_2
+    source_column: r_realizable_60s_at_3min
+    comparator: ">="
+    value: 2.0
+    role: primary
+  - outcome_id: r3_ge_3
+    source_column: r_realizable_60s_at_3min
+    comparator: ">="
+    value: 3.0
+    role: diagnostic
+  - outcome_id: r3_ge_4
+    source_column: r_realizable_60s_at_3min
+    comparator: ">="
+    value: 4.0
+    role: diagnostic
+  - outcome_id: r3_ge_5
+    source_column: r_realizable_60s_at_3min
+    comparator: ">="
+    value: 5.0
+    role: diagnostic
+policy:
+  policy_id: primary_top100_confirm_any_support_ge_75
+  target_outcome_id: r3_ge_2
+  selection_rule:
+    type: primary_top_k_with_support_threshold
+    primary_score_column: family_rank__r3_ge_2__primary_policy
+    primary_top_k: 100
+    support_columns:
+      - family_rank__r3_ge_2__sidecar_context
+      - family_rank__r3_ge_2__neural_sidecar
+      - family_rank__r3_ge_2__raw_path
+    support_comparator: ">="
+    support_value: 0.75
+    minimum_supports: 1
+  required_score_columns:
+    - family_rank__r3_ge_2__primary_policy
+    - family_rank__r3_ge_2__sidecar_context
+    - family_rank__r3_ge_2__neural_sidecar
+    - family_rank__r3_ge_2__raw_path
+  production_eligibility: fresh_validation_candidate
+  uses_diagnostic_support: false
+  no_pull_f_tuning: true
+  notes: >
+    Lane-12 A-E read selected 98 rows with 92 TP / 6 FP. Literal top 100 means
+    top 100 by Pull F downstream-survivor primary rank after score freeze.
+evaluation:
+  required_metrics:
+    - selected_rows
+    - true_positive_rows
+    - false_positive_rows
+    - precision
+    - recall
+    - selected_r3_ge_3_rows
+    - selected_r3_ge_4_rows
+    - selected_r3_ge_5_rows
+  report_slices:
+    - export_id
+  false_positive_audits:
+    - moonshot_strong_or_mid_late_outside_60m
+    - protected_anchor_overlap
+    - true_loser_proxy

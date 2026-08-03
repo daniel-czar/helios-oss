@@ -1,0 +1,24 @@
+schema_version: v1
+title: Fresh PumpSwap Organic Manipulated Stripped Labels
+label_source_id: fresh_pumpswap_organic_manipulated_stripped_v1
+dataset_id: fresh_pumpswap_pull_ad_v1
+export_id: pull_ad_20260424
+source_kind: csv_column_mapping
+source_path: <withheld-data>/organic_manipulated_labels.csv
+join_key: pool_address
+csv_join_key_column: pool_address
+dedupe_policy: fail
+parser_version: csv_pool_address_column_mapping_v1
+column_mapping:
+  - source_column: pool_date
+    output_column: label_pool_date
+    kind: string
+    description: Source pool-date field from the stripped manual label file.
+  - source_column: label
+    output_column: organic_manipulated_label
+    kind: string
+    description: Manual organic, manipulated, or unclear winner-quality label.
+  - source_column: comment
+    output_column: organic_manipulated_comment
+    kind: string
+    description: Preserved free-text manual label comment.

@@ -1,0 +1,19 @@
+# Heavy data payloads
+*.parquet
+*.npy
+*.npz
+*.pkl
+*.joblib
+
+# Private research data layer: withheld wholesale in the public mirror.
+# Existing tracked boundary/readme files remain tracked despite these rules.
+datasets/
+artifacts/
+runs/
+registry/
+
+# Private catalog registries and truth documents.
+catalog/*.yaml
+catalog/current_*.md
+catalog/ml_lab_artifact_sot.md
+catalog/ml_lab_readiness_procedure.md

@@ -1,0 +1,8 @@
+schema_version: v1
+title: LightGBM Scam Binary Model
+model_id: lgbm_scam_v1
+family: lightgbm
+params:
+  objective: binary
+  num_leaves: 31
+  learning_rate: 0.05

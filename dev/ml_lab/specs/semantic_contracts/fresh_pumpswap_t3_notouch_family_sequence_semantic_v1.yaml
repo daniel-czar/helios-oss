@@ -1,0 +1,56 @@
+schema_version: v1
+semantic_contract_id: fresh_pumpswap_t3_notouch_family_sequence_semantic_v1
+title: Fresh PumpSwap T3 No-Touch Family Sequence Semantic V1
+contract_name: Fresh PumpSwap T3 No-Touch Family Sequence Semantic V1
+status: promotion_candidate
+components:
+  - component_id: fresh_pumpswap_t3_notouch_family_sequence_component_v1
+    component_name: Fresh PumpSwap T3 No-Touch Family Sequence Component V1
+    component_role: gate
+    funnel_position: scam_filter
+    decision_power: strong_gate
+    fit_universe: full_ad
+    score_universe: live
+    learned_state_role: heldout_safe_final_fit
+    score_materialization_mode: fresh_transform
+    output_kind: score
+    promotion_status: promotion_candidate
+    packageability_check:
+      packageability: packageable_if_scorer_exists
+      required_package_kind: scorer
+      reason: >
+        Strict T+3 inputs are score-time available once the upstream
+        random-convolution sequence feature frame exists. Packageability requires
+        a validated scorer package and learned-state manifest.
+      blocking: true
+    sidecar_recipe_id: fresh_pumpswap_t3_notouch_family_sequence_v1
+    source_refs:
+      - <withheld-evidence>
+features:
+  - feature_name: fresh_pumpswap_t3_notouch_family_sequence_score
+    source_component_id: fresh_pumpswap_t3_notouch_family_sequence_component_v1
+    feature_role: model_prediction
+    feature_time_class: final_fit_prediction
+    score_time_available: true
+    fit_time_label_dependency: historical_reference_labels
+    scored_row_label_dependency: none
+    scored_row_future_dependency: none
+    fold_safety: final_fit_only
+    learned_state_role: heldout_safe_final_fit
+    score_materialization_mode: fresh_transform
+    pull_e_packageability: packageable_if_scorer_exists
+    live_packageability: packageable_if_scorer_exists
+    required_package_kind: scorer
+    analysis_only: false
+    sidecar_recipe_id: fresh_pumpswap_t3_notouch_family_sequence_v1
+    reason: >
+      The score uses deterministic first-three-minute random-convolution
+      sequence features at scoring time. Labels are fit-time only; the scored
+      row does not require current label, outcome, or future-window data.
+    source_refs:
+      - <withheld-evidence>
+reason: >
+  Semantic contract for promoting the T3-NOTOUCH-01 family-sequence winner as a
+  learned no-touch sidecar after the deterministic full cascade.
+source_refs:
+  - <withheld-evidence>

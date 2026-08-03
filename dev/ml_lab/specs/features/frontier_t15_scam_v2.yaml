@@ -1,0 +1,26 @@
+schema_version: v1
+title: Frontier T15 Feature Frame Scam Gate V2
+feature_frame_id: frontier_t15_scam_v2
+dataset_id: helios_research_v1
+export_id: export_seed_v1
+representation_ids:
+  - dense_grid_15s_v1
+cutoff: t15
+aggregation_windows:
+  - 15s
+  - 60s
+  - 300s
+feature_columns:
+  - name: pool_age_seconds
+    source: dense_grid_15s_v1
+    description: Pool age at cutoff
+  - name: liquidity_usd
+    source: dense_grid_15s_v1
+    description: Liquidity at cutoff
+  - name: volume_15s
+    source: dense_grid_15s_v1
+    description: Recent swap volume
+preprocessing:
+  normalize: false
+  imputation: median
+  fit_on_train_only: true

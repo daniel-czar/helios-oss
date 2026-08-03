@@ -1,0 +1,42 @@
+schema_version: v1
+semantic_contract_id: proving_sidecar_semantic_v1
+title: Proving Sidecar Semantic V1
+contract_name: Proving Sidecar Semantic V1
+status: promotion_candidate
+components:
+  - component_id: proving_sidecar_component_v1
+    component_name: Proving Sidecar Component V1
+    component_role: scorer
+    funnel_position: organic_quality
+    decision_power: ranker
+    fit_universe: pull_ad
+    score_universe: pull_e
+    learned_state_role: heldout_safe_final_fit
+    score_materialization_mode: heldout_safe_transform
+    output_kind: score
+    promotion_status: promotion_candidate
+    packageability_check:
+      packageability: packageable
+      required_package_kind: none
+      reason: Non-production proving sidecar scorer is packageable when mechanically proven.
+      blocking: false
+    sidecar_recipe_id: proving_sidecar_recipe_v1
+features:
+  - feature_name: proving_score
+    source_component_id: proving_sidecar_component_v1
+    feature_role: model_prediction
+    feature_time_class: final_fit_prediction
+    score_time_available: true
+    fit_time_label_dependency: none
+    scored_row_label_dependency: none
+    scored_row_future_dependency: none
+    fold_safety: final_fit_only
+    learned_state_role: heldout_safe_final_fit
+    score_materialization_mode: heldout_safe_transform
+    pull_e_packageability: packageable
+    live_packageability: packageable
+    required_package_kind: none
+    analysis_only: false
+    sidecar_recipe_id: proving_sidecar_recipe_v1
+    reason: Non-production proving score has no target or future-row dependency.
+reason: Non-production proving semantic contract for package gate smoke paths.

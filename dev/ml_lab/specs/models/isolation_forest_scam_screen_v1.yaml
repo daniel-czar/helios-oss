@@ -1,0 +1,7 @@
+schema_version: v1
+title: Isolation Forest Scam Screen Model
+model_id: isolation_forest_scam_screen_v1
+family: isolation_forest
+params:
+  contamination: 0.1
+  n_estimators: 256

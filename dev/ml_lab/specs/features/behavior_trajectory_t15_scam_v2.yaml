@@ -1,0 +1,75 @@
+schema_version: v1
+title: Behavior Trajectory T15 Feature Frame Scam Gate V2
+feature_frame_id: behavior_trajectory_t15_scam_v2
+dataset_id: helios_research_v1
+export_id: export_seed_v1
+representation_ids:
+  - dense_grid_15s_v1
+cutoff: t15
+aggregation_windows:
+  - 15s
+feature_columns:
+  - name: price_state_step_00
+    source: dense_grid_15s_v1
+    description: Oldest price-state point in the 4-step pre-cutoff trajectory
+  - name: price_state_step_01
+    source: dense_grid_15s_v1
+    description: Second-oldest price-state point in the 4-step pre-cutoff trajectory
+  - name: price_state_step_02
+    source: dense_grid_15s_v1
+    description: Third-oldest price-state point in the 4-step pre-cutoff trajectory
+  - name: price_state_step_03
+    source: dense_grid_15s_v1
+    description: Cutoff-aligned price-state point in the 4-step pre-cutoff trajectory
+  - name: liquidity_usd_locf_step_00
+    source: dense_grid_15s_v1
+    description: Oldest LOCF liquidity point in the 4-step pre-cutoff trajectory
+  - name: liquidity_usd_locf_step_01
+    source: dense_grid_15s_v1
+    description: Second-oldest LOCF liquidity point in the 4-step pre-cutoff trajectory
+  - name: liquidity_usd_locf_step_02
+    source: dense_grid_15s_v1
+    description: Third-oldest LOCF liquidity point in the 4-step pre-cutoff trajectory
+  - name: liquidity_usd_locf_step_03
+    source: dense_grid_15s_v1
+    description: Cutoff-aligned LOCF liquidity point in the 4-step pre-cutoff trajectory
+  - name: swap_count_15s_step_00
+    source: dense_grid_15s_v1
+    description: Oldest 15-second swap-count point in the 4-step pre-cutoff trajectory
+  - name: swap_count_15s_step_01
+    source: dense_grid_15s_v1
+    description: Second-oldest 15-second swap-count point in the 4-step pre-cutoff trajectory
+  - name: swap_count_15s_step_02
+    source: dense_grid_15s_v1
+    description: Third-oldest 15-second swap-count point in the 4-step pre-cutoff trajectory
+  - name: swap_count_15s_step_03
+    source: dense_grid_15s_v1
+    description: Cutoff-aligned 15-second swap-count point in the 4-step pre-cutoff trajectory
+  - name: volume_15s_usd_step_00
+    source: dense_grid_15s_v1
+    description: Oldest 15-second USD volume point in the 4-step pre-cutoff trajectory
+  - name: volume_15s_usd_step_01
+    source: dense_grid_15s_v1
+    description: Second-oldest 15-second USD volume point in the 4-step pre-cutoff trajectory
+  - name: volume_15s_usd_step_02
+    source: dense_grid_15s_v1
+    description: Third-oldest 15-second USD volume point in the 4-step pre-cutoff trajectory
+  - name: volume_15s_usd_step_03
+    source: dense_grid_15s_v1
+    description: Cutoff-aligned 15-second USD volume point in the 4-step pre-cutoff trajectory
+  - name: unique_traders_15s_step_00
+    source: dense_grid_15s_v1
+    description: Oldest 15-second unique-trader point in the 4-step pre-cutoff trajectory
+  - name: unique_traders_15s_step_01
+    source: dense_grid_15s_v1
+    description: Second-oldest 15-second unique-trader point in the 4-step pre-cutoff trajectory
+  - name: unique_traders_15s_step_02
+    source: dense_grid_15s_v1
+    description: Third-oldest 15-second unique-trader point in the 4-step pre-cutoff trajectory
+  - name: unique_traders_15s_step_03
+    source: dense_grid_15s_v1
+    description: Cutoff-aligned 15-second unique-trader point in the 4-step pre-cutoff trajectory
+preprocessing:
+  normalize: false
+  imputation: median
+  fit_on_train_only: true

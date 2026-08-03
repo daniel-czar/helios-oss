@@ -1,0 +1,44 @@
+################################################################################
+# DEVELOPMENT DEPENDENCIES
+# Includes all production deps plus testing and development tools
+################################################################################
+
+# Include all production dependencies
+-r requirements.in
+
+# ==============================================================================
+# TESTING FRAMEWORK
+# ==============================================================================
+pytest==8.3.5                  # Testing framework
+pytest-asyncio==0.26.0         # Async test support
+pytest-cov==6.2.1             # Coverage plugin
+pytest-mock==3.14.0           # Mock helpers
+
+# ==============================================================================
+# CODE QUALITY TOOLS
+# ==============================================================================
+ruff==0.8.6                   # Fast linter
+mypy==1.14.1                  # Static type checker
+black==25.1.0                 # Code formatter
+
+# ==============================================================================
+# DEVELOPMENT TOOLS
+# ==============================================================================
+pip-tools==7.5.2              # Dependency management
+mutmut==2.4.5                 # Mutation testing
+cosmic-ray                   # Mutation testing (preferred)
+cosmic-ray-pytest            # Cosmic Ray runner for pytest
+
+# ==============================================================================
+# ML RESEARCH LAB (dev/ml_lab)
+# ==============================================================================
+jsonschema>=4.20              # Spec/schema validation (validate_specs)
+torch>=2.2                    # Sequence encoders/policy models
+
+# BitQuery pipeline dependencies
+requests>=2.31.0             # HTTP client (if not in production deps)
+plotly>=5.18.0               # Interactive plotting for BitQuery analysis
+matplotlib>=3.9.0            # Static plotting for ML/R&D diagnostics
+pyyaml>=6.0.1                # YAML configuration parsing
+asyncpg>=0.29.0
+freezegun>=1.5.0              # Time-freezing for deterministic tests

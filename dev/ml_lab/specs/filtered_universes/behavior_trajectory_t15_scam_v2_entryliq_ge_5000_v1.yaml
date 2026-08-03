@@ -1,0 +1,38 @@
+schema_version: v1
+title: Behavior Trajectory T15 Scam Gate V2 Entry Liquidity GE 5000 Filtered Universe
+notes: >
+  Immutable official filtered-universe sibling for the scam-gate-v2 behavior-trajectory
+  cohort at cutoff-aligned entry liquidity >= 5000. This is a control-plane lineage
+  surface only; it is not training, promotion, or deployment evidence.
+filtered_universe_id: behavior_trajectory_t15_scam_v2_entryliq_ge_5000_v1
+lineage_kind: immutable_filtered_sibling
+universe_scope: official_experiment
+source_lineage:
+  dataset_id: helios_research_v1
+  export_id: export_seed_v1
+  feature_frame_id: behavior_trajectory_t15_scam_v2
+  feature_frame_artifact_fingerprint: c8c6257d40ae73a889e0f3b66d5a40f6a073f16a104a32300d93739d37682211
+  split_id: pool_split_seed42_scam_v2
+  split_artifact_fingerprint: a69d37c0206bcdb6a47f0713d91945dc3b82d85b48d138a7ed29660b8a53adb2
+  cohort_key: pool_address
+filter:
+  field: liquidity_usd_locf_step_03
+  comparator: ">="
+  value: 5000.0
+  null_policy: exclude
+  source_lineage_id: behavior_trajectory_t15_scam_v2
+preserve_all_row_diagnostics: true
+denominator_disclosure:
+  total_source_rows: 2218
+  total_filtered_rows: 1935
+  source_split_counts:
+    test: 332
+    train: 1553
+    validation: 333
+  filtered_split_counts:
+    test: 288
+    train: 1346
+    validation: 301
+  null_filtered_rows: 1
+cohort_fingerprint: 6cfa09368dfe8e4de5375af42e2bbe380428cb9aeb1f29983316cf666a20d161
+filtered_universe_fingerprint: 63290dc2e5e10edd301eb0342fbb1cde173e0980de83d7dd10e7517ed2b7e67b

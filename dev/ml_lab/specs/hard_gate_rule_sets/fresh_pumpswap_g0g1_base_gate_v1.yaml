@@ -1,0 +1,201 @@
+schema_version: v1
+title: Fresh PumpSwap G0/G1 Base Hard Gate V1
+rule_set_id: fresh_pumpswap_g0g1_base_gate_v1
+status: promotion_candidate
+domain: fresh_pumpswap
+action_semantics: kill_if_any_rule_matches
+root_universe_ref: fresh_pumpswap_ae_full_current_label_surface_v4
+default_missing_value_policy: no_match
+default_missing_column_policy: validation_error
+notes: >
+  Formalizes the known deterministic G0/G1 hard-gate reason predicates. The
+  accepted full A-E v4 replay used existing G1-survivor and Pull E
+  hard_filter_pass artifacts for exact pass-set reconstruction; these predicates
+  capture the rule semantics that produced that hard-gate layer.
+input_contract:
+  required_columns:
+    - init_quote_sol
+    - first_liquidity_usd
+    - buy_pressure_3m_closed
+    - closing_price_step_07_closed
+  forbidden_decision_columns:
+    - current_label
+    - current_display_class
+    - manual_label
+    - manual_review_label
+    - manual_recolor_bucket
+    - post_tda_label_current
+    - r_realizable_60s_at_3min
+output_contract:
+  emit_per_rule_columns: true
+  final_hit_column: fresh_pumpswap_g0g1_hard_gate_kill
+  first_reason_column: fresh_pumpswap_g0g1_first_rule_id
+  all_reasons_column: fresh_pumpswap_g0g1_rule_ids
+  per_rule_hit_column_prefix: fresh_pumpswap_g0g1_rule_
+  per_rule_hit_column_suffix: _hit
+rules:
+  - rule_id: g0_missing_launch_liq_feature_v0
+    title: G0 Missing Launch Liquidity Feature
+    status: accepted
+    family: g0_launch_liquidity
+    action: kill
+    required_columns:
+      - init_quote_sol
+      - first_liquidity_usd
+    missing_value_policy: match
+    predicate:
+      any:
+        - field: init_quote_sol
+          op: is_missing
+        - field: first_liquidity_usd
+          op: is_missing
+    rationale: >
+      G0 is fail-closed when required launch-liquidity inputs are unavailable.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Missing required hard-filter features are intentionally eligibility-dead
+        in the existing G0/G1 model card contract.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: g0_high_liq_relaxed_zero_emerald_v0
+    title: G0 High Liquidity Relaxed Zero-Emerald Rule
+    status: accepted
+    family: g0_launch_liquidity
+    action: kill
+    required_columns:
+      - init_quote_sol
+      - first_liquidity_usd
+    predicate:
+      any:
+        - field: init_quote_sol
+          op: ">="
+          value: 95.0
+        - field: first_liquidity_usd
+          op: ">="
+          value: 24063.87655469533
+    rationale: >
+      Accepted relaxed high-liquidity hard gate: removes the known high-liquidity
+      scam mass while preserving zero emerald rows in the original G0 analysis.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        This is the accepted G0 high-liquidity component used by the default
+        G0/G1 gate.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: g0_low_liq_gray_floor_aggressive_fail_v0
+    title: G0 Low Liquidity Aggressive Gray Floor
+    status: accepted
+    family: g0_launch_liquidity
+    action: kill
+    required_columns:
+      - init_quote_sol
+      - first_liquidity_usd
+    predicate:
+      all:
+        - field: init_quote_sol
+          op: "<"
+          value: 30.0
+        - field: first_liquidity_usd
+          op: "<"
+          value: 10000.0
+    rationale: >
+      Accepted aggressive low-liquidity gray-floor hard gate. Equivalent to
+      NOT(init_quote_sol >= 30 OR first_liquidity_usd >= 10000).
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted as part of the default G0/G1 top-of-funnel hard gate.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: g1_missing_rule_feature_v0
+    title: G1 Missing T3 Rule Feature
+    status: accepted
+    family: g1_residual_hard_rule
+    action: kill
+    required_columns:
+      - buy_pressure_3m_closed
+      - closing_price_step_07_closed
+    missing_value_policy: match
+    predicate:
+      any:
+        - field: buy_pressure_3m_closed
+          op: is_missing
+        - field: closing_price_step_07_closed
+          op: is_missing
+    rationale: >
+      G1 is fail-closed when required residual hard-rule inputs are unavailable.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Missing required G1 features are intentionally eligibility-dead in the
+        existing hard-filter contract.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: g1_buy_pressure_closing_step_v0
+    title: G1 Buy Pressure And Closing Step Residual Rule
+    status: accepted
+    family: g1_residual_hard_rule
+    action: kill
+    required_columns:
+      - buy_pressure_3m_closed
+      - closing_price_step_07_closed
+    predicate:
+      all:
+        - field: buy_pressure_3m_closed
+          op: ">"
+          value: 0.548163
+        - field: closing_price_step_07_closed
+          op: ">"
+          value: 0.0000129561
+    rationale: >
+      Tree-derived residual hard rule, operationally frozen as a deterministic
+      G1 gate rather than a live tree/ranker.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Historical G1 materialization removed zero emerald and zero mint rows on
+        the full denominator while removing the clean residual red leaf.
+    evidence_refs:
+      - <withheld-evidence>
+evaluation_contract:
+  label_columns:
+    - current_display_class
+    - source_split
+    - manual_recolor_bucket
+  protected_cohorts:
+    - emerald
+    - green_r_ge_2
+    - confirmed_moonshot_seed
+    - cube_strong_mid_midstrong
+  expected_snapshots:
+    - snapshot_id: ae_full_current_label_surface_v4_g0g1_stage
+      denominator: 16680
+      expected_final_counts:
+        total: 4938
+        red: 1407
+        gray: 2270
+        green: 1141
+        emerald: 119
+        unsure: 1
+      expected_rule_hits:
+        v4_g0g1_any_kill_total: 11742
+        v4_g0g1_any_kill_red: 5923
+        v4_g0g1_any_kill_gray: 5769
+        v4_g0g1_any_kill_green: 43
+        v4_g0g1_any_kill_emerald: 1
+        v4_g0g1_any_kill_unsure: 6
+      tolerance_mode: exact
+    - snapshot_id: repaired_pull_e_p2_hard_filter_model_card
+      denominator: 5092
+      expected_final_counts:
+        hard_filter_pass_true: 1170
+        hard_filter_pass_false: 3922
+      expected_rule_hits:
+        g0_high_liq_relaxed_zero_emerald: 2742
+        g0_low_liq_gray_floor_aggressive_fail: 395
+        g0_missing_required_feature: 2
+        g1_missing_required_feature: 1066
+        g1_buy_pressure_closing_step: 515
+      tolerance_mode: exact

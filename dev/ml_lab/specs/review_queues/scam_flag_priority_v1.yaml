@@ -1,0 +1,17 @@
+schema_version: v1
+title: Scam Weak-Label Priority Queue
+review_queue_id: scam_flag_priority_v1
+dataset_id: helios_research_v1
+label_view_id: r_realizable_scam_v1
+selection:
+  - field: scam_flag
+    operator: eq
+    value: 1
+priority_order:
+  - field: r_realizable
+    direction: asc
+evidence_policy: linked_bundle_if_available
+summary_fields:
+  - pool_address
+  - scam_flag
+  - r_realizable

@@ -1,0 +1,209 @@
+{
+  "$defs": {
+    "FreezePolicySpec": {
+      "additionalProperties": false,
+      "description": "Describe the dataset freeze boundary contract.",
+      "properties": {
+        "immutable_exports": {
+          "default": true,
+          "title": "Immutable Exports",
+          "type": "boolean"
+        },
+        "live_data_boundary": {
+          "const": "freeze_only",
+          "default": "freeze_only",
+          "title": "Live Data Boundary",
+          "type": "string"
+        },
+        "offline_after_freeze": {
+          "default": true,
+          "title": "Offline After Freeze",
+          "type": "boolean"
+        }
+      },
+      "title": "FreezePolicySpec",
+      "type": "object"
+    },
+    "LocalBackfillSourceBundleSpec": {
+      "additionalProperties": false,
+      "description": "Describe the explicit local backfill inputs used by Run 3a freeze.",
+      "properties": {
+        "auto_labels_merged_path": {
+          "title": "Auto Labels Merged Path",
+          "type": "string"
+        },
+        "kind": {
+          "const": "local_backfill_visual_charts",
+          "default": "local_backfill_visual_charts",
+          "title": "Kind",
+          "type": "string"
+        },
+        "r_realizable_reference_path": {
+          "title": "R Realizable Reference Path",
+          "type": "string"
+        },
+        "same_slot_replay_reference_path": {
+          "title": "Same Slot Replay Reference Path",
+          "type": "string"
+        },
+        "scam_flags_reference_path": {
+          "title": "Scam Flags Reference Path",
+          "type": "string"
+        },
+        "training_labels_reference_path": {
+          "title": "Training Labels Reference Path",
+          "type": "string"
+        },
+        "visual_charts_pools_root": {
+          "title": "Visual Charts Pools Root",
+          "type": "string"
+        }
+      },
+      "required": [
+        "visual_charts_pools_root",
+        "auto_labels_merged_path",
+        "same_slot_replay_reference_path",
+        "r_realizable_reference_path",
+        "scam_flags_reference_path",
+        "training_labels_reference_path"
+      ],
+      "title": "LocalBackfillSourceBundleSpec",
+      "type": "object"
+    },
+    "ProdDbDense15sSourceBundleSpec": {
+      "additionalProperties": false,
+      "description": "Describe a read-only production DB dense 15s source bundle.",
+      "properties": {
+        "closed_window_source": {
+          "const": "volume_windows_15s",
+          "default": "volume_windows_15s",
+          "title": "Closed Window Source",
+          "type": "string"
+        },
+        "kind": {
+          "const": "prod_db_dense_15s_v1",
+          "default": "prod_db_dense_15s_v1",
+          "title": "Kind",
+          "type": "string"
+        },
+        "state_join_policy": {
+          "const": "asof_lte_window_end",
+          "default": "asof_lte_window_end",
+          "title": "State Join Policy",
+          "type": "string"
+        },
+        "state_source": {
+          "const": "pool_timeseries",
+          "default": "pool_timeseries",
+          "title": "State Source",
+          "type": "string"
+        }
+      },
+      "title": "ProdDbDense15sSourceBundleSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a frozen dataset contract.",
+  "properties": {
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "default_export_id": {
+      "title": "Default Export Id",
+      "type": "string"
+    },
+    "default_representation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Representation Id"
+    },
+    "export_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Export Ids",
+      "type": "array"
+    },
+    "freeze_policy": {
+      "$ref": "#/$defs/FreezePolicySpec"
+    },
+    "horizon": {
+      "title": "Horizon",
+      "type": "string"
+    },
+    "membership_oracle_path": {
+      "title": "Membership Oracle Path",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "representation_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Representation Ids",
+      "type": "array"
+    },
+    "required_source_tables": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Required Source Tables",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_bundle": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LocalBackfillSourceBundleSpec"
+        },
+        {
+          "$ref": "#/$defs/ProdDbDense15sSourceBundleSpec"
+        }
+      ],
+      "title": "Source Bundle"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "dataset_id",
+    "membership_oracle_path",
+    "source_bundle",
+    "horizon",
+    "required_source_tables",
+    "export_ids",
+    "default_export_id"
+  ],
+  "title": "DatasetSpec",
+  "type": "object"
+}

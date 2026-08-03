@@ -1,0 +1,29 @@
+schema_version: v1
+title: Fresh PumpSwap Pull J Dataset
+dataset_id: fresh_pumpswap_pull_j_v1
+membership_oracle_path: dev/ml_lab/datasets/fresh_pumpswap_pull_j_v1/population_inputs/fresh_pumpswap_pull_j_population_v1/chunk_pool_lists
+source_bundle:
+  kind: prod_db_dense_15s_v1
+  closed_window_source: volume_windows_15s
+  state_source: pool_timeseries
+  state_join_policy: asof_lte_window_end
+horizon: pull_j_t2_t3_t5_to_60m
+required_source_tables:
+  - pool_metadata
+  - pool_timeseries
+  - windows_15s_grid_source
+export_ids:
+  - pull_j_20260526
+  - pull_j_20260527
+  - pull_j_20260528
+  - pull_j_20260529
+  - pull_j_20260530
+  - pull_j_20260531
+default_export_id: pull_j_20260526
+representation_ids:
+  - dense_grid_15s_v1
+default_representation_id: dense_grid_15s_v1
+freeze_policy:
+  live_data_boundary: freeze_only
+  immutable_exports: true
+  offline_after_freeze: true

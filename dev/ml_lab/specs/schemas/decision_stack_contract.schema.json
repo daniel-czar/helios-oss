@@ -1,0 +1,521 @@
+{
+  "$defs": {
+    "DenominatorAccountingContract": {
+      "additionalProperties": false,
+      "description": "Represent full-denominator accounting requirements and fixture counts.",
+      "properties": {
+        "abstain_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abstain Count"
+        },
+        "denominator_accounting_report_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Denominator Accounting Report Ref"
+        },
+        "fail_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fail Count"
+        },
+        "input_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Count"
+        },
+        "mode": {
+          "default": "preserve_full_denominator",
+          "enum": [
+            "preserve_full_denominator",
+            "survivor_only",
+            "diagnostic_subset"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "no_score_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "No Score Count"
+        },
+        "no_silent_drops": {
+          "default": true,
+          "title": "No Silent Drops",
+          "type": "boolean"
+        },
+        "pass_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pass Count"
+        },
+        "require_fail_count": {
+          "default": true,
+          "title": "Require Fail Count",
+          "type": "boolean"
+        },
+        "require_input_count": {
+          "default": true,
+          "title": "Require Input Count",
+          "type": "boolean"
+        },
+        "require_pass_count": {
+          "default": true,
+          "title": "Require Pass Count",
+          "type": "boolean"
+        },
+        "require_terminal_reason_column": {
+          "default": true,
+          "title": "Require Terminal Reason Column",
+          "type": "boolean"
+        },
+        "root_row_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Root Row Count"
+        }
+      },
+      "title": "DenominatorAccountingContract",
+      "type": "object"
+    },
+    "RouteConditionSpec": {
+      "additionalProperties": false,
+      "description": "Describe one mechanically validated V1 route condition.",
+      "properties": {
+        "column": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "title": "Column",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "column_value",
+            "threshold"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "default": "==",
+          "enum": [
+            "==",
+            "!=",
+            ">",
+            ">=",
+            "<",
+            "<=",
+            "="
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "kind",
+        "column",
+        "value"
+      ],
+      "title": "RouteConditionSpec",
+      "type": "object"
+    },
+    "StackFinalOutputsContract": {
+      "additionalProperties": false,
+      "description": "Declare final stack outputs and required denominator reports.",
+      "properties": {
+        "output_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Output Columns",
+          "type": "array"
+        },
+        "required_reports": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Required Reports",
+          "type": "array"
+        },
+        "selected_route": {
+          "minLength": 1,
+          "title": "Selected Route",
+          "type": "string"
+        },
+        "terminal_routes": {
+          "items": {
+            "enum": [
+              "terminal_kill",
+              "terminal_no_touch",
+              "terminal_abstain",
+              "diagnostic_only"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Terminal Routes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "selected_route",
+        "terminal_routes",
+        "required_reports"
+      ],
+      "title": "StackFinalOutputsContract",
+      "type": "object"
+    },
+    "StackRoutePolicy": {
+      "additionalProperties": false,
+      "description": "Declare pass/fail/default routing for one decision-stack stage.",
+      "properties": {
+        "default_route": {
+          "default": "forbidden",
+          "enum": [
+            "next_stage",
+            "final_candidate_set",
+            "terminal_kill",
+            "terminal_no_touch",
+            "terminal_abstain",
+            "diagnostic_only",
+            "forbidden"
+          ],
+          "title": "Default Route",
+          "type": "string"
+        },
+        "fail_condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RouteConditionSpec"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Fail Condition"
+        },
+        "fail_route": {
+          "enum": [
+            "terminal_kill",
+            "terminal_no_touch",
+            "terminal_abstain",
+            "diagnostic_only"
+          ],
+          "title": "Fail Route",
+          "type": "string"
+        },
+        "pass_condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RouteConditionSpec"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Pass Condition"
+        },
+        "pass_route": {
+          "minLength": 1,
+          "title": "Pass Route",
+          "type": "string"
+        },
+        "pass_route_outcome": {
+          "default": "next_stage",
+          "enum": [
+            "next_stage",
+            "final_candidate_set",
+            "terminal_kill",
+            "terminal_no_touch",
+            "terminal_abstain",
+            "diagnostic_only",
+            "forbidden"
+          ],
+          "title": "Pass Route Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pass_condition",
+        "fail_condition",
+        "pass_route",
+        "fail_route"
+      ],
+      "title": "StackRoutePolicy",
+      "type": "object"
+    },
+    "StackStageContract": {
+      "additionalProperties": false,
+      "description": "Describe one stage in a decision-stack semantic overlay.",
+      "properties": {
+        "component_id": {
+          "title": "Component Id",
+          "type": "string"
+        },
+        "consumes_population": {
+          "enum": [
+            "root",
+            "prior_stage_pass",
+            "named_route",
+            "full_denominator_with_status"
+          ],
+          "title": "Consumes Population",
+          "type": "string"
+        },
+        "consumes_route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consumes Route"
+        },
+        "denominator_accounting": {
+          "$ref": "#/$defs/DenominatorAccountingContract"
+        },
+        "emitted_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Emitted Columns",
+          "type": "array"
+        },
+        "hard_gate_rule_set_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hard Gate Rule Set Refs",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "required_input_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Input Columns",
+          "type": "array"
+        },
+        "route_policy": {
+          "$ref": "#/$defs/StackRoutePolicy"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "stage_kind": {
+          "enum": [
+            "hard_gate",
+            "model_gate",
+            "scorer",
+            "ranker",
+            "action_head",
+            "policy_synthesis",
+            "diagnostic"
+          ],
+          "title": "Stage Kind",
+          "type": "string"
+        },
+        "terminal_reason_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Terminal Reason Column"
+        }
+      },
+      "required": [
+        "stage_id",
+        "component_id",
+        "stage_kind",
+        "consumes_population",
+        "route_policy",
+        "denominator_accounting"
+      ],
+      "title": "StackStageContract",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe decision-stack routing, terminal outcomes, and denominator rules.",
+  "properties": {
+    "decision_stack_id": {
+      "title": "Decision Stack Id",
+      "type": "string"
+    },
+    "final_outputs": {
+      "$ref": "#/$defs/StackFinalOutputsContract"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "root_input_columns": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Root Input Columns",
+      "type": "array"
+    },
+    "root_row_count_contract": {
+      "default": "preserve_full_denominator",
+      "enum": [
+        "preserve_full_denominator",
+        "survivor_only",
+        "diagnostic_subset"
+      ],
+      "title": "Root Row Count Contract",
+      "type": "string"
+    },
+    "root_universe_ref": {
+      "minLength": 1,
+      "title": "Root Universe Ref",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "stack_name": {
+      "minLength": 1,
+      "title": "Stack Name",
+      "type": "string"
+    },
+    "stack_output_kind": {
+      "enum": [
+        "filtered_population",
+        "ranked_slate",
+        "action_slate",
+        "diagnostic_report"
+      ],
+      "title": "Stack Output Kind",
+      "type": "string"
+    },
+    "stack_status": {
+      "enum": [
+        "exploratory",
+        "diagnostic_only",
+        "promotion_candidate",
+        "packageable",
+        "blocked",
+        "retired"
+      ],
+      "title": "Stack Status",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StackStageContract"
+      },
+      "minItems": 1,
+      "title": "Stages",
+      "type": "array"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "decision_stack_id",
+    "stack_name",
+    "stack_status",
+    "root_universe_ref",
+    "stack_output_kind",
+    "stages",
+    "final_outputs"
+  ],
+  "title": "DecisionStackContract",
+  "type": "object"
+}

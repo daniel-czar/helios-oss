@@ -1,0 +1,13 @@
+# Starter static fallback set for the offline blacklist builder.
+# The builder also consults the Helius Wallet Identity API and auto-expands the
+# exchange set in memory for the duration of a run.
+# A richer local snapshot can be refreshed separately into
+# `dev/local/cex_hot_wallets.toml`; the builder unions that file with this one
+# automatically when it is present.
+
+version = 1
+updated = "2026-04-25"
+
+addresses = [
+  "HXsKP7wrBWaQ8T2Vtjry3Nj3oUgwYcqq9vrHDM12G664", # Binance 1 (Helius docs example)
+]

@@ -1,0 +1,1136 @@
+{
+  "$defs": {
+    "BudgetPolicySpec": {
+      "additionalProperties": false,
+      "description": "Select rows from one input head within a budget.",
+      "properties": {
+        "budget_limit": {
+          "exclusiveMinimum": 0.0,
+          "title": "Budget Limit",
+          "type": "number"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "input_head": {
+          "$ref": "#/$defs/HeadRef"
+        },
+        "type": {
+          "const": "budget",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "input_head",
+        "field",
+        "budget_limit"
+      ],
+      "title": "BudgetPolicySpec",
+      "type": "object"
+    },
+    "ColumnValueSampleWeightSpec": {
+      "additionalProperties": false,
+      "description": "Describe row weights derived from one stage-frame column.",
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "default_weight": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Default Weight",
+          "type": "number"
+        },
+        "missing_weight": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing Weight"
+        },
+        "weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "minProperties": 1,
+          "title": "Weights",
+          "type": "object"
+        }
+      },
+      "required": [
+        "column",
+        "weights"
+      ],
+      "title": "ColumnValueSampleWeightSpec",
+      "type": "object"
+    },
+    "DecisionStageSpec": {
+      "additionalProperties": false,
+      "description": "Describe one typed decision stage.",
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "decision_stage",
+          "title": "Kind",
+          "type": "string"
+        },
+        "policy": {
+          "discriminator": {
+            "mapping": {
+              "budget": "#/$defs/BudgetPolicySpec",
+              "rule": "#/$defs/RulePolicySpec",
+              "threshold": "#/$defs/ThresholdPolicySpec",
+              "top_k": "#/$defs/TopKPolicySpec"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ThresholdPolicySpec"
+            },
+            {
+              "$ref": "#/$defs/TopKPolicySpec"
+            },
+            {
+              "$ref": "#/$defs/BudgetPolicySpec"
+            },
+            {
+              "$ref": "#/$defs/RulePolicySpec"
+            }
+          ],
+          "title": "Policy"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "policy"
+      ],
+      "title": "DecisionStageSpec",
+      "type": "object"
+    },
+    "EnsembleStageSpec": {
+      "additionalProperties": false,
+      "description": "Describe one narrow compatible-head ensemble stage.",
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/HeadRef"
+          },
+          "minItems": 1,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "kind": {
+          "const": "ensemble_stage",
+          "title": "Kind",
+          "type": "string"
+        },
+        "output_head": {
+          "$ref": "#/$defs/PredictionHeadSpec"
+        },
+        "policy": {
+          "discriminator": {
+            "mapping": {
+              "rank_average": "#/$defs/RankAverageEnsemblePolicySpec",
+              "vote": "#/$defs/VoteEnsemblePolicySpec",
+              "weighted_score": "#/$defs/WeightedScoreEnsemblePolicySpec"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/WeightedScoreEnsemblePolicySpec"
+            },
+            {
+              "$ref": "#/$defs/RankAverageEnsemblePolicySpec"
+            },
+            {
+              "$ref": "#/$defs/VoteEnsemblePolicySpec"
+            }
+          ],
+          "title": "Policy"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "inputs",
+        "policy",
+        "output_head"
+      ],
+      "title": "EnsembleStageSpec",
+      "type": "object"
+    },
+    "HeadRef": {
+      "additionalProperties": false,
+      "description": "Reference a specific prediction head from a specific stage.",
+      "properties": {
+        "head_id": {
+          "title": "Head Id",
+          "type": "string"
+        },
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage_id",
+        "head_id"
+      ],
+      "title": "HeadRef",
+      "type": "object"
+    },
+    "PipelineEvaluatorSpec": {
+      "additionalProperties": false,
+      "description": "Describe end-to-end pipeline reporting.",
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "pipeline_evaluator",
+          "title": "Kind",
+          "type": "string"
+        },
+        "report_policy": {
+          "$ref": "#/$defs/ReportPolicySpec"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "PipelineEvaluatorSpec",
+      "type": "object"
+    },
+    "PredictionHeadSpec": {
+      "additionalProperties": false,
+      "description": "Describe a stage output head.",
+      "properties": {
+        "head_id": {
+          "title": "Head Id",
+          "type": "string"
+        },
+        "output_kind": {
+          "enum": [
+            "binary_score",
+            "multiclass_distribution",
+            "regression_value",
+            "rank_score",
+            "anomaly_score",
+            "prediction_set"
+          ],
+          "title": "Output Kind",
+          "type": "string"
+        },
+        "primary_field": {
+          "default": "primary_value",
+          "title": "Primary Field",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "head_id",
+        "task_id",
+        "output_kind"
+      ],
+      "title": "PredictionHeadSpec",
+      "type": "object"
+    },
+    "PredictionStageSpec": {
+      "additionalProperties": false,
+      "description": "Describe one predictive stage.",
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "feature_frame_id": {
+          "title": "Feature Frame Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "prediction_stage",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_id": {
+          "title": "Model Id",
+          "type": "string"
+        },
+        "output_heads": {
+          "items": {
+            "$ref": "#/$defs/PredictionHeadSpec"
+          },
+          "minItems": 1,
+          "title": "Output Heads",
+          "type": "array"
+        },
+        "relational_runtime_features": {
+          "items": {
+            "$ref": "#/$defs/RelationalRuntimeFeatureSpec"
+          },
+          "title": "Relational Runtime Features",
+          "type": "array"
+        },
+        "training_policy": {
+          "$ref": "#/$defs/TrainingPolicySpec"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "feature_frame_id",
+        "model_id",
+        "output_heads"
+      ],
+      "title": "PredictionStageSpec",
+      "type": "object"
+    },
+    "RankAverageEnsemblePolicySpec": {
+      "additionalProperties": false,
+      "description": "Average compatible input ranks.",
+      "properties": {
+        "type": {
+          "const": "rank_average",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RankAverageEnsemblePolicySpec",
+      "type": "object"
+    },
+    "RelationalOutputColumnSpec": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "cluster_label"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "output_mode": {
+                "const": "audit_only"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Declare one relational output column or output-column family.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "nearest_centroid_distance",
+            "centroid_distance_vector",
+            "centroid_margin",
+            "cluster_label",
+            "mean_neighbor_distance",
+            "local_density",
+            "neighbor_label_ratio"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label_field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Field"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "name_prefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name Prefix"
+        },
+        "output_mode": {
+          "default": "stage_feature",
+          "enum": [
+            "stage_feature",
+            "audit_only"
+          ],
+          "title": "Output Mode",
+          "type": "string"
+        },
+        "target_task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Task Id"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "RelationalOutputColumnSpec",
+      "type": "object"
+    },
+    "RelationalRuntimeFeatureSpec": {
+      "additionalProperties": false,
+      "description": "Declare one backend-neutral relational runtime transform.",
+      "properties": {
+        "input_columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Input Columns",
+          "type": "array"
+        },
+        "method": {
+          "enum": [
+            "kmeans_centroid_features",
+            "faiss_neighbor_features"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "output_columns": {
+          "items": {
+            "$ref": "#/$defs/RelationalOutputColumnSpec"
+          },
+          "minItems": 1,
+          "title": "Output Columns",
+          "type": "array"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "sidecar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RelationalSidecarSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "transform_id": {
+          "title": "Transform Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "transform_id",
+        "method",
+        "input_columns",
+        "output_columns"
+      ],
+      "title": "RelationalRuntimeFeatureSpec",
+      "type": "object"
+    },
+    "RelationalSidecarSpec": {
+      "additionalProperties": false,
+      "description": "Declare one analysis-only relational sidecar output.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "cohort_report",
+            "retrieval_rows"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label_field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Field"
+        },
+        "sink": {
+          "enum": [
+            "run_local",
+            "stage_evaluator_only"
+          ],
+          "title": "Sink",
+          "type": "string"
+        },
+        "target_task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Task Id"
+        }
+      },
+      "required": [
+        "kind",
+        "sink"
+      ],
+      "title": "RelationalSidecarSpec",
+      "type": "object"
+    },
+    "ReportPolicySpec": {
+      "additionalProperties": false,
+      "description": "Declare the reporting slices required for evaluator nodes.",
+      "properties": {
+        "include_economic_metrics": {
+          "default": true,
+          "title": "Include Economic Metrics",
+          "type": "boolean"
+        },
+        "include_filtered_denominator_disclosure": {
+          "default": true,
+          "title": "Include Filtered Denominator Disclosure",
+          "type": "boolean"
+        },
+        "include_stage_metrics": {
+          "default": true,
+          "title": "Include Stage Metrics",
+          "type": "boolean"
+        }
+      },
+      "title": "ReportPolicySpec",
+      "type": "object"
+    },
+    "RulePolicySpec": {
+      "additionalProperties": false,
+      "description": "Carry a deferred rule expression without runtime execution semantics.",
+      "properties": {
+        "expression": {
+          "title": "Expression",
+          "type": "string"
+        },
+        "input_head": {
+          "$ref": "#/$defs/HeadRef"
+        },
+        "type": {
+          "const": "rule",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "input_head",
+        "expression"
+      ],
+      "title": "RulePolicySpec",
+      "type": "object"
+    },
+    "SampleWeightingSpec": {
+      "additionalProperties": false,
+      "description": "Describe optional stage-local sample weighting for model fits.",
+      "properties": {
+        "column_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnValueSampleWeightSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mode": {
+          "default": "none",
+          "enum": [
+            "none",
+            "balanced_binary",
+            "column_value",
+            "balanced_binary_x_column_value"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "title": "SampleWeightingSpec",
+      "type": "object"
+    },
+    "StageEvaluatorSpec": {
+      "additionalProperties": false,
+      "description": "Describe optional stage-specific diagnostics.",
+      "properties": {
+        "depends_on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "stage_evaluator",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label_view_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label View Id"
+        },
+        "metrics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "target_stage_id": {
+          "title": "Target Stage Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "target_stage_id"
+      ],
+      "title": "StageEvaluatorSpec",
+      "type": "object"
+    },
+    "ThresholdPolicySpec": {
+      "additionalProperties": false,
+      "description": "Threshold a single input head.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "ge": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ge"
+        },
+        "gt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gt"
+        },
+        "input_head": {
+          "$ref": "#/$defs/HeadRef"
+        },
+        "le": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Le"
+        },
+        "lt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lt"
+        },
+        "type": {
+          "const": "threshold",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "input_head",
+        "field"
+      ],
+      "title": "ThresholdPolicySpec",
+      "type": "object"
+    },
+    "TopKPolicySpec": {
+      "additionalProperties": false,
+      "description": "Select the top K rows from one input head.",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "input_head": {
+          "$ref": "#/$defs/HeadRef"
+        },
+        "k": {
+          "minimum": 1,
+          "title": "K",
+          "type": "integer"
+        },
+        "type": {
+          "const": "top_k",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "input_head",
+        "field",
+        "k"
+      ],
+      "title": "TopKPolicySpec",
+      "type": "object"
+    },
+    "TrainingPolicySpec": {
+      "additionalProperties": false,
+      "description": "Describe how a stage should train with respect to leakage.",
+      "properties": {
+        "final_refit": {
+          "default": true,
+          "title": "Final Refit",
+          "type": "boolean"
+        },
+        "group_key": {
+          "default": "pool_address",
+          "title": "Group Key",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "full_fit",
+            "oof_kfold"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "n_splits": {
+          "anyOf": [
+            {
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Splits"
+        },
+        "sample_weighting": {
+          "$ref": "#/$defs/SampleWeightingSpec"
+        },
+        "stratify_field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stratify Field"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "TrainingPolicySpec",
+      "type": "object"
+    },
+    "VoteEnsemblePolicySpec": {
+      "additionalProperties": false,
+      "description": "Combine binary-style heads by vote.",
+      "properties": {
+        "minimum_votes": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minimum Votes"
+        },
+        "type": {
+          "const": "vote",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "VoteEnsemblePolicySpec",
+      "type": "object"
+    },
+    "WeightedScoreEnsemblePolicySpec": {
+      "additionalProperties": false,
+      "description": "Combine compatible heads with a weighted score.",
+      "properties": {
+        "type": {
+          "const": "weighted_score",
+          "title": "Type",
+          "type": "string"
+        },
+        "weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "minProperties": 1,
+          "title": "Weights",
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "weights"
+      ],
+      "title": "WeightedScoreEnsemblePolicySpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe an acyclic ML pipeline.",
+  "properties": {
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "default_label_view_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Label View Id"
+    },
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "nodes": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "decision_stage": "#/$defs/DecisionStageSpec",
+            "ensemble_stage": "#/$defs/EnsembleStageSpec",
+            "pipeline_evaluator": "#/$defs/PipelineEvaluatorSpec",
+            "prediction_stage": "#/$defs/PredictionStageSpec",
+            "stage_evaluator": "#/$defs/StageEvaluatorSpec"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PredictionStageSpec"
+          },
+          {
+            "$ref": "#/$defs/DecisionStageSpec"
+          },
+          {
+            "$ref": "#/$defs/EnsembleStageSpec"
+          },
+          {
+            "$ref": "#/$defs/StageEvaluatorSpec"
+          },
+          {
+            "$ref": "#/$defs/PipelineEvaluatorSpec"
+          }
+        ]
+      },
+      "minItems": 1,
+      "title": "Nodes",
+      "type": "array"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "pipeline_id": {
+      "title": "Pipeline Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "split_id": {
+      "title": "Split Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "pipeline_id",
+    "dataset_id",
+    "export_id",
+    "split_id",
+    "nodes"
+  ],
+  "title": "PipelineSpec",
+  "type": "object"
+}

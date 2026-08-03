@@ -1,0 +1,279 @@
+{
+  "$defs": {
+    "ImportedLabelSourceRef": {
+      "additionalProperties": false,
+      "description": "Reference imported label-source artifact columns consumed by a label view.",
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "fill_values": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Fill Values",
+          "type": "object"
+        },
+        "label_source_id": {
+          "title": "Label Source Id",
+          "type": "string"
+        },
+        "merge_semantics": {
+          "const": "left_join_frozen_membership",
+          "default": "left_join_frozen_membership",
+          "title": "Merge Semantics",
+          "type": "string"
+        },
+        "unmatched_row_policy": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "ignore_with_provenance"
+          ],
+          "title": "Unmatched Row Policy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label_source_id",
+        "columns"
+      ],
+      "title": "ImportedLabelSourceRef",
+      "type": "object"
+    },
+    "LabelColumnSpec": {
+      "additionalProperties": false,
+      "description": "Describe one column exposed by a label view.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "kind": {
+          "enum": [
+            "binary",
+            "numeric",
+            "bucket",
+            "flag",
+            "string",
+            "timestamp"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "target_semantics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetColumnSemanticsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "LabelColumnSpec",
+      "type": "object"
+    },
+    "TargetColumnSemanticsSpec": {
+      "additionalProperties": false,
+      "description": "Bind one target-derived label column to its source target semantics.",
+      "properties": {
+        "cutoff_minutes": {
+          "minimum": 1,
+          "title": "Cutoff Minutes",
+          "type": "integer"
+        },
+        "source_target_matrix_id": {
+          "title": "Source Target Matrix Id",
+          "type": "string"
+        },
+        "target_recipe_id": {
+          "title": "Target Recipe Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_recipe_id",
+        "source_target_matrix_id",
+        "cutoff_minutes"
+      ],
+      "title": "TargetColumnSemanticsSpec",
+      "type": "object"
+    },
+    "TargetMatrixLabelSourceRef": {
+      "additionalProperties": false,
+      "description": "Reference target-matrix columns consumed by a label view.",
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "merge_semantics": {
+          "const": "left_join_frozen_membership",
+          "default": "left_join_frozen_membership",
+          "title": "Merge Semantics",
+          "type": "string"
+        },
+        "target_matrix_id": {
+          "title": "Target Matrix Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_matrix_id",
+        "columns"
+      ],
+      "title": "TargetMatrixLabelSourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a materialized label view contract.",
+  "properties": {
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "imported_label_sources": {
+      "items": {
+        "$ref": "#/$defs/ImportedLabelSourceRef"
+      },
+      "title": "Imported Label Sources",
+      "type": "array"
+    },
+    "label_view_id": {
+      "title": "Label View Id",
+      "type": "string"
+    },
+    "manual_override_sources": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Manual Override Sources",
+      "type": "array"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "output_columns": {
+      "items": {
+        "$ref": "#/$defs/LabelColumnSpec"
+      },
+      "minItems": 1,
+      "title": "Output Columns",
+      "type": "array"
+    },
+    "primary_outcome_field": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Primary Outcome Field"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_columns": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Source Columns",
+      "type": "array"
+    },
+    "target_matrix_sources": {
+      "items": {
+        "$ref": "#/$defs/TargetMatrixLabelSourceRef"
+      },
+      "title": "Target Matrix Sources",
+      "type": "array"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "weak_label_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Weak Label Fields",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "label_view_id",
+    "dataset_id",
+    "export_id",
+    "source_columns",
+    "output_columns"
+  ],
+  "title": "LabelSpec",
+  "type": "object"
+}

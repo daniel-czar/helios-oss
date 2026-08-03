@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "OutputColumnDescriptor": {
+      "additionalProperties": false,
+      "description": "Describe one reusable sidecar output column.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "kind": {
+          "enum": [
+            "numeric",
+            "binary",
+            "category",
+            "score",
+            "rank",
+            "flag"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "nullable": {
+          "default": false,
+          "title": "Nullable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "OutputColumnDescriptor",
+      "type": "object"
+    },
+    "SidecarRecipeImplementationRef": {
+      "additionalProperties": false,
+      "description": "Reference the implementation entrypoints for one sidecar recipe.",
+      "properties": {
+        "fit_function": {
+          "minLength": 1,
+          "title": "Fit Function",
+          "type": "string"
+        },
+        "module": {
+          "minLength": 1,
+          "title": "Module",
+          "type": "string"
+        },
+        "transform_function": {
+          "minLength": 1,
+          "title": "Transform Function",
+          "type": "string"
+        }
+      },
+      "required": [
+        "module",
+        "fit_function",
+        "transform_function"
+      ],
+      "title": "SidecarRecipeImplementationRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe a reusable sidecar algorithm/schema contract.\n\nThe recipe identifies the implementation and schema. Concrete fit and score\ncorpora belong to sidecar state and frame manifests, not to the recipe.",
+  "properties": {
+    "cutoff_minutes": {
+      "minimum": 0,
+      "title": "Cutoff Minutes",
+      "type": "integer"
+    },
+    "fit_label_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fit Label Fields",
+      "type": "array"
+    },
+    "fit_label_view_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fit Label View Id"
+    },
+    "forbidden_transform_columns": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Forbidden Transform Columns",
+      "type": "array"
+    },
+    "implementation": {
+      "$ref": "#/$defs/SidecarRecipeImplementationRef"
+    },
+    "input_columns": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Input Columns",
+      "type": "array"
+    },
+    "join_keys": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Join Keys",
+      "type": "array"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "output_columns": {
+      "items": {
+        "$ref": "#/$defs/OutputColumnDescriptor"
+      },
+      "minItems": 1,
+      "title": "Output Columns",
+      "type": "array"
+    },
+    "promotion_status_floor": {
+      "enum": [
+        "diagnostic_only",
+        "recipe_backed",
+        "promotion_candidate",
+        "packaged_scorer"
+      ],
+      "title": "Promotion Status Floor",
+      "type": "string"
+    },
+    "recipe_kind": {
+      "enum": [
+        "deterministic_transform",
+        "supervised_transform",
+        "unsupervised_transform",
+        "score_blend"
+      ],
+      "title": "Recipe Kind",
+      "type": "string"
+    },
+    "row_grain": {
+      "minLength": 1,
+      "title": "Row Grain",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sidecar_recipe_id": {
+      "title": "Sidecar Recipe Id",
+      "type": "string"
+    },
+    "target_dependency": {
+      "enum": [
+        "none",
+        "fit_only",
+        "diagnostic_only"
+      ],
+      "title": "Target Dependency",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "sidecar_recipe_id",
+    "recipe_kind",
+    "implementation",
+    "cutoff_minutes",
+    "row_grain",
+    "join_keys",
+    "input_columns",
+    "forbidden_transform_columns",
+    "target_dependency",
+    "output_columns",
+    "promotion_status_floor"
+  ],
+  "title": "SidecarRecipeSpec",
+  "type": "object"
+}

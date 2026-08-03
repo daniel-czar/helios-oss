@@ -1,0 +1,18 @@
+schema_version: v1
+title: Scam Binary Task
+task_id: scam_binary
+framing: discriminator
+supervision_mode: weakly_supervised
+label_role: target
+target_kind: binary
+label_view_id: r_realizable_scam_v1
+label_fields:
+  - scam_flag
+target_field: scam_flag
+target_definition: weak scam indicator equals 1
+default_output_kind: binary_score
+primary_metric: average_precision
+evaluation_metrics:
+  - average_precision
+  - roc_auc
+prevalence_interpretation: enriched_dataset

@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "RRealizableCustomParameters": {
+      "additionalProperties": false,
+      "description": "Parameter block for the validated r_realizable_custom recipe.",
+      "properties": {
+        "cutoff_minutes": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Cutoff Minutes",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "exit_at_inception_min": {
+          "exclusiveMinimum": 0,
+          "title": "Exit At Inception Min",
+          "type": "integer"
+        },
+        "max_drop_pct": {
+          "exclusiveMaximum": 1.0,
+          "minimum": 0.0,
+          "title": "Max Drop Pct",
+          "type": "number"
+        },
+        "min_liq_at_entry_usd": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Liq At Entry Usd"
+        },
+        "min_liq_during_persistence_usd": {
+          "minimum": 0.0,
+          "title": "Min Liq During Persistence Usd",
+          "type": "number"
+        },
+        "persistence_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Persistence Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "persistence_seconds",
+        "max_drop_pct",
+        "min_liq_during_persistence_usd",
+        "exit_at_inception_min",
+        "cutoff_minutes"
+      ],
+      "title": "RRealizableCustomParameters",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe one non-loaded target recipe source.",
+  "properties": {
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "output_columns": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Output Columns",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "parameters": {
+      "$ref": "#/$defs/RRealizableCustomParameters"
+    },
+    "recipe_kind": {
+      "const": "r_realizable_custom",
+      "title": "Recipe Kind",
+      "type": "string"
+    },
+    "required_source_tables": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Required Source Tables",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_algorithm_provenance": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Source Algorithm Provenance",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "target_input_source_kind": {
+      "const": "frozen_export_raw_tables_v1",
+      "title": "Target Input Source Kind",
+      "type": "string"
+    },
+    "target_recipe_id": {
+      "title": "Target Recipe Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "target_recipe_id",
+    "target_input_source_kind",
+    "recipe_kind",
+    "required_source_tables",
+    "source_algorithm_provenance",
+    "output_columns",
+    "parameters"
+  ],
+  "title": "TargetRecipeSpec",
+  "type": "object"
+}

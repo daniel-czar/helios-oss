@@ -1,0 +1,18 @@
+schema_version: v1
+title: Scam Binary Task V3
+task_id: scam_binary_v3
+framing: discriminator
+supervision_mode: supervised
+label_role: target
+target_kind: binary
+label_view_id: r_realizable_scam_v3
+label_fields:
+  - scam_gate_replay_flag
+target_field: scam_gate_replay_flag
+target_definition: discovery-slot single-tx scam-gate hard-block replay flag equals 1
+default_output_kind: binary_score
+primary_metric: average_precision
+evaluation_metrics:
+  - average_precision
+  - roc_auc
+prevalence_interpretation: enriched_dataset

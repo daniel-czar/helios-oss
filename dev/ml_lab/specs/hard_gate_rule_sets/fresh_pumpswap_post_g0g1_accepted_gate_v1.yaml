@@ -1,0 +1,498 @@
+schema_version: v1
+title: Fresh PumpSwap Post-G0G1 Accepted Hard Gate V1
+rule_set_id: fresh_pumpswap_post_g0g1_accepted_gate_v1
+status: promotion_candidate
+domain: fresh_pumpswap
+action_semantics: kill_if_any_rule_matches
+root_universe_ref: fresh_pumpswap_ae_g0g1_hard_pass_surface_v4
+default_missing_value_policy: no_match
+default_missing_column_policy: validation_error
+notes: >
+  Formalizes the 13 accepted post-G0/G1 hard-gate rules from the unified
+  accepted stack. This rule set starts after the G0/G1 hard gate; the expected
+  v4 denominator is therefore the 4,938 G0/G1 hard-pass rows.
+input_contract:
+  required_columns:
+    - active_swap_windows
+    - active_window_count_3m_closed
+    - buy_pressure_3m_closed
+    - green_sig_table_score
+    - init_quote_sol
+    - monotonic_up_step_ratio_preT3_closed
+    - positive_return_share_preT3_closed
+    - return_3m_closed
+    - sum_unique_over_sum_swaps
+    - swap_count_active_cv
+    - swap_count_max_3m_closed
+    - swap_count_step_active_cv_probe
+    - swap_count_step_active_max_over_mean_probe
+    - unique_traders_15s_max_3m_closed
+    - volume_usd_max_3m_closed
+  forbidden_decision_columns:
+    - current_label
+    - current_display_class
+    - manual_label
+    - manual_review_label
+    - manual_recolor_bucket
+    - post_tda_label_current
+    - r_realizable_60s_at_3min
+output_contract:
+  emit_per_rule_columns: true
+  final_hit_column: fresh_pumpswap_post_g0g1_hard_gate_kill
+  first_reason_column: fresh_pumpswap_post_g0g1_first_rule_id
+  all_reasons_column: fresh_pumpswap_post_g0g1_rule_ids
+  per_rule_hit_column_prefix: fresh_pumpswap_post_g0g1_rule_
+  per_rule_hit_column_suffix: _hit
+rules:
+  - rule_id: red_sig_swap_cv_lt_010_v0
+    title: Red Signature Swap CV LT 0.10
+    status: accepted
+    family: mechanical_red_signature
+    action: kill
+    required_columns:
+      - swap_count_active_cv
+    predicate:
+      field: swap_count_active_cv
+      op: "<"
+      value: 0.10
+    rationale: >
+      Mechanically flat swap cadence; accepted as surgical scam killer with
+      tolerable weird-organic collateral in earlier review.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted collateral is explicitly the weird-organic bucket with no
+        meaningful winner value in the reviewed snapshot.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: red_sig_unique_swap_gt_0995_v0
+    title: Red Signature Unique Over Swap GT 0.995
+    status: accepted
+    family: mechanical_red_signature
+    action: kill
+    required_columns:
+      - sum_unique_over_sum_swaps
+    predicate:
+      field: sum_unique_over_sum_swaps
+      op: ">"
+      value: 0.995
+    rationale: >
+      Near-perfect one-swap-per-unique-trader behavior; accepted because it
+      removes a large red/scam mass with no emerald collateral in the current
+      snapshot.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted because the reviewed green/emerald overlap was tiny and did
+        not include emerald rows.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: red_sig_mono_ge_10_12_unique_swap_gt_095_v0
+    title: Red Signature Mono GE 10 Of 12 And Unique Swap GT 0.95
+    status: accepted
+    family: mechanical_red_signature
+    action: kill
+    required_columns:
+      - monotonic_up_step_ratio_preT3_closed
+      - sum_unique_over_sum_swaps
+    predicate:
+      all:
+        - field: monotonic_up_step_ratio_preT3_closed
+          op: ">="
+          value: 0.8333333333333334
+        - field: sum_unique_over_sum_swaps
+          op: ">"
+          value: 0.95
+    rationale: >
+      Monotonic early stair-step behavior paired with unusually high
+      unique/swap ratio.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Kept for audit lineage even though the later 0.90 threshold is a broader
+        accepted variant.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: red_sig_mono_ge_10_12_swap_cv_lt_015_v0
+    title: Red Signature Mono GE 10 Of 12 And Swap CV LT 0.15
+    status: accepted
+    family: mechanical_red_signature
+    action: kill
+    required_columns:
+      - monotonic_up_step_ratio_preT3_closed
+      - swap_count_active_cv
+    predicate:
+      all:
+        - field: monotonic_up_step_ratio_preT3_closed
+          op: ">="
+          value: 0.8333333333333334
+        - field: swap_count_active_cv
+          op: "<"
+          value: 0.15
+    rationale: >
+      Monotonic early stair-step behavior paired with very flat cadence.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted as a redundant-overlap hard killer for likely adaptive scam
+        scripts.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: red_sig_mono_ge_10_12_unique_swap_gt_090_v0
+    title: Red Signature Mono GE 10 Of 12 And Unique Swap GT 0.90
+    status: accepted
+    family: mechanical_red_signature
+    action: kill
+    required_columns:
+      - monotonic_up_step_ratio_preT3_closed
+      - sum_unique_over_sum_swaps
+    predicate:
+      all:
+        - field: monotonic_up_step_ratio_preT3_closed
+          op: ">="
+          value: 0.8333333333333334
+        - field: sum_unique_over_sum_swaps
+          op: ">"
+          value: 0.90
+    rationale: >
+      More aggressive monotonic plus unique/swap version; accepted after chart
+      review showed the hot rule kills inside red territory.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted as the broad mono/unique hard killer; stricter 0.95 variant is
+        retained for lineage and overlap accounting.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_flat_swap_cadence_v1
+    title: Residual Flat Swap Cadence
+    status: accepted
+    family: residual_red_branch
+    action: kill
+    required_columns:
+      - swap_count_step_active_max_over_mean_probe
+    predicate:
+      field: swap_count_step_active_max_over_mean_probe
+      op: "<="
+      value: 1.130137
+    rationale: >
+      Residual flat-cadence pattern after G0/G1 plus mechanical red signatures.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Current snapshot showed clean residual-red removal at the reviewed stage.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_low_peak_volume_v1
+    title: Residual Low Peak Volume
+    status: accepted
+    family: residual_red_branch
+    action: kill
+    required_columns:
+      - volume_usd_max_3m_closed
+      - active_window_count_3m_closed
+    predicate:
+      all:
+        - field: volume_usd_max_3m_closed
+          op: "<="
+          value: 535.490340
+        - field: active_window_count_3m_closed
+          op: ">"
+          value: 0
+    rationale: >
+      Residual low-peak-volume trash/scam pattern after earlier hard gates.
+      volume_usd_max_3m_closed is max 15s-window volume inside the first 3
+      minutes, not cumulative 3-minute volume.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Explicitly accepted despite a small number of previously reviewed
+        positive-class edge cases with no practical value for this gate.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: green_sig_low_score_trash_scam_killer_v0
+    title: Green Signature Low Score Trash Scam Killer
+    status: accepted
+    family: green_signature_low_score
+    action: kill
+    required_columns:
+      - active_swap_windows
+      - monotonic_up_step_ratio_preT3_closed
+      - positive_return_share_preT3_closed
+      - buy_pressure_3m_closed
+      - swap_count_active_cv
+      - sum_unique_over_sum_swaps
+      - green_sig_table_score
+    predicate:
+      all:
+        - field: active_swap_windows
+          op: ">"
+          value: 0
+        - field: monotonic_up_step_ratio_preT3_closed
+          op: is_present
+        - field: positive_return_share_preT3_closed
+          op: is_present
+        - field: buy_pressure_3m_closed
+          op: is_present
+        - field: swap_count_active_cv
+          op: is_present
+        - field: sum_unique_over_sum_swaps
+          op: is_present
+        - field: green_sig_table_score
+          op: "<"
+          value: 14.914464
+    rationale: >
+      Low-green-signature trash/scam killer; captures rows that fail the
+      organic-conformity envelope while preserving emeralds, >=2x positives,
+      and manual mid/strong moonshots in the current snapshot.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        The 21 green-labelled hits were accepted as dead-on-arrival/glitchy
+        launch rows, with zero emerald and zero >=2x positives in the current
+        review.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_missing_active_init_lt86_eval_exclude_v0
+    title: Residual Missing Active Windows Init LT 86 Evaluation Exclude
+    status: accepted
+    family: residual_survivor_cleanup
+    action: kill
+    required_columns:
+      - active_window_count_3m_closed
+      - init_quote_sol
+    predicate:
+      all:
+        - field: active_window_count_3m_closed
+          op: "=="
+          value: 0
+        - field: init_quote_sol
+          op: "<"
+          value: 86.0
+    rationale: >
+      Evaluation/manual-exclusion cleanup for historical rows with missing
+      first-12 behavior, not a claim that current production dense windows would
+      produce this shape.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Final-survivor missing-window rows are AD-only; raw E missing-window
+        rows are gray and already killed by G0/G1.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_active_lowvol1000_swapcv025_v0
+    title: Residual Active Low Peak Volume 1000 Swap CV 0.25
+    status: accepted
+    family: residual_survivor_cleanup
+    action: kill
+    required_columns:
+      - active_window_count_3m_closed
+      - volume_usd_max_3m_closed
+      - swap_count_step_active_cv_probe
+    predicate:
+      all:
+        - field: active_window_count_3m_closed
+          op: ">"
+          value: 0
+        - field: volume_usd_max_3m_closed
+          op: "<="
+          value: 1000.0
+        - field: swap_count_step_active_cv_probe
+          op: "<="
+          value: 0.25
+    rationale: >
+      Active residual low-impulse / flat-cadence cleanup. The volume threshold
+      is max 15s-window volume inside the first 3 minutes.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted with zero green/emerald incremental collateral in the current
+        sequential v4 funnel.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_low_participation_active_v0
+    title: Residual Low Participation Active
+    status: accepted
+    family: residual_survivor_cleanup
+    action: kill
+    required_columns:
+      - active_window_count_3m_closed
+      - volume_usd_max_3m_closed
+      - swap_count_max_3m_closed
+      - unique_traders_15s_max_3m_closed
+      - init_quote_sol
+      - swap_count_step_active_cv_probe
+    predicate:
+      all:
+        - field: active_window_count_3m_closed
+          op: ">="
+          value: 10
+        - field: volume_usd_max_3m_closed
+          op: "<="
+          value: 3500.0
+        - field: swap_count_max_3m_closed
+          op: "<="
+          value: 35.0
+        - field: unique_traders_15s_max_3m_closed
+          op: "<="
+          value: 30.0
+        - any:
+            - field: init_quote_sol
+              op: "<="
+              value: 60.0
+            - field: swap_count_step_active_cv_probe
+              op: "<="
+              value: 0.25
+    rationale: >
+      Low absolute participation despite active first-12-window chart behavior;
+      intended to catch low-depth residual scams and stairs-like rows that
+      narrowly miss stricter monotonic/cadence thresholds.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Catches the five reviewed Pull E residual scam/stairs rows while leaving
+        the four Pull E current-label red survivors manually recolored green or
+        unsure.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_init8499_lowpart_greenweak_v0
+    title: Residual Init 84.990359 Low Participation Weak Green Signature
+    status: accepted
+    family: residual_survivor_cleanup
+    action: kill
+    required_columns:
+      - init_quote_sol
+      - active_window_count_3m_closed
+      - green_sig_table_score
+      - volume_usd_max_3m_closed
+      - swap_count_max_3m_closed
+      - unique_traders_15s_max_3m_closed
+    predicate:
+      all:
+        - field: init_quote_sol
+          op: within_abs
+          center: 84.990359
+          tolerance: 0.0007
+        - field: active_window_count_3m_closed
+          op: ">"
+          value: 0
+        - field: green_sig_table_score
+          op: "<="
+          value: 60.0
+        - field: volume_usd_max_3m_closed
+          op: "<="
+          value: 1000.0
+        - field: swap_count_max_3m_closed
+          op: "<="
+          value: 40.0
+        - field: unique_traders_15s_max_3m_closed
+          op: "<="
+          value: 20.0
+    rationale: >
+      Tight 84.990359 SOL residual boundary-band cleanup for weak
+      organic-signature, low-participation rows. The narrow init band is
+      intentional because wider variants mixed in reviewed organic blockers.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted with zero green/emerald incremental collateral at its stage in
+        the current funnel.
+    evidence_refs:
+      - <withheld-evidence>
+  - rule_id: residual_lowpart_flatcadence_nonnegative_v0
+    title: Residual Low Participation Flat Cadence Nonnegative Return
+    status: accepted
+    family: residual_survivor_cleanup
+    action: kill
+    required_columns:
+      - active_window_count_3m_closed
+      - green_sig_table_score
+      - volume_usd_max_3m_closed
+      - swap_count_max_3m_closed
+      - unique_traders_15s_max_3m_closed
+      - swap_count_active_cv
+      - return_3m_closed
+    predicate:
+      all:
+        - field: active_window_count_3m_closed
+          op: ">"
+          value: 0
+        - field: green_sig_table_score
+          op: "<="
+          value: 60.0
+        - field: volume_usd_max_3m_closed
+          op: "<="
+          value: 1000.0
+        - field: swap_count_max_3m_closed
+          op: "<="
+          value: 40.0
+        - field: unique_traders_15s_max_3m_closed
+          op: "<="
+          value: 20.0
+        - field: swap_count_active_cv
+          op: "<="
+          value: 0.45
+        - field: return_3m_closed
+          op: ">="
+          value: 0.0
+    rationale: >
+      Broader low-participation / weak-green-signature cleanup that avoids
+      relying on the exact 84.99 SOL init band by adding flat active swap
+      cadence and nonnegative early return as extra shape constraints.
+    collateral_policy:
+      accepted_collateral: true
+      note: >
+        Accepted in the slight-collateral-damage bucket. Raw overlap includes
+        previously accepted positive-class edge-case collateral, but after Rule
+        12 this rule adds zero new green/emerald/manual-organic collateral in
+        the current snapshot.
+    evidence_refs:
+      - <withheld-evidence>
+evaluation_contract:
+  label_columns:
+    - current_display_class
+    - source_split
+    - manual_recolor_bucket
+  protected_cohorts:
+    - emerald
+    - green_r_ge_2
+    - confirmed_moonshot_seed
+    - cube_strong_mid_midstrong
+  expected_snapshots:
+    - snapshot_id: ae_full_current_label_surface_v4_post_g0g1_stage
+      denominator: 4938
+      expected_final_counts:
+        total: 1738
+        red: 39
+        gray: 471
+        green: 1110
+        emerald: 118
+        unsure: 0
+      expected_rule_hits:
+        raw_post_g0g1_red_sig_swap_cv_lt_010_v0: 658
+        incremental_red_sig_swap_cv_lt_010_v0: 658
+        raw_post_g0g1_red_sig_unique_swap_gt_0995_v0: 85
+        incremental_red_sig_unique_swap_gt_0995_v0: 56
+        raw_post_g0g1_red_sig_mono_ge_10_12_unique_swap_gt_095_v0: 73
+        incremental_red_sig_mono_ge_10_12_unique_swap_gt_095_v0: 43
+        raw_post_g0g1_red_sig_mono_ge_10_12_swap_cv_lt_015_v0: 127
+        incremental_red_sig_mono_ge_10_12_swap_cv_lt_015_v0: 46
+        raw_post_g0g1_red_sig_mono_ge_10_12_unique_swap_gt_090_v0: 149
+        incremental_red_sig_mono_ge_10_12_unique_swap_gt_090_v0: 50
+        raw_post_g0g1_residual_flat_swap_cadence_v1: 540
+        incremental_residual_flat_swap_cadence_v1: 107
+        raw_post_g0g1_residual_low_peak_volume_v1: 2325
+        incremental_residual_low_peak_volume_v1: 1551
+        raw_post_g0g1_green_sig_low_score_trash_scam_killer_v0: 283
+        incremental_green_sig_low_score_trash_scam_killer_v0: 54
+        raw_post_g0g1_residual_missing_active_init_lt86_eval_exclude_v0: 481
+        incremental_residual_missing_active_init_lt86_eval_exclude_v0: 481
+        raw_post_g0g1_residual_active_lowvol1000_swapcv025_v0: 2254
+        incremental_residual_active_lowvol1000_swapcv025_v0: 73
+        raw_post_g0g1_residual_low_participation_active_v0: 2065
+        incremental_residual_low_participation_active_v0: 66
+        raw_post_g0g1_residual_init8499_lowpart_greenweak_v0: 1214
+        incremental_residual_init8499_lowpart_greenweak_v0: 14
+        raw_post_g0g1_residual_lowpart_flatcadence_nonnegative_v0: 1195
+        incremental_residual_lowpart_flatcadence_nonnegative_v0: 1
+      tolerance_mode: exact

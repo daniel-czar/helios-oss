@@ -1,0 +1,357 @@
+{
+  "$defs": {
+    "SplitPartitionSpec": {
+      "additionalProperties": false,
+      "description": "Describe one named split partition.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ratio"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SplitPartitionSpec",
+      "type": "object"
+    },
+    "TemporalBoundaryPolicySpec": {
+      "additionalProperties": false,
+      "description": "Declare the fixed timestamp boundaries for chronological assignment.",
+      "properties": {
+        "boundaries": {
+          "items": {
+            "$ref": "#/$defs/TemporalBoundarySpec"
+          },
+          "minItems": 2,
+          "title": "Boundaries",
+          "type": "array"
+        },
+        "minimum_partition_counts": {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Minimum Partition Counts",
+          "type": "object"
+        },
+        "mode": {
+          "const": "fixed_utc",
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "boundaries"
+      ],
+      "title": "TemporalBoundaryPolicySpec",
+      "type": "object"
+    },
+    "TemporalBoundarySpec": {
+      "additionalProperties": false,
+      "description": "Declare one half-open fixed UTC split boundary.",
+      "properties": {
+        "end_exclusive_utc": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Exclusive Utc"
+        },
+        "partition": {
+          "title": "Partition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "partition"
+      ],
+      "title": "TemporalBoundarySpec",
+      "type": "object"
+    },
+    "TemporalSplitSpec": {
+      "additionalProperties": false,
+      "description": "Declare the V1 chronological split contract.",
+      "properties": {
+        "boundary_policy": {
+          "$ref": "#/$defs/TemporalBoundaryPolicySpec"
+        },
+        "null_timestamp_policy": {
+          "const": "fail",
+          "title": "Null Timestamp Policy",
+          "type": "string"
+        },
+        "timestamp_source": {
+          "$ref": "#/$defs/TemporalTimestampSourceSpec"
+        }
+      },
+      "required": [
+        "timestamp_source",
+        "boundary_policy",
+        "null_timestamp_policy"
+      ],
+      "title": "TemporalSplitSpec",
+      "type": "object"
+    },
+    "TemporalTimestampSourceSpec": {
+      "additionalProperties": false,
+      "description": "Declare the non-target timestamp source for chronological assignment.",
+      "properties": {
+        "column": {
+          "const": "created_time",
+          "title": "Column",
+          "type": "string"
+        },
+        "join_key": {
+          "const": "pool_address",
+          "title": "Join Key",
+          "type": "string"
+        },
+        "source_kind": {
+          "const": "raw_table",
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "table_name": {
+          "const": "pool_metadata",
+          "title": "Table Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_kind",
+        "table_name",
+        "column",
+        "join_key"
+      ],
+      "title": "TemporalTimestampSourceSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "anyOf": [
+          {
+            "not": {
+              "required": [
+                "assignment_policy"
+              ]
+            }
+          },
+          {
+            "properties": {
+              "assignment_policy": {
+                "const": "seeded_hash_ratio"
+              }
+            },
+            "required": [
+              "assignment_policy"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "partitions": {
+            "items": {
+              "properties": {
+                "ratio": {
+                  "exclusiveMaximum": 1.0,
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "ratio"
+              ]
+            }
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "temporal": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "seed"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "assignment_policy": {
+            "const": "chronological_cut"
+          }
+        },
+        "required": [
+          "assignment_policy"
+        ]
+      },
+      "then": {
+        "properties": {
+          "label_view_id": {
+            "type": "null"
+          },
+          "partitions": {
+            "items": {
+              "properties": {
+                "ratio": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          "seed": {
+            "type": "null"
+          },
+          "stratify_fields": {
+            "maxItems": 0
+          },
+          "temporal": {
+            "not": {
+              "type": "null"
+            }
+          }
+        },
+        "required": [
+          "temporal"
+        ]
+      }
+    }
+  ],
+  "description": "Describe a deterministic split contract.",
+  "properties": {
+    "assignment_policy": {
+      "default": "seeded_hash_ratio",
+      "enum": [
+        "seeded_hash_ratio",
+        "chronological_cut"
+      ],
+      "title": "Assignment Policy",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "group_key": {
+      "default": "pool_address",
+      "title": "Group Key",
+      "type": "string"
+    },
+    "label_view_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Label View Id"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "partitions": {
+      "items": {
+        "$ref": "#/$defs/SplitPartitionSpec"
+      },
+      "minItems": 1,
+      "title": "Partitions",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seed"
+    },
+    "split_id": {
+      "title": "Split Id",
+      "type": "string"
+    },
+    "stratify_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Stratify Fields",
+      "type": "array"
+    },
+    "temporal": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TemporalSplitSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "split_id",
+    "dataset_id",
+    "export_id",
+    "partitions"
+  ],
+  "title": "SplitSpec",
+  "type": "object"
+}

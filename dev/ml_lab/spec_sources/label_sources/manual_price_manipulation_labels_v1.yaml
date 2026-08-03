@@ -1,0 +1,24 @@
+schema_version: v1
+title: Manual Price-Manipulation Labels
+label_source_id: manual_price_manipulation_labels_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v2
+source_kind: csv_column_mapping
+source_path: <withheld-data>/manual_price_manipulation_labels.csv
+join_key: pool_address
+csv_join_key_column: pool_address
+dedupe_policy: fail
+parser_version: csv_pool_address_column_mapping_v1
+column_mapping:
+  - source_column: price_manipulation
+    output_column: manual_price_manipulation
+    kind: string
+    description: Manual review label for price-manipulation behavior.
+  - source_column: comment
+    output_column: manual_review_comment
+    kind: string
+    description: Free-text manual review comment.
+  - source_column: cohort
+    output_column: manual_review_cohort
+    kind: string
+    description: Manual-review source cohort.

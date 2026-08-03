@@ -1,0 +1,20 @@
+schema_version: v1
+title: Buy Binary Task V3
+task_id: buy_binary_v3
+framing: discriminator
+supervision_mode: supervised
+label_role: target
+target_kind: binary
+label_view_id: r_realizable_scam_v3
+label_fields:
+  - r_realizable
+target_field: r_realizable
+target_definition: r_realizable >= 2.0
+cutoff_minutes: 15
+default_output_kind: binary_score
+primary_metric: average_precision
+evaluation_metrics:
+  - average_precision
+  - roc_auc
+  - top_k_precision
+prevalence_interpretation: enriched_dataset

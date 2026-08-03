@@ -1,0 +1,8 @@
+schema_version: v1
+title: One-Class SVM Scam Screen Model
+model_id: one_class_svm_scam_screen_v1
+family: one_class_svm
+params:
+  kernel: rbf
+  gamma: scale
+  nu: 0.1

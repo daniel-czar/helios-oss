@@ -1,0 +1,73 @@
+schema_version: v1
+title: Fresh PumpSwap Minute-Only T+n Timing Profiles V1
+timing_profile_source_id: fresh_pumpswap_tn_v1
+profiles:
+  - timing_profile_id: fresh_pumpswap_t2_v1
+    decision_offset_minutes: 2
+    feature_cutoff_minutes: 2
+    closed_window_size_seconds: 15
+    closed_window_count: 8
+    target_horizon_seconds: 60
+    target_entry_base: decision_time_price
+    target_field: r_realizable_60s_at_2min
+    winner_floor: 3.49
+    bucket_thresholds:
+      original_labeled_winner_cutoff: 3.78069219681134
+      near_winner: 3.5
+      hard_loser: 2.5
+      medium_loser: 1.5
+    label_reuse_policy:
+      key: pool_address
+      trusted_values:
+        - organic
+        - manipulated
+        - unclear
+      source_fields:
+        - organic_manipulated_label
+        - organic_manipulated_comment
+  - timing_profile_id: fresh_pumpswap_t3_v1
+    decision_offset_minutes: 3
+    feature_cutoff_minutes: 3
+    closed_window_size_seconds: 15
+    closed_window_count: 12
+    target_horizon_seconds: 60
+    target_entry_base: decision_time_price
+    target_field: r_realizable_60s_at_3min
+    winner_floor: 3.49
+    bucket_thresholds:
+      original_labeled_winner_cutoff: 3.78069219681134
+      near_winner: 3.5
+      hard_loser: 2.5
+      medium_loser: 1.5
+    label_reuse_policy:
+      key: pool_address
+      trusted_values:
+        - organic
+        - manipulated
+        - unclear
+      source_fields:
+        - organic_manipulated_label
+        - organic_manipulated_comment
+  - timing_profile_id: fresh_pumpswap_t5_v1
+    decision_offset_minutes: 5
+    feature_cutoff_minutes: 5
+    closed_window_size_seconds: 15
+    closed_window_count: 20
+    target_horizon_seconds: 60
+    target_entry_base: decision_time_price
+    target_field: r_realizable_60s_at_5min
+    winner_floor: 3.49
+    bucket_thresholds:
+      original_labeled_winner_cutoff: 3.78069219681134
+      near_winner: 3.5
+      hard_loser: 2.5
+      medium_loser: 1.5
+    label_reuse_policy:
+      key: pool_address
+      trusted_values:
+        - organic
+        - manipulated
+        - unclear
+      source_fields:
+        - organic_manipulated_label
+        - organic_manipulated_comment

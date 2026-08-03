@@ -1,0 +1,40 @@
+schema_version: v1
+title: Fresh PumpSwap T+n Manual Delta Labels V1
+label_source_id: fresh_pumpswap_tn_manual_delta_labels_v1
+dataset_id: fresh_pumpswap_pull_ad_v1
+export_id: pull_ad_tn_union_v1
+source_kind: csv_column_mapping
+source_path: <withheld-data>/reviewer_labels.csv
+join_key: pool_address
+csv_join_key_column: pool_address
+dedupe_policy: fail
+parser_version: fresh_pumpswap_tn_manual_delta_labels_v1
+column_mapping:
+  - source_column: tn_manual_label
+    output_column: tn_manual_label
+    kind: string
+    description: Reviewer-authored organic, manipulated, or unclear label.
+  - source_column: tn_manual_comment
+    output_column: tn_manual_comment
+    kind: string
+    description: Reviewer free-text comment.
+  - source_column: tn_manual_reviewer
+    output_column: tn_manual_reviewer
+    kind: string
+    description: Reviewer identifier.
+  - source_column: tn_manual_reviewed_at_utc
+    output_column: tn_manual_reviewed_at_utc
+    kind: timestamp
+    description: UTC review timestamp.
+  - source_column: tn_manual_queue_id
+    output_column: tn_manual_queue_id
+    kind: string
+    description: Source manual queue identifier.
+  - source_column: tn_manual_candidate_reasons
+    output_column: tn_manual_candidate_reasons
+    kind: string
+    description: Candidate reasons preserved from the manual queue.
+  - source_column: tn_manual_timing_profile_ids
+    output_column: tn_manual_timing_profile_ids
+    kind: string
+    description: Timing profiles preserved from the manual queue.

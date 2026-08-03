@@ -1,0 +1,33 @@
+---
+id: afc4ce624b8272fb
+kind: adr
+title: "ADR-095: Async Non-Blocking Persistence Pattern"
+created: 2026-05-04
+updated: 2026-05-04
+domain: technical
+subsystem: pipeline_and_discovery
+doc_role: reference
+canon_status: current
+doc_status: final
+decision_number: 95
+decision_status: accepted
+summary: "ADR-095 — Async Non-Blocking Persistence Pattern. Migrated from the legacy ADR ledger 2026-05-04."
+tags: [adr]
+projects: [project_helios]
+links:
+  - rel: see_also
+    id: 4e1579c664b94791
+    note: "ADR README (curated index)"
+---
+# ADR-095: Async Non-Blocking Persistence Pattern
+
+**Status:** Accepted
+
+**Context:** Persistence operations could delay the 15-second collection cycle.
+
+**Decision:** Use asyncio.create_task() for all persistence operations after snapshot collection.
+
+**Consequences:**
+
+- Positive: 15-second cycle timing preserved. Persistence failures don't break collection. Can batch multiple persistence operations.
+- Warning: Potential data loss if crash before persist. Need careful error handling.

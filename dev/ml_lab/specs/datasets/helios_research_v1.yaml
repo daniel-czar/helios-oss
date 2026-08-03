@@ -1,0 +1,29 @@
+schema_version: v1
+title: Helios Research Seed Dataset
+dataset_id: helios_research_v1
+membership_oracle_path: dev/data/example_dataset/pool_list.csv
+source_bundle:
+  kind: local_backfill_visual_charts
+  visual_charts_pools_root: dev/data/example_dataset/visual_charts_full/pools
+  auto_labels_merged_path: dev/data/example_dataset/visual_charts_full/auto_labels_merged.json
+  same_slot_replay_reference_path: dev/data/example_dataset/same_slot_replay_reference.csv
+  r_realizable_reference_path: dev/data/example_dataset/pool_list_r_realizable.csv
+  scam_flags_reference_path: dev/data/example_dataset/pool_list_scam_flags.csv
+  training_labels_reference_path: dev/data/example_dataset/pool_list_training_labels.csv
+horizon: t15_to_exit
+required_source_tables:
+  - pool_metadata
+  - pool_timeseries
+  - windows_15s_grid_source
+  - auto_labels_reference
+export_ids:
+  - export_seed_v1
+  - export_seed_v2
+default_export_id: export_seed_v1
+representation_ids:
+  - dense_grid_15s_v1
+default_representation_id: dense_grid_15s_v1
+freeze_policy:
+  live_data_boundary: freeze_only
+  immutable_exports: true
+  offline_after_freeze: true

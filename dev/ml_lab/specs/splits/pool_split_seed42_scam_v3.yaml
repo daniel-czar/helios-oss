@@ -1,0 +1,17 @@
+schema_version: v1
+title: Pool-Level Seed Split For Scam Gate Replay V3
+split_id: pool_split_seed42_scam_v3
+dataset_id: helios_research_v1
+export_id: export_seed_v2
+group_key: pool_address
+seed: 42
+partitions:
+  - name: train
+    ratio: 0.7
+  - name: validation
+    ratio: 0.15
+  - name: test
+    ratio: 0.15
+stratify_fields:
+  - scam_gate_replay_flag
+label_view_id: r_realizable_scam_v3

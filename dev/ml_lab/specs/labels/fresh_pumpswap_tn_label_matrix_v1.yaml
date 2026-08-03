@@ -1,0 +1,68 @@
+schema_version: v1
+title: Fresh PumpSwap T+n Label Matrix V1
+notes: Exposes T+2/T+3/T+5 target semantics on the Pull A-D logical union export and reuses trusted organic/manipulated/unclear labels by pool_address.
+label_view_id: fresh_pumpswap_tn_label_matrix_v1
+dataset_id: fresh_pumpswap_pull_ad_v1
+export_id: pull_ad_tn_union_v1
+source_columns:
+  - r_realizable_60s_at_2min
+  - r_realizable_60s_at_3min
+  - r_realizable_60s_at_5min
+  - organic_manipulated_label
+  - organic_manipulated_comment
+target_matrix_sources:
+  - target_matrix_id: r_realizable_60s_v2
+    columns:
+      - r_realizable_60s_at_2min
+      - r_realizable_60s_at_3min
+      - r_realizable_60s_at_5min
+imported_label_sources:
+  - label_source_id: fresh_pumpswap_organic_manipulated_stripped_v1
+    columns:
+      - label_pool_date
+      - organic_manipulated_label
+      - organic_manipulated_comment
+    unmatched_row_policy: fail
+output_columns:
+  - name: pool_address
+    kind: string
+    description: Pool identifier.
+  - name: source_export_id
+    kind: string
+    description: Export lineage for this label row.
+  - name: label_spec_id
+    kind: string
+    description: Label spec that produced this row.
+  - name: r_realizable_60s_at_2min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the T+2 decision cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v2
+      source_target_matrix_id: r_realizable_60s_v2
+      cutoff_minutes: 2
+  - name: r_realizable_60s_at_3min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the T+3 decision cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v2
+      source_target_matrix_id: r_realizable_60s_v2
+      cutoff_minutes: 3
+  - name: r_realizable_60s_at_5min
+    kind: numeric
+    description: Realizable 60s-persistent multiple from the T+5 decision cutoff.
+    target_semantics:
+      target_recipe_id: r_realizable_60s_v2
+      source_target_matrix_id: r_realizable_60s_v2
+      cutoff_minutes: 5
+  - name: label_pool_date
+    kind: string
+    description: Source pool-date field from the stripped manual label file.
+  - name: organic_manipulated_label
+    kind: string
+    description: Trusted reused organic, manipulated, or unclear pool-address label when present.
+  - name: organic_manipulated_comment
+    kind: string
+    description: Preserved free-text manual label comment.
+primary_outcome_field: r_realizable_60s_at_2min
+weak_label_fields:
+  - organic_manipulated_label

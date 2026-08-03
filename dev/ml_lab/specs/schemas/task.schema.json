@@ -1,0 +1,173 @@
+{
+  "additionalProperties": false,
+  "description": "Describe one ML task contract.",
+  "properties": {
+    "cutoff_minutes": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cutoff Minutes"
+    },
+    "default_output_kind": {
+      "enum": [
+        "binary_score",
+        "multiclass_distribution",
+        "regression_value",
+        "rank_score",
+        "anomaly_score",
+        "prediction_set"
+      ],
+      "title": "Default Output Kind",
+      "type": "string"
+    },
+    "evaluation_metrics": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evaluation Metrics",
+      "type": "array"
+    },
+    "framing": {
+      "enum": [
+        "discriminator",
+        "estimator",
+        "anomaly_screen"
+      ],
+      "title": "Framing",
+      "type": "string"
+    },
+    "label_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Label Fields",
+      "type": "array"
+    },
+    "label_role": {
+      "enum": [
+        "target",
+        "filter",
+        "auxiliary",
+        "none"
+      ],
+      "title": "Label Role",
+      "type": "string"
+    },
+    "label_view_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Label View Id"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "prevalence_interpretation": {
+      "default": "enriched_dataset",
+      "enum": [
+        "enriched_dataset",
+        "rebased_live",
+        "none"
+      ],
+      "title": "Prevalence Interpretation",
+      "type": "string"
+    },
+    "primary_metric": {
+      "title": "Primary Metric",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "supervision_mode": {
+      "enum": [
+        "supervised",
+        "weakly_supervised",
+        "unsupervised"
+      ],
+      "title": "Supervision Mode",
+      "type": "string"
+    },
+    "target_definition": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Definition"
+    },
+    "target_field": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Field"
+    },
+    "target_kind": {
+      "enum": [
+        "binary",
+        "multiclass",
+        "regression",
+        "ranking"
+      ],
+      "title": "Target Kind",
+      "type": "string"
+    },
+    "task_id": {
+      "title": "Task Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "task_id",
+    "framing",
+    "supervision_mode",
+    "label_role",
+    "target_kind",
+    "default_output_kind",
+    "primary_metric",
+    "evaluation_metrics"
+  ],
+  "title": "TaskSpec",
+  "type": "object"
+}

@@ -1,0 +1,98 @@
+schema_version: v1
+title: Realizable Outcome With Discovery-Slot Single-Tx Scam Gate Replay
+label_view_id: r_realizable_scam_v3
+dataset_id: helios_research_v1
+export_id: export_seed_v2
+source_columns:
+  - r_realizable
+  - ath_raw
+  - baseline_missing
+  - scam_flag
+  - auto_tags
+  - scam_source
+  - scam_gate_replay_flag
+  - scam_gate_replay_block_tags
+  - scam_gate_replay_evidence_tags
+  - scam_gate_replay_missing_rules
+  - scam_gate_replay_data_gaps
+  - scam_gate_replay_source
+  - scam_gate_replay_predicate_version
+output_columns:
+  - name: pool_address
+    kind: string
+    description: Pool identifier
+  - name: source_export_id
+    kind: string
+    description: Export lineage for this label row
+  - name: source_representation_id
+    kind: string
+    description: Representation lineage for this label row
+  - name: label_spec_id
+    kind: string
+    description: Label spec that produced this row
+  - name: r_realizable
+    kind: numeric
+    description: Realizable outcome multiple
+  - name: r_realizable_ts
+    kind: timestamp
+    description: Timestamp of the realizable multiple
+  - name: ath_raw
+    kind: numeric
+    description: Unfiltered raw ATH multiple
+  - name: ath_raw_ts
+    kind: timestamp
+    description: Timestamp of the raw ATH multiple
+  - name: liq_at_r_realizable
+    kind: numeric
+    description: LOCF liquidity at the realizable multiple
+  - name: liq_at_ath_raw
+    kind: numeric
+    description: LOCF liquidity at the raw ATH multiple
+  - name: min_liq_threshold_used
+    kind: numeric
+    description: Liquidity threshold applied for realizability
+  - name: n_realizable_windows
+    kind: numeric
+    description: Count of realizable post-baseline windows
+  - name: n_total_windows
+    kind: numeric
+    description: Count of post-baseline windows with a valid multiple
+  - name: baseline_missing
+    kind: flag
+    description: Whether no valid post-baseline windows existed
+  - name: r_matches_ath
+    kind: flag
+    description: Whether the liquidity filter changed the winning multiple
+  - name: scam_flag
+    kind: flag
+    description: Historical weak heuristic scam sidecar preserved for replay continuity
+  - name: auto_tags
+    kind: string
+    description: Historical weak auto-label tags preserved for replay continuity
+  - name: scam_source
+    kind: string
+    description: Provenance tag for the historical weak-label source
+  - name: scam_gate_replay_flag
+    kind: flag
+    description: Discovery-slot single-tx scam-gate hard-block replay flag over supported rules
+  - name: scam_gate_replay_block_tags
+    kind: string
+    description: Comma-separated supported hard-block rule tags that replayed positive
+  - name: scam_gate_replay_evidence_tags
+    kind: string
+    description: Comma-separated supported evidence-only rule tags that replayed positive
+  - name: scam_gate_replay_missing_rules
+    kind: string
+    description: Live rule families not reconstructible from the current frozen ML-lab bundle
+  - name: scam_gate_replay_data_gaps
+    kind: string
+    description: Supported rule families whose frozen per-row inputs were unavailable for direct replay
+  - name: scam_gate_replay_source
+    kind: string
+    description: Provenance tag for the discovery-slot single-tx replay
+  - name: scam_gate_replay_predicate_version
+    kind: string
+    description: Predicate-module version used for the deterministic replay contract
+primary_outcome_field: r_realizable
+weak_label_fields:
+  - scam_flag

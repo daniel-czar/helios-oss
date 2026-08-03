@@ -1,0 +1,36 @@
+schema_version: v1
+title: Trader Cohort Snapshot T15 Feature Frame
+feature_frame_id: trader_cohort_snapshot_t15_v1
+dataset_id: helios_research_v1
+export_id: export_seed_v1
+representation_ids:
+  - dense_grid_15s_v1
+cutoff: t15
+aggregation_windows:
+  - 15s
+feature_columns:
+  - name: liquidity_usd_locf
+    source: dense_grid_15s_v1
+    description: LOCF liquidity snapshot at cutoff
+  - name: swap_count_15s
+    source: dense_grid_15s_v1
+    description: Canonical 15-second swap activity at cutoff
+  - name: unique_traders_15s
+    source: dense_grid_15s_v1
+    description: Unique active traders over the final 15-second window
+  - name: unique_traders_24h
+    source: dense_grid_15s_v1
+    description: Unique trader participation proxy over the trailing 24 hours
+  - name: volume_15s_usd
+    source: dense_grid_15s_v1
+    description: Total 15-second USD swap volume at cutoff
+  - name: buy_volume_15s_usd
+    source: dense_grid_15s_v1
+    description: Buy-side 15-second USD swap volume at cutoff
+  - name: sell_volume_15s_usd
+    source: dense_grid_15s_v1
+    description: Sell-side 15-second USD swap volume at cutoff
+preprocessing:
+  normalize: false
+  imputation: median
+  fit_on_train_only: true

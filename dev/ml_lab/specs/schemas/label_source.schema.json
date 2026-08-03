@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "LabelSourceColumnMappingSpec": {
+      "additionalProperties": false,
+      "description": "Map one raw CSV column into a normalized label-source output column.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "kind": {
+          "enum": [
+            "binary",
+            "numeric",
+            "bucket",
+            "flag",
+            "string",
+            "timestamp"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "output_column": {
+          "title": "Output Column",
+          "type": "string"
+        },
+        "source_column": {
+          "title": "Source Column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_column",
+        "output_column",
+        "kind"
+      ],
+      "title": "LabelSourceColumnMappingSpec",
+      "type": "object"
+    },
+    "LabelSourceOutputColumnSpec": {
+      "additionalProperties": false,
+      "description": "Describe one normalized output column emitted by an imported label source.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "kind": {
+          "enum": [
+            "binary",
+            "numeric",
+            "bucket",
+            "flag",
+            "string",
+            "timestamp"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "LabelSourceOutputColumnSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Describe one explicit import of an external pool-address keyed label source.",
+  "properties": {
+    "column_mapping": {
+      "items": {
+        "$ref": "#/$defs/LabelSourceColumnMappingSpec"
+      },
+      "title": "Column Mapping",
+      "type": "array"
+    },
+    "csv_join_key_column": {
+      "default": "pool_address",
+      "title": "Csv Join Key Column",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "dedupe_policy": {
+      "const": "fail",
+      "default": "fail",
+      "title": "Dedupe Policy",
+      "type": "string"
+    },
+    "export_id": {
+      "title": "Export Id",
+      "type": "string"
+    },
+    "join_key": {
+      "const": "pool_address",
+      "default": "pool_address",
+      "title": "Join Key",
+      "type": "string"
+    },
+    "label_source_id": {
+      "title": "Label Source Id",
+      "type": "string"
+    },
+    "membership_output_column": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LabelSourceOutputColumnSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Notes"
+    },
+    "parser_version": {
+      "minLength": 1,
+      "title": "Parser Version",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "v1",
+      "default": "v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_kind": {
+      "enum": [
+        "membership_txt",
+        "csv_column_mapping"
+      ],
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "source_path": {
+      "minLength": 1,
+      "title": "Source Path",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "label_source_id",
+    "dataset_id",
+    "export_id",
+    "source_kind",
+    "source_path",
+    "parser_version"
+  ],
+  "title": "LabelSourceSpec",
+  "type": "object"
+}
