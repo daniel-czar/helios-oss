@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "fixture": {
     "path": "tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json",
     "sha256": "4fa92d5a6100dc5462699a911bd969f29f0dc61ff5b893c203144522b625a2ec",
@@ -21,5 +21,19 @@
     "base_vault": "3U9HB8KNHXmAmiGMbDsj6fBxzM63dfX5JbaYs5oTHbtu",
     "quote_vault": "GLx7TdT66CPKYJBn3Pzc9khrfXEx6mXtAiE8uskGBQJq",
     "context_source": "Frozen historical pool context previously used by the public decoder regression."
+  },
+  "external_market_reference": {
+    "source": "Binance Spot public kline API",
+    "source_url": "https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1",
+    "market": "SOLUSDT",
+    "interval": "1m",
+    "candle_start_utc": "2025-09-11T12:32:00Z",
+    "candle_end_utc": "2025-09-11T12:32:59.999Z",
+    "open": "226.03000000",
+    "high": "226.06000000",
+    "low": "225.12000000",
+    "close": "225.32000000",
+    "retrieved_utc": "2026-08-04",
+    "reference_role": "Independent contemporaneous CEX sanity reference, not an absolute price oracle or ground truth."
   }
 }

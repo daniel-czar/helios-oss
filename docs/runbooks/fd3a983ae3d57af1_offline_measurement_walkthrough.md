@@ -87,6 +87,13 @@ Expected behavior:
 - One decoded inner Raydium swap at slot `366111249`.
 - Direct USD1 volume of `116.017925`.
 - USD1 is treated at par with USD; no historical stablecoin FX oracle is used.
+- The frozen contemporaneous
+  [Binance SOL/USDT one-minute candle](https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1)
+  spans `225.12`–`226.06` and closes at `225.32`; the source query is also
+  emitted directly in the output.
+- The DEX execution ratio and post-swap reserve price both fall within that
+  external candle range. They are approximately `-4.00` and `-1.42` basis
+  points from the Binance close, respectively.
 - One fixture-derived 15-second measurement structure spanning
   `[12:32:15Z, 12:32:30Z)`.
 - `scope.measurement_basis` is `single_transaction_fixture`.
@@ -131,6 +138,12 @@ artifact.
 `included_unique_fee_payers` is a fee-payer heuristic in this narrow example,
 not a count of verified beneficial owners. The displayed price is the
 post-swap reserve-implied price, not the transaction's execution-price ratio.
+The Binance candle is an independent sanity reference rather than an absolute
+price oracle: it is a CEX SOL/USDT minute candle, while the transaction is a DEX
+WSOL/USD1 observation at a specific instant. Venue, quote asset, timestamp, and
+price-definition differences mean `difference != error`; the relevant result
+is that both independently derived DEX values are contemporaneously plausible
+and lie inside the external minute range.
 The command does not exercise runtime window rotation/release or database
 persistence. It also omits the decoder's instruction-type field because this
 `jsonParsed` fixture does not independently demonstrate instruction

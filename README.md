@@ -161,6 +161,9 @@ dataset, model, label, or third-party Python dependency: Python 3.11 and a
 fresh checkout are sufficient. It demonstrates one fixture-derived measurement
 observation rather than reproducing the private empirical study, a complete
 historical window, or the full DB-backed dense export.
+Its output also carries a frozen Binance SOL/USDT minute candle as an
+independent contemporaneous sanity reference, with explicit DEX-versus-CEX
+caveats and no online lookup during execution.
 See the
 [offline measurement walkthrough](docs/runbooks/fd3a983ae3d57af1_offline_measurement_walkthrough.md)
 for scope, expected output, interpretation, and verification.

@@ -20,6 +20,27 @@
     "target_pool_instruction_matches": 1,
     "timestamp": "2025-09-11T12:32:28+00:00"
   },
+  "external_market_sanity_check": {
+    "candle_end_utc": "2025-09-11T12:32:59.999Z",
+    "candle_start_utc": "2025-09-11T12:32:00Z",
+    "close": "225.32000000",
+    "dex_execution_ratio_usd1_per_wsol": "225.2298599480657090535288991",
+    "dex_reserve_price_usd1_per_wsol": "225.2879497569231578335272831",
+    "execution_ratio_inside_candle_range": true,
+    "execution_ratio_vs_candle_close_bps": "-4.00",
+    "high": "226.06000000",
+    "interpretation": "DEX reserve and execution prices need not equal a CEX minute close; venues, quote assets, price definitions, and timestamps differ. A small difference is not by itself evidence of measurement error.",
+    "interval": "1m",
+    "low": "225.12000000",
+    "market": "SOLUSDT",
+    "open": "226.03000000",
+    "reference_role": "Independent contemporaneous CEX sanity reference, not an absolute price oracle or ground truth.",
+    "reserve_price_inside_candle_range": true,
+    "reserve_price_vs_candle_close_bps": "-1.42",
+    "retrieved_utc": "2026-08-04",
+    "source": "Binance Spot public kline API",
+    "source_url": "https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1"
+  },
   "fixture": {
     "capture_provider": "not recorded",
     "database_access": false,
@@ -62,6 +83,7 @@
     "does_not_prove": [
       "complete on-chain activity coverage for the displayed window",
       "zero activity in adjacent windows",
+      "price-oracle equivalence between DEX USD1 and CEX USDT markets",
       "full private research-dataset reproduction",
       "all protocol and venue compatibility",
       "equivalence to the DB-backed dense_grid_15s_v1 artifact",

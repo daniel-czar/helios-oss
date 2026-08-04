@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +18,11 @@ from helios.backfill.offline_measurement import (
     serialize_observed_15s_window,
 )
 from helios.calculators.volume_calculator import VolumeCalculator
-from helios.constants import RAYDIUM_V4_PROGRAM_DEFAULT
+from helios.constants import (
+    RAYDIUM_V4_PROGRAM_DEFAULT,
+    USD1_MINT_ADDRESS,
+    WSOL_MINT_ADDRESS,
+)
 from helios.schemas.volume import SwapTransaction, VolumeWindow
 
 
@@ -40,6 +44,24 @@ class FixturePoolContext:
 
 
 @dataclass(frozen=True, slots=True)
+class ExternalMarketReference:
+    """Frozen independent market reference for an offline sanity comparison."""
+
+    source: str
+    source_url: str
+    market: str
+    interval: str
+    candle_start_utc: str
+    candle_end_utc: str
+    open_price: Decimal
+    high_price: Decimal
+    low_price: Decimal
+    close_price: Decimal
+    retrieved_utc: str
+    reference_role: str
+
+
+@dataclass(frozen=True, slots=True)
 class FixtureManifest:
     """Validated fixture provenance and pool-context inputs."""
 
@@ -52,6 +74,7 @@ class FixtureManifest:
     slot: int
     block_time_utc: str
     pool_context: FixturePoolContext
+    external_market_reference: ExternalMarketReference
 
 
 def _required_str(payload: dict[str, Any], key: str) -> str:
@@ -72,6 +95,20 @@ def _required_int(payload: dict[str, Any], key: str) -> int:
     return value
 
 
+def _required_decimal(payload: dict[str, Any], key: str) -> Decimal:
+    """Read one required decimal string from an untyped JSON object."""
+
+    value = payload.get(key)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"fixture manifest field '{key}' must be a decimal string")
+    try:
+        return Decimal(value)
+    except InvalidOperation as exc:
+        raise ValueError(
+            f"fixture manifest field '{key}' must be a decimal string"
+        ) from exc
+
+
 def _load_manifest() -> FixtureManifest:
     """Load the checked provenance manifest and pool context."""
 
@@ -81,8 +118,16 @@ def _load_manifest() -> FixtureManifest:
         raise ValueError("fixture manifest must contain a JSON object")
     raw_fixture = raw_manifest.get("fixture")
     raw_pool = raw_manifest.get("pool_context")
-    if not isinstance(raw_fixture, dict) or not isinstance(raw_pool, dict):
-        raise ValueError("fixture manifest requires fixture and pool_context objects")
+    raw_market = raw_manifest.get("external_market_reference")
+    if (
+        not isinstance(raw_fixture, dict)
+        or not isinstance(raw_pool, dict)
+        or not isinstance(raw_market, dict)
+    ):
+        raise ValueError(
+            "fixture manifest requires fixture, pool_context, and "
+            "external_market_reference objects"
+        )
 
     return FixtureManifest(
         fixture_path=Path(_required_str(raw_fixture, "path")),
@@ -101,6 +146,20 @@ def _load_manifest() -> FixtureManifest:
             quote_decimals=_required_int(raw_pool, "quote_decimals"),
             base_vault=_required_str(raw_pool, "base_vault"),
             quote_vault=_required_str(raw_pool, "quote_vault"),
+        ),
+        external_market_reference=ExternalMarketReference(
+            source=_required_str(raw_market, "source"),
+            source_url=_required_str(raw_market, "source_url"),
+            market=_required_str(raw_market, "market"),
+            interval=_required_str(raw_market, "interval"),
+            candle_start_utc=_required_str(raw_market, "candle_start_utc"),
+            candle_end_utc=_required_str(raw_market, "candle_end_utc"),
+            open_price=_required_decimal(raw_market, "open"),
+            high_price=_required_decimal(raw_market, "high"),
+            low_price=_required_decimal(raw_market, "low"),
+            close_price=_required_decimal(raw_market, "close"),
+            retrieved_utc=_required_str(raw_market, "retrieved_utc"),
+            reference_role=_required_str(raw_market, "reference_role"),
         ),
     )
 
@@ -236,6 +295,83 @@ def _measured_window(swap: SwapTransaction) -> VolumeWindow:
     return state.current_15s_window
 
 
+def _basis_points_from_reference(value: Decimal, reference: Decimal) -> str:
+    """Return a signed two-decimal basis-point difference from a reference."""
+
+    difference = ((value / reference) - Decimal(1)) * Decimal(10_000)
+    return format(difference.quantize(Decimal("0.01")), "f")
+
+
+def _external_market_sanity_check(
+    swap: SwapTransaction,
+    *,
+    reserve_price: Decimal,
+    reference: ExternalMarketReference,
+) -> dict[str, object]:
+    """Compare DEX-derived prices with a frozen contemporaneous CEX candle."""
+
+    if swap.base_mint != WSOL_MINT_ADDRESS or swap.quote_mint != USD1_MINT_ADDRESS:
+        raise ValueError("market sanity reference requires the frozen WSOL/USD1 pair")
+    candle_start = datetime.fromisoformat(
+        reference.candle_start_utc.replace("Z", "+00:00")
+    )
+    candle_end = datetime.fromisoformat(reference.candle_end_utc.replace("Z", "+00:00"))
+    if not candle_start <= swap.timestamp <= candle_end:
+        raise ValueError("market sanity reference does not contain the swap timestamp")
+    if not (
+        reference.low_price
+        <= min(reference.open_price, reference.close_price)
+        <= max(reference.open_price, reference.close_price)
+        <= reference.high_price
+    ):
+        raise ValueError("market sanity reference has invalid OHLC bounds")
+
+    if swap.input_token == "base" and swap.output_token == "quote":
+        execution_ratio = swap.output_amount_ui / swap.input_amount_ui
+    elif swap.input_token == "quote" and swap.output_token == "base":
+        execution_ratio = swap.input_amount_ui / swap.output_amount_ui
+    else:
+        raise ValueError(
+            "walkthrough swap does not expose a base/quote execution ratio"
+        )
+
+    return {
+        "source": reference.source,
+        "source_url": reference.source_url,
+        "market": reference.market,
+        "interval": reference.interval,
+        "candle_start_utc": reference.candle_start_utc,
+        "candle_end_utc": reference.candle_end_utc,
+        "open": format(reference.open_price, "f"),
+        "high": format(reference.high_price, "f"),
+        "low": format(reference.low_price, "f"),
+        "close": format(reference.close_price, "f"),
+        "retrieved_utc": reference.retrieved_utc,
+        "reference_role": reference.reference_role,
+        "dex_execution_ratio_usd1_per_wsol": format(execution_ratio, "f"),
+        "dex_reserve_price_usd1_per_wsol": format(reserve_price, "f"),
+        "execution_ratio_inside_candle_range": (
+            reference.low_price <= execution_ratio <= reference.high_price
+        ),
+        "reserve_price_inside_candle_range": (
+            reference.low_price <= reserve_price <= reference.high_price
+        ),
+        "execution_ratio_vs_candle_close_bps": _basis_points_from_reference(
+            execution_ratio,
+            reference.close_price,
+        ),
+        "reserve_price_vs_candle_close_bps": _basis_points_from_reference(
+            reserve_price,
+            reference.close_price,
+        ),
+        "interpretation": (
+            "DEX reserve and execution prices need not equal a CEX minute close; "
+            "venues, quote assets, price definitions, and timestamps differ. "
+            "A small difference is not by itself evidence of measurement error."
+        ),
+    }
+
+
 def build_walkthrough_payload() -> dict[str, object]:
     """Build the deterministic, JSON-ready walkthrough result."""
 
@@ -246,8 +382,15 @@ def build_walkthrough_payload() -> dict[str, object]:
         context=manifest.pool_context,
     )
     pricing = prepare_direct_usd_swap(swap)
+    if pricing.price is None:
+        raise ValueError("priced walkthrough swap unexpectedly has no reserve price")
     window = _measured_window(swap)
     observed_measurement = serialize_observed_15s_window(window)
+    external_market_check = _external_market_sanity_check(
+        swap,
+        reserve_price=pricing.price,
+        reference=manifest.external_market_reference,
+    )
 
     return {
         "walkthrough": "helios_offline_measurement_v1",
@@ -275,6 +418,7 @@ def build_walkthrough_payload() -> dict[str, object]:
             "does_not_prove": [
                 "complete on-chain activity coverage for the displayed window",
                 "zero activity in adjacent windows",
+                "price-oracle equivalence between DEX USD1 and CEX USDT markets",
                 "full private research-dataset reproduction",
                 "all protocol and venue compatibility",
                 "equivalence to the DB-backed dense_grid_15s_v1 artifact",
@@ -317,6 +461,7 @@ def build_walkthrough_payload() -> dict[str, object]:
             "quote_mint": swap.quote_mint,
             "direct_usd_assumption": "USD1 treated at par with USD",
         },
+        "external_market_sanity_check": external_market_check,
         "fixture_derived_measurement_15s": observed_measurement,
     }
 
