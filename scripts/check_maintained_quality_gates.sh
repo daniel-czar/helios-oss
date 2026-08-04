@@ -21,11 +21,11 @@ if [[ ! -x "$RUFF_BIN" || ! -x "$BLACK_BIN" || ! -x "$MYPY_BIN" ]]; then
   fi
 fi
 
-printf '+ ruff check helios tests dev/ml_lab\n'
-"$RUFF_BIN" check helios tests dev/ml_lab
+printf '+ ruff check helios tests dev/ml_lab scripts/offline_measurement_walkthrough.py\n'
+"$RUFF_BIN" check helios tests dev/ml_lab scripts/offline_measurement_walkthrough.py
 
-printf '+ black --check helios tests dev/ml_lab\n'
-"$BLACK_BIN" --check helios tests dev/ml_lab
+printf '+ black --check helios tests dev/ml_lab scripts/offline_measurement_walkthrough.py\n'
+"$BLACK_BIN" --check helios tests dev/ml_lab scripts/offline_measurement_walkthrough.py
 
-printf '+ mypy helios\n'
-"$MYPY_BIN" helios
+printf '+ mypy helios scripts/offline_measurement_walkthrough.py\n'
+"$MYPY_BIN" helios scripts/offline_measurement_walkthrough.py

@@ -18,7 +18,9 @@ note in the README), so response times are best-effort.
 
 ## Scope and threat-model notes
 
-- This repository ships **no secrets, no wallets, and no API keys**. All
+- This repository ships **no private keys, seed phrases, operator-wallet
+  credentials, secrets, or API keys**. Neutral public-mainnet transaction
+  fixtures necessarily contain public on-chain account addresses. Runtime
   credentials are supplied via environment variables (see `.env.example`).
 - Do not start the trading service merely to inspect this reference release.
   `TRADING_ENABLED=false` disables new entries only; it is not a global process

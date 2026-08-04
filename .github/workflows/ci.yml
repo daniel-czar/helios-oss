@@ -29,6 +29,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
+      - name: Run dependency-free offline measurement walkthrough
+        run: python -S -m scripts.offline_measurement_walkthrough
+
       - name: Install development environment
         run: |
           python -m pip install --upgrade pip

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "fixture": {
+    "path": "tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json",
+    "sha256": "4fa92d5a6100dc5462699a911bd969f29f0dc61ff5b893c203144522b625a2ec",
+    "rpc_method": "getTransaction",
+    "rpc_encoding": "jsonParsed",
+    "capture_provider": "not recorded",
+    "signature": "56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA",
+    "slot": 366111249,
+    "block_time_utc": "2025-09-11T12:32:28Z",
+    "selection_purpose": "Neutral public-mainnet protocol evidence for pool-specific decoding inside a multi-leg transaction.",
+    "chain_data_notice": "Public blockchain evidence. Helios makes no ownership claim over third-party chain or program data."
+  },
+  "pool_context": {
+    "pool_id": "FaDoeere161VKUFqcrQEM8it6kSCHKrLyq7wWyPvBkPq",
+    "base_mint": "So11111111111111111111111111111111111111112",
+    "quote_mint": "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB",
+    "base_decimals": 9,
+    "quote_decimals": 6,
+    "base_vault": "3U9HB8KNHXmAmiGMbDsj6fBxzM63dfX5JbaYs5oTHbtu",
+    "quote_vault": "GLx7TdT66CPKYJBn3Pzc9khrfXEx6mXtAiE8uskGBQJq",
+    "context_source": "Frozen historical pool context previously used by the public decoder regression."
+  }
+}
