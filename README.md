@@ -22,13 +22,13 @@ support (37,460 launches; more than 200 million high-frequency observations).
 
 **By the numbers** (measured with cloc on this repository):
 
-- ~64.5k lines of production Python (`helios/`, 245 files)
+- ~64.7k lines of production Python (`helios/`, 246 files)
 - ~50k lines of ML-research control-plane Python (`dev/ml_lab/`, 132 files —
   spec/label/readiness tooling; see *Research control plane* below)
-- ~147k lines of tests (`tests/`, 333 files; 6,200+ tests; test-to-code
+- ~147k lines of tests (`tests/`, 335 files; 6,200+ tests; test-to-code
   ratio ≈ 1.2:1 against all shipped Python)
 - 167 architecture decision records (`docs/architecture/adrs/`)
-- 119 knowledge-base pages (`docs/knowledge/`), 13 runbooks (`docs/runbooks/`)
+- 119 knowledge-base pages (`docs/knowledge/`), 14 runbooks (`docs/runbooks/`)
 - 6 AMM/CLMM decoder families: Raydium V4, Raydium CPMM, Raydium CLMM,
   Meteora DAMM, Pump.fun AMM (PumpSwap), Orca Whirlpool
 - 4 direct-swap transaction builders: Raydium V4, Raydium CPMM,
@@ -146,6 +146,28 @@ Neutral public-mainnet transaction fixtures remain in decoder/parser tests as
 reproducible protocol evidence; they are not associated with Daniel, an
 operator wallet, research-corpus membership, or any adverse/performance verdict.
 
+## Offline measurement walkthrough
+
+The repository includes one intentionally narrow, deterministic example that
+turns a bundled public-mainnet `getTransaction` capture into a normalized swap,
+direct-USD pricing, and a UTC-aligned 15-second measurement structure:
+
+```bash
+python -m scripts.offline_measurement_walkthrough
+```
+
+The command requires no network, provider credentials, database, private
+dataset, model, label, or third-party Python dependency: Python 3.11 and a
+fresh checkout are sufficient. It demonstrates one fixture-derived measurement
+observation rather than reproducing the private empirical study, a complete
+historical window, or the full DB-backed dense export.
+Its output also carries a frozen Binance SOL/USDT minute candle as an
+independent contemporaneous sanity reference, with explicit DEX-versus-CEX
+caveats and no online lookup during execution.
+See the
+[offline measurement walkthrough](docs/runbooks/fd3a983ae3d57af1_offline_measurement_walkthrough.md)
+for scope, expected output, interpretation, and verification.
+
 ## Local inspection and validation
 
 Requirements: Python 3.11. PostgreSQL is not required for the test suite.
@@ -164,13 +186,16 @@ pytest -q
 ./scripts/check_maintained_quality_gates.sh
 ```
 
-Expected result in this distribution: **6,191 passed, 50 skipped** — 21 of
+Expected result in this distribution: **6,203 passed, 50 skipped** — 21 of
 the skips are tests marked `requires_private_ml_lab_data`; they exercise the
 withheld research data layer and skip here with that reason rather than being
 deleted or weakened.
 
-The quality helper covers Ruff and Black across `helios/`, `tests/`, and
-`dev/ml_lab/`, plus mypy across the production package.
+The quality helper covers Ruff and Black across `helios/`, `tests/`,
+`dev/ml_lab/`, and the offline walkthrough script, plus mypy across the
+production package and walkthrough script. CI exercises the walkthrough with
+Python's `-S` flag before installing dependencies to preserve its
+standard-library-only import boundary.
 
 **Packaging note:** `pyproject.toml` supports source-archive and wheel metadata
 construction for inspection, but deliberately does not declare the runtime
