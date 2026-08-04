@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: >-
+  If you use Helios or its offline measurement walkthrough, please cite the
+  software using this metadata.
+title: "Helios: A Production-Grade Systematic Trading System for Solana"
+type: software
+authors:
+  - family-names: Czar
+    given-names: Daniel
+version: 0.11.0
+abstract: >-
+  Helios is a production-grade systematic trading system for Solana, published
+  as an Apache-2.0 reference architecture. It includes multi-AMM pool
+  discovery, high-frequency account-state measurement, governed machine
+  learning research infrastructure, and direct on-chain swap execution. The
+  repository also includes a deterministic offline walkthrough from a captured
+  public Solana transaction to a normalized 15-second measurement.
+license: Apache-2.0
+repository-code: "https://github.com/daniel-czar/helios-oss"
+url: "https://github.com/daniel-czar/helios-oss"
+keywords:
+  - Solana
+  - systematic trading
+  - market data
+  - reference architecture
+  - reproducible research
