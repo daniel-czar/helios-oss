@@ -1,4 +1,4 @@
-# Helios
+# Helios — A Production-Grade Systematic Trading System for Solana
 
 > **Maintenance status: reference release.**
 > This repository is published as a production-grade *reference architecture*,
@@ -6,20 +6,26 @@
 > basis with no committed cadence or roadmap. Fork freely — that is the point
 > of the license.
 
-Helios is a **production-grade Solana data-infrastructure reference
-architecture**: a decoupled three-service system that discovers newly created
-liquidity pools across multiple AMMs, collects 15-second-resolution
-account-state time series from pool inception, and executes direct on-chain
-swaps without an aggregator on the hot path. It was built and operated as a
-private research system across 2025–2026 and is published here, under
-Apache-2.0, for the Solana ecosystem.
+Helios is a **production-grade systematic trading system for Solana**, published
+as a reference architecture: a decoupled three-service stack that discovers
+newly created liquidity pools across multiple AMMs, collects
+15-second-resolution account-state time series from pool inception, runs
+governed ML research and prediction, and executes direct on-chain swaps without
+an aggregator on the hot path. It was built and operated as a private research
+system across 2025–2026 and is published here, under Apache-2.0, for the Solana
+ecosystem.
+
+**Related paper:** [*The Limits of Predictability in Memecoin Launches:
+Evidence from High-Frequency Solana On-Chain Data*](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link)
+reports the empirical results of the research programme Helios was built to
+support (37,460 launches; more than 200 million high-frequency observations).
 
 **By the numbers** (measured with cloc on this repository):
 
 - ~64.5k lines of production Python (`helios/`, 245 files)
 - ~50k lines of ML-research control-plane Python (`dev/ml_lab/`, 132 files —
   spec/label/readiness tooling; see *Research control plane* below)
-- ~147k lines of tests (`tests/`, 333 files; 6,240 collected tests; test-to-code
+- ~147k lines of tests (`tests/`, 333 files; 6,200+ tests; test-to-code
   ratio ≈ 1.2:1 against all shipped Python)
 - 167 architecture decision records (`docs/architecture/adrs/`)
 - 119 knowledge-base pages (`docs/knowledge/`), 13 runbooks (`docs/runbooks/`)
