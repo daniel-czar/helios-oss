@@ -85,12 +85,17 @@ Expected behavior:
 - Deterministic JSON on stdout.
 - `fixture.network_access` and `fixture.database_access` are both `false`.
 - One decoded inner Raydium swap at slot `366111249`.
+- The transaction signature links directly to its
+  [Solscan record](https://solscan.io/tx/56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA).
 - Direct USD1 volume of `116.017925`.
 - USD1 is treated at par with USD; no historical stablecoin FX oracle is used.
 - The frozen contemporaneous
   [Binance SOL/USDT one-minute candle](https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1)
   spans `225.12`–`226.06` and closes at `225.32`; the source query is also
   emitted directly in the output.
+- Binance's official
+  [kline schema](https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#klinecandlestick-data)
+  labels the returned array fields used by the frozen comparison.
 - The DEX execution ratio and post-swap reserve price both fall within that
   external candle range. They are approximately `-4.00` and `-1.42` basis
   points from the Binance close, respectively.
@@ -144,6 +149,9 @@ WSOL/USD1 observation at a specific instant. Venue, quote asset, timestamp, and
 price-definition differences mean `difference != error`; the relevant result
 is that both independently derived DEX values are contemporaneously plausible
 and lie inside the external minute range.
+The one frozen OHLC observation remains third-party Binance market data:
+Helios claims no ownership of it, and Apache-2.0 covers only Helios-authored
+code and derived presentation logic.
 The command does not exercise runtime window rotation/release or database
 persistence. It also omits the decoder's instruction-type field because this
 `jsonParsed` fixture does not independently demonstrate instruction
@@ -151,8 +159,10 @@ discriminator decoding.
 
 ## 5. Troubleshooting
 
-- **Import error:** Run from the repository root and install
-  `requirements-dev.txt` in Python 3.11.
+- **Import error:** Confirm Python 3.11 and the repository root. The walkthrough
+  has no third-party dependencies, so an import failure is a regression; do
+  not install dependencies to work around it. `requirements-dev.txt` is needed
+  only for tests and quality gates.
 - **Output differs from the expected payload:** Run the focused tests and inspect
   decoder, pricing, or window-semantic changes before accepting a new snapshot.
 - **Database/configuration error:** The walkthrough has imported a broader

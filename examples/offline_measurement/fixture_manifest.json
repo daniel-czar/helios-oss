@@ -7,6 +7,7 @@
     "rpc_encoding": "jsonParsed",
     "capture_provider": "not recorded",
     "signature": "56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA",
+    "explorer_url": "https://solscan.io/tx/56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA",
     "slot": 366111249,
     "block_time_utc": "2025-09-11T12:32:28Z",
     "selection_purpose": "Neutral public-mainnet protocol evidence for pool-specific decoding inside a multi-leg transaction.",
@@ -25,6 +26,7 @@
   "external_market_reference": {
     "source": "Binance Spot public kline API",
     "source_url": "https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1",
+    "schema_url": "https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#klinecandlestick-data",
     "market": "SOLUSDT",
     "interval": "1m",
     "candle_start_utc": "2025-09-11T12:32:00Z",
@@ -34,6 +36,7 @@
     "low": "225.12000000",
     "close": "225.32000000",
     "retrieved_utc": "2026-08-04",
-    "reference_role": "Independent contemporaneous CEX sanity reference, not an absolute price oracle or ground truth."
+    "reference_role": "Independent contemporaneous CEX sanity reference, not an absolute price oracle or ground truth.",
+    "data_notice": "Third-party Binance market observation used for factual comparison. Helios claims no ownership of Binance market data; Apache-2.0 covers only Helios-authored code and derived presentation logic."
   }
 }

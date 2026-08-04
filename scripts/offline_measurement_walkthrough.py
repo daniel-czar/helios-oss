@@ -49,6 +49,7 @@ class ExternalMarketReference:
 
     source: str
     source_url: str
+    schema_url: str
     market: str
     interval: str
     candle_start_utc: str
@@ -59,6 +60,7 @@ class ExternalMarketReference:
     close_price: Decimal
     retrieved_utc: str
     reference_role: str
+    data_notice: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +73,7 @@ class FixtureManifest:
     rpc_encoding: str
     capture_provider: str
     signature: str
+    explorer_url: str
     slot: int
     block_time_utc: str
     pool_context: FixturePoolContext
@@ -136,6 +139,7 @@ def _load_manifest() -> FixtureManifest:
         rpc_encoding=_required_str(raw_fixture, "rpc_encoding"),
         capture_provider=_required_str(raw_fixture, "capture_provider"),
         signature=_required_str(raw_fixture, "signature"),
+        explorer_url=_required_str(raw_fixture, "explorer_url"),
         slot=_required_int(raw_fixture, "slot"),
         block_time_utc=_required_str(raw_fixture, "block_time_utc"),
         pool_context=FixturePoolContext(
@@ -150,6 +154,7 @@ def _load_manifest() -> FixtureManifest:
         external_market_reference=ExternalMarketReference(
             source=_required_str(raw_market, "source"),
             source_url=_required_str(raw_market, "source_url"),
+            schema_url=_required_str(raw_market, "schema_url"),
             market=_required_str(raw_market, "market"),
             interval=_required_str(raw_market, "interval"),
             candle_start_utc=_required_str(raw_market, "candle_start_utc"),
@@ -160,6 +165,7 @@ def _load_manifest() -> FixtureManifest:
             close_price=_required_decimal(raw_market, "close"),
             retrieved_utc=_required_str(raw_market, "retrieved_utc"),
             reference_role=_required_str(raw_market, "reference_role"),
+            data_notice=_required_str(raw_market, "data_notice"),
         ),
     )
 
@@ -338,6 +344,7 @@ def _external_market_sanity_check(
     return {
         "source": reference.source,
         "source_url": reference.source_url,
+        "schema_url": reference.schema_url,
         "market": reference.market,
         "interval": reference.interval,
         "candle_start_utc": reference.candle_start_utc,
@@ -348,6 +355,7 @@ def _external_market_sanity_check(
         "close": format(reference.close_price, "f"),
         "retrieved_utc": reference.retrieved_utc,
         "reference_role": reference.reference_role,
+        "data_notice": reference.data_notice,
         "dex_execution_ratio_usd1_per_wsol": format(execution_ratio, "f"),
         "dex_reserve_price_usd1_per_wsol": format(reserve_price, "f"),
         "execution_ratio_inside_candle_range": (
@@ -402,6 +410,7 @@ def build_walkthrough_payload() -> dict[str, object]:
             "rpc_method": manifest.rpc_method,
             "rpc_encoding": manifest.rpc_encoding,
             "capture_provider": manifest.capture_provider,
+            "explorer_url": manifest.explorer_url,
             "network_access": False,
             "database_access": False,
         },

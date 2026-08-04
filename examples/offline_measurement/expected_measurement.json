@@ -24,6 +24,7 @@
     "candle_end_utc": "2025-09-11T12:32:59.999Z",
     "candle_start_utc": "2025-09-11T12:32:00Z",
     "close": "225.32000000",
+    "data_notice": "Third-party Binance market observation used for factual comparison. Helios claims no ownership of Binance market data; Apache-2.0 covers only Helios-authored code and derived presentation logic.",
     "dex_execution_ratio_usd1_per_wsol": "225.2298599480657090535288991",
     "dex_reserve_price_usd1_per_wsol": "225.2879497569231578335272831",
     "execution_ratio_inside_candle_range": true,
@@ -38,12 +39,14 @@
     "reserve_price_inside_candle_range": true,
     "reserve_price_vs_candle_close_bps": "-1.42",
     "retrieved_utc": "2026-08-04",
+    "schema_url": "https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#klinecandlestick-data",
     "source": "Binance Spot public kline API",
     "source_url": "https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1"
   },
   "fixture": {
     "capture_provider": "not recorded",
     "database_access": false,
+    "explorer_url": "https://solscan.io/tx/56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA",
     "manifest_path": "examples/offline_measurement/fixture_manifest.json",
     "network_access": false,
     "path": "tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json",
