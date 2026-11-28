@@ -26,9 +26,9 @@ This page preserves the *why we changed* narrative for the Helios strategy contr
 
 ## Prior decision-layer canon
 
-- [DecisionLayer S1 Decision](../decision_layer_s1_9b796ccd690dcd5d.md) — preserves the prior LGBM/conformal/`2x + 6h` canon that the current XGB lane supersedes. *(t=15min family.)*
-- [Phase 3A3 Buy-Side Decision](../phase_3a3_buy_side_decision_13aa1777102012c6.md) — preserves the earlier LGBM buy-side canon and its `0.52` research anchor. *(t=15min family.)*
-- [Sell-Side Decision](../sell_side_decision_ed074925614fcbf5.md) — preserves the prior sell-side canon where `2x + 6h` displaced the earlier `4x + 6h` winner. *(t=15min family.)*
+- [DecisionLayer S1 Decision](decision_layer_s1_9b796ccd690dcd5d.md) — preserves the prior LGBM/conformal/`2x + 6h` canon that the current XGB lane supersedes. *(t=15min family.)*
+- [Phase 3A3 Buy-Side Decision](phase_3a3_buy_side_decision_13aa1777102012c6.md) — preserves the earlier LGBM buy-side canon and its `0.52` research anchor. *(t=15min family.)*
+- [Sell-Side Decision](sell_side_decision_ed074925614fcbf5.md) — preserves the prior sell-side canon where `2x + 6h` displaced the earlier `4x + 6h` winner. *(t=15min family.)*
 
 > Note: these three pages still live at the legacy flat path under `docs/knowledge/`. They are scheduled to move into `history_and_superseded_paths/` as part of Phase 4 of the wiki migration.
 

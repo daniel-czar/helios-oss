@@ -390,4 +390,4 @@ All runtime configuration flows through `helios/config.py`.
 - [Render Tiny-Live Deployment Plan](../runbooks/8512427664be4b3c_render_tiny_live_deployment_plan.md)
 - [Phase 1 Observability Stack Runbook](../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md)
 - [Model Observatory Local Runbook](../runbooks/e08668c62ddb1bd5_model_observatory_local_runbook.md)
-- [Prometheus Metrics KB](../knowledge/85cc54d2832a496a_kb_prometheus_metrics.md)
+- [Prometheus Metrics KB](../knowledge/observability_and_operations/prometheus_metrics_85cc54d2832a496a.md)

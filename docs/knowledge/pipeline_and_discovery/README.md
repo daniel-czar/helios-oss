@@ -51,7 +51,7 @@ This lane explains how pools enter the system and how their state is kept fresh.
 
 ## Related runbooks
 
-- [RPC Operational Parity](../4900c3562ab14ff5_kb_rpc_ops_parity.md) (currently in legacy flat KB; will live in `observability_and_operations/`)
+- [RPC Operational Parity](../observability_and_operations/rpc_ops_parity_4900c3562ab14ff5.md) (in `observability_and_operations/`)
 - [Window Aggregation Smoke Commands](../../runbooks/76bddced925e402b_window_aggregation_smoke_commands.md)
 
 ## Code paths

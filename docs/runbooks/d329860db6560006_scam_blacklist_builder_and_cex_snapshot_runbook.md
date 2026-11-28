@@ -446,5 +446,5 @@ version replacement.
 ## See also
 
 - [Top-level README](../../README.md)
-- [Knowledge Base Entry Point](../knowledge/c151ad3c469820d9_kb_curated_entrypoint.md)
-- [In-House Token Security Checks](../knowledge/cec36d1001334399_kb_inhouse_security_checks.md)
+- [Helios Canon Registry](../knowledge/project_and_strategy/canon_registry_c151ad3c469820d9.md)
+- [In-House Token Security Checks](../knowledge/safety_and_quality_controls/inhouse_security_checks_cec36d1001334399.md)

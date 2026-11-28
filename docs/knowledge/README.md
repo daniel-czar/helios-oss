@@ -79,14 +79,11 @@ self-describing.
 ## Migration provenance
 
 The knowledge-base structure was filled out under a private migration plan
-that is not distributed. Some pages remain at the
-legacy flat path `docs/knowledge/<id>_*.md`; lane README files identify those
-historical and current surfaces.
-
-The legacy
-[Curated KB Entrypoint](c151ad3c469820d9_kb_curated_entrypoint.md) is retained
-as a compatibility shim. Its current-canon content now lives under
-`project_and_strategy/`, and its historical lineage lives under
+that is not distributed. Every page now lives in its lane folder, under the
+same page id it had at its old flat path. The former curated entrypoint's
+current-canon content lives in the
+[canon registry](project_and_strategy/canon_registry_c151ad3c469820d9.md)
+under `project_and_strategy/`, and its historical lineage lives under
 `history_and_superseded_paths/`.
 
 ## Architecture and runbooks are *not* part of this wiki

@@ -33,7 +33,7 @@ This lane is deliberately thin on implementation detail. It states *what* the co
 
 - **Looks adjacent but lives elsewhere — model runtime semantics:** how the frontier and exit models actually run, score, and threshold → see [`prediction_and_models/`](../prediction_and_models/README.md). Reason: implementation belongs with the models, not the contract.
 - **Looks adjacent but lives elsewhere — execution mechanics:** how a buy/sell signal turns into an on-chain transaction → see [`trading_and_execution/`](../trading_and_execution/README.md). Reason: same separation — contract here, execution there.
-- **Looks like ours but is normative, not explanatory — ADRs and architecture overview:** [`docs/architecture/da3349d4a7994708_architecture_overview.md`](../../architecture/da3349d4a7994708_architecture_overview.md), [`docs/architecture/4e1579c664b94791_ADRs.md`](../../architecture/4e1579c664b94791_ADRs.md). Reason: ADRs are decisions, this lane is explanation.
+- **Looks like ours but is normative, not explanatory — ADRs and architecture overview:** [`docs/architecture/da3349d4a7994708_architecture_overview.md`](../../architecture/da3349d4a7994708_architecture_overview.md), [`docs/architecture/adrs/README.md`](../../architecture/adrs/README.md). Reason: ADRs are decisions, this lane is explanation.
 
 ## Current pages
 
@@ -47,7 +47,7 @@ This lane is deliberately thin on implementation detail. It states *what* the co
 
 - [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md)
 - [Engineering Primer](../../architecture/536ea7cf2baf447f_engineering_primer.md)
-- [ADR Index](../../architecture/4e1579c664b94791_ADRs.md)
+- [ADR Index](../../architecture/adrs/README.md)
 
 ## Related runbooks
 
