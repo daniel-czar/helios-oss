@@ -4,7 +4,7 @@ alias: wood state attitude sibling fish joy
 kind: runbook
 title: Offline Measurement Walkthrough
 created: '2026-08-04'
-updated: '2026-08-04'
+updated: '2026-11-28'
 domain: technical
 summary: Run a public-mainnet fixture through Helios decoding, direct-USD pricing,
   and deterministic 15-second measurement output without network or database access.
@@ -23,92 +23,71 @@ code_paths:
 - helios/backfill/offline_measurement.py
 ---
 
-# Offline Measurement Walkthrough
+# Offline measurement walkthrough
 
-## 0. Overview
+This walkthrough replays one neutral public-mainnet transaction, already
+distributed with the repository, through a real Helios measurement path. It
+decodes a pool-specific Raydium V4 swap inside a multi-leg transaction,
+derives direct-USD volume and the reserve-based price with shared Helios
+logic, and places the event in its UTC-aligned 15-second window.
 
-This walkthrough exercises one narrow but real Helios measurement path using a
-neutral public-mainnet transaction already distributed with the repository.
-It decodes a pool-specific Raydium V4 swap inside a multi-leg transaction,
-derives direct-USD volume and reserve-based price with shared Helios logic,
-places the included event into its UTC-aligned historical 15-second window,
-and prints the resulting fixture-derived measurement.
+It needs no network, provider key, PostgreSQL instance, private dataset,
+model, label or restored database backup.
 
-It requires no network, provider key, PostgreSQL instance, private dataset,
-model, label, or restored database backup.
+```mermaid
+flowchart LR
+    fixture[("Fixture")] --> decode["Decode swap"]
+    decode --> price["Price in USD"]
+    price --> window["15 s window"]
+    window --> out["JSON output"]
+    candle[("Binance candle")] -.-> out
+```
 
-### What This Proves
+## Run it
 
-- The captured `getTransaction` payload can be decoded into a typed,
-  pool-specific swap using vault balance deltas.
-- Existing Helios pricing and `VolumeCalculator` logic produce deterministic
-  direct-USD values and place the included event into an aligned 15-second
-  measurement structure.
-
-### What This Does Not Prove
-
-- Reproduction of the private research dataset or empirical paper results.
-- Compatibility across every venue, program version, or provider payload.
-- Equivalence to the complete DB-backed `dense_grid_15s_v1` export pipeline.
-- Complete historical activity coverage for the displayed window, or zero
-  activity in neighboring windows.
-- Trading profitability.
-
-## 1. Safety And Preconditions
-
-- Run from a fresh repository checkout with Python 3.11. The walkthrough
-  itself has no third-party Python dependencies; the development requirements
-  are needed only for the verification tests and quality gate.
-- Do not set provider credentials; the walkthrough does not use them.
-- Do not start PostgreSQL or restore a backup; neither is consulted.
-- The fixture is the already-public
-  `tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json`. The repository's
-  public-release boundary classifies it as neutral protocol evidence unrelated
-  to Daniel, an operator wallet, research-corpus membership, or a performance
-  verdict.
-- `examples/offline_measurement/fixture_manifest.json` freezes the fixture
-  fingerprint and the pool/mint/decimal/vault context that production discovery
-  or database state would normally supply.
-
-## 2. Procedure
-
-Run:
+Leave provider credentials unset, keep PostgreSQL stopped and restore no
+database backup: the walkthrough consults none of them. Then, from a fresh
+checkout, at the repository root, with Python 3.11:
 
 ```bash
 python -m scripts.offline_measurement_walkthrough
 ```
 
-Expected behavior:
+The walkthrough uses only the standard library. The development requirements
+are needed only for the verification tests and the quality gate.
 
-- Exit code `0`.
-- No stderr output.
-- Deterministic JSON on stdout.
-- `fixture.network_access` and `fixture.database_access` are both `false`.
-- One decoded inner Raydium swap at slot `366111249`.
-- The transaction signature links directly to its
-  [Solscan record](https://solscan.io/tx/56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA).
-- Direct USD1 volume of `116.017925`.
-- USD1 is treated at par with USD; no historical stablecoin FX oracle is used.
-- The frozen contemporaneous
-  [Binance SOL/USDT one-minute candle](https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1)
-  spans `225.12`–`226.06` and closes at `225.32`; the source query is also
-  emitted directly in the output.
-- Binance's official
-  [kline schema](https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#klinecandlestick-data)
-  labels the returned array fields used by the frozen comparison.
-- The DEX execution ratio and post-swap reserve price both fall within that
-  external candle range. They are approximately `-4.00` and `-1.42` basis
-  points from the Binance close, respectively.
-- One fixture-derived 15-second measurement structure spanning
-  `[12:32:15Z, 12:32:30Z)`.
-- `scope.measurement_basis` is `single_transaction_fixture`.
-- `scope.window_coverage_complete` and `scope.zero_activity_inference` are
-  both `false`.
+## Expected output
 
-The checked expected payload lives at
-`examples/offline_measurement/expected_measurement.json`.
+The command exits with code `0`, writes nothing to stderr and prints
+deterministic JSON on stdout. Check these values:
 
-## 3. Verification
+| Output | Expected |
+| :-- | :-- |
+| `fixture.network_access`, `fixture.database_access` | both `false` |
+| Decoded swap | one inner Raydium swap at slot `366111249`, whose signature links to its [Solscan record](https://solscan.io/tx/56cgNmJ2SZjRRgM5u9yndEyJhfEK9mfqJrJSivMovZRd23mPjsnePA9SP5HHKEqgqM5MziDca258Y3kSpNU7z3gA) |
+| Direct USD1 volume | `116.017925`; USD1 is treated at par with USD, with no historical stablecoin FX oracle |
+| Frozen Binance SOL/USDT one-minute candle | spans `225.12`–`226.06`, closes at `225.32`; the [source query](https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1m&startTime=1757593920000&endTime=1757593979999&limit=1) is emitted in the output |
+| DEX prices against the candle | execution ratio and post-swap reserve price both inside the range, about `-4.00` and `-1.42` basis points from the close |
+| Measurement | one fixture-derived 15-second structure spanning `[12:32:15Z, 12:32:30Z)` |
+| `scope.measurement_basis` | `single_transaction_fixture` |
+| `scope.window_coverage_complete`, `scope.zero_activity_inference` | both `false` |
+
+Binance's official
+[kline schema](https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#klinecandlestick-data)
+labels the array fields used by the frozen comparison. The checked expected
+payload is `examples/offline_measurement/expected_measurement.json`.
+
+## Inputs
+
+- **Fixture:** the already-public
+  `tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json`. The release boundary
+  classifies it as neutral protocol evidence, unrelated to Daniel, an
+  operator wallet, research-corpus membership or a performance verdict.
+- **Manifest:** `examples/offline_measurement/fixture_manifest.json` freezes
+  the fixture fingerprint and the pool, mint, decimal and vault context that
+  production discovery or database state would normally supply.
+
+## Verify
 
 Run the focused checks:
 
@@ -125,55 +104,66 @@ Then run the maintained quality gate:
 ./scripts/check_maintained_quality_gates.sh
 ```
 
-The end-to-end test executes the same public command in a subprocess and
-compares its parsed JSON with the checked expected output.
-The CI workflow also runs the command before defining the test suite's
-syntactic `DATABASE_URL` placeholder and before installing third-party
-dependencies, using `python -S` to preserve both boundaries.
+The end-to-end test runs the same public command in a subprocess and compares
+its parsed JSON with the checked expected output. CI also runs the command
+with `python -S`, before it defines the test suite's syntactic `DATABASE_URL`
+placeholder and before it installs third-party dependencies, so both
+boundaries stay tested.
 
-## 4. Interpretation
+## Reading the output
 
-The displayed counts and volumes are derived only from the one bundled
-transaction supplied to `VolumeCalculator`. The fixture establishes that
-observation; it does not establish that no other target-pool swaps occurred in
-the same or neighboring 15-second intervals. Accordingly, the walkthrough
-performs no zero-activity inference and is not a complete private dense-research
-artifact.
+- The counts and volumes come only from the one bundled transaction passed to
+  `VolumeCalculator`. They establish that observation and leave the rest of
+  the 15-second interval, and the neighbouring intervals, unmeasured; the
+  walkthrough makes no zero-activity inference.
+- `included_unique_fee_payers` is a fee-payer heuristic in this example, not
+  a count of verified beneficial owners.
+- The displayed price is the post-swap reserve-implied price. The
+  transaction's execution-price ratio is reported separately.
+- The Binance candle is an independent sanity reference, not an absolute
+  price oracle. It is a CEX SOL/USDT minute candle; the transaction
+  is a DEX WSOL/USD1 observation at one instant. Venue, quote asset,
+  timestamp and price definition differ, so `difference != error`. The
+  relevant result is that both independently derived DEX values are
+  contemporaneously plausible and lie inside the external minute range.
+- The frozen OHLC observation is third-party Binance market data. Helios
+  claims no ownership of it; Apache-2.0 covers only Helios-authored code and
+  derived presentation logic.
+- The output omits the decoder's instruction-type field: this `jsonParsed`
+  fixture does not independently demonstrate instruction discriminator
+  decoding.
 
-`included_unique_fee_payers` is a fee-payer heuristic in this narrow example,
-not a count of verified beneficial owners. The displayed price is the
-post-swap reserve-implied price, not the transaction's execution-price ratio.
-The Binance candle is an independent sanity reference rather than an absolute
-price oracle: it is a CEX SOL/USDT minute candle, while the transaction is a DEX
-WSOL/USD1 observation at a specific instant. Venue, quote asset, timestamp, and
-price-definition differences mean `difference != error`; the relevant result
-is that both independently derived DEX values are contemporaneously plausible
-and lie inside the external minute range.
-The one frozen OHLC observation remains third-party Binance market data:
-Helios claims no ownership of it, and Apache-2.0 covers only Helios-authored
-code and derived presentation logic.
-The command does not exercise runtime window rotation/release or database
-persistence. It also omits the decoder's instruction-type field because this
-`jsonParsed` fixture does not independently demonstrate instruction
-discriminator decoding.
+## Scope
 
-## 5. Troubleshooting
+The walkthrough shows that:
 
-- **Import error:** Confirm Python 3.11 and the repository root. The walkthrough
-  has no third-party dependencies, so an import failure is a regression; do
-  not install dependencies to work around it. `requirements-dev.txt` is needed
-  only for tests and quality gates.
-- **Output differs from the expected payload:** Run the focused tests and inspect
-  decoder, pricing, or window-semantic changes before accepting a new snapshot.
-- **Database/configuration error:** The walkthrough has imported a broader
-  runtime surface than intended. Treat that as a regression; do not work around
-  it by starting PostgreSQL or supplying production configuration.
+- a captured `getTransaction` payload decodes into a typed, pool-specific
+  swap using vault balance deltas;
+- shared Helios pricing and `VolumeCalculator` logic produce deterministic
+  direct-USD values and place the event in an aligned 15-second measurement
+  structure.
 
-## 6. References
+Outside its scope are: reproduction of the private research dataset or the
+paper's results; compatibility across every venue, program version or
+provider payload; equivalence to the complete DB-backed `dense_grid_15s_v1`
+export pipeline; complete historical activity coverage for the window;
+runtime window rotation, release and database persistence; and trading
+profitability.
 
-- `helios/backfill/decoders/raydium_v4.py`
-- `helios/utils/pricing_leg.py`
-- `helios/utils/swap_pricing.py`
-- `helios/calculators/volume_calculator.py`
-- `helios/backfill/offline_measurement.py`
-- `tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json`
+## Troubleshooting
+
+| Symptom | What it means and what to do |
+| :-- | :-- |
+| Import error | Confirm Python 3.11 and the repository root. The walkthrough has no third-party dependencies, so an import failure is a regression; do not install dependencies to work around it. `requirements-dev.txt` is needed only for tests and quality gates. |
+| Output differs from the expected payload | Run the focused tests and inspect decoder, pricing or window-semantic changes before accepting a new snapshot. |
+| Database or configuration error | The walkthrough has imported a broader runtime surface than intended. Treat it as a regression; do not work around it by starting PostgreSQL or supplying production configuration. |
+
+## Code
+
+- `scripts/offline_measurement_walkthrough.py` — the command
+- `helios/backfill/offline_measurement.py` — the measurement assembly
+- `helios/backfill/decoders/raydium_v4.py` — swap decoding
+- `helios/utils/pricing_leg.py`, `helios/utils/swap_pricing.py` — direct-USD
+  pricing
+- `helios/calculators/volume_calculator.py` — 15-second windowing
+- `tests/fixtures/raydium_v4_multi_raylog_56cgNmJ2.json` — the fixture

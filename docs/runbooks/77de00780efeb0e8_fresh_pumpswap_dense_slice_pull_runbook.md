@@ -4,65 +4,66 @@ alias: "jelly useless bulk bulb twelve inject"
 kind: runbook
 title: "Fresh PumpSwap Dense Slice Pull Runbook"
 created: 2026-05-11
-updated: 2026-05-11
-status: ready
+updated: '2026-11-28'
+doc_status: final
 summary: "Reusable operator runbook for pulling new Fresh PumpSwap ML Lab dense slices from prod DB with explicit source-table fields, target matrices, validation, and gotchas."
 tags: [runbook, ml-lab, fresh-pumpswap, dense-pull, prod-db]
 ---
 
-# Runbook - Fresh PumpSwap Dense Slice Pull
+# Fresh PumpSwap dense slice pull
 
-## 0. Overview
+This runbook creates a new immutable Fresh PumpSwap ML Lab dense dataset
+slice from rows already in the production database. It follows the Pull F
+pattern: define chunk windows, prepare pool lists, export the raw dense-source
+tables, materialize `dense_grid_15s_v1`, compute `r_realizable_60s_v2` and
+validate provenance.
 
-**Summary:**
-Use this runbook to create a new immutable Fresh PumpSwap ML Lab dense dataset slice from the production DB. It captures the Pull F pattern: define chunk windows, prepare pool lists, export raw dense-source tables, materialize `dense_grid_15s_v1`, compute `r_realizable_60s_v2`, and validate provenance.
+By default, the result is a standalone raw, dense and target artifact in the ML Lab
+dataset root, `dev/ml_lab/datasets/<dataset_id>/`. Artifact paths in the
+source contract are relative to that root. The canonical example is `fresh_pumpswap_pull_f_v1`.
 
-**Scope:**
+## Preconditions
 
-- Repo root: `<repo-root>`
-- ML Lab dataset root: `dev/ml_lab/datasets/<dataset_id>/`
-- Source: existing prod DB rows only
-- Default dataset shape: standalone raw/dense/target artifact, no labels or scorer packages
-- Canonical example: `fresh_pumpswap_pull_f_v1`
+- Run every command from the repo root, `<repo-root>`, with the existing repo
+  virtualenv, `.venv`.
+- `.env` / `DATABASE_URL` points at the intended read source.
+- The production DB already contains the desired `pools`, `pool_timeseries`
+  and `volume_windows_15s` rows.
 
-**Prerequisites:**
+## Out of scope
 
-- Use the existing repo virtualenv: `.venv`
-- Run commands from repo root.
-- `.env` / `DATABASE_URL` must point at the intended read source.
-- The production DB must already contain the desired `pools`, `pool_timeseries`, and `volume_windows_15s` rows.
-- Do not use this runbook to backfill chain/API history. It reads what is already in the DB.
+Do not use this runbook to backfill chain or API history, including any
+Helius/API refill. It reads only rows already in the DB. Also out of scope:
 
-**Non-goals:**
+- Label import, manual review, model training, scorer output, sidecar
+  packages, backtests and strategy-runtime output.
+- Changes to earlier pulls such as `fresh_pumpswap_pull_ad_v1` or
+  `fresh_pumpswap_pull_e_v1`.
+- Exact hard-gate replay without an explicit discovery/init sidecar (see
+  "Hard-gate replay" below).
 
-- No Helius/API refill.
-- No label import, manual review, model training, scorer output, sidecar package, backtest, or strategy-runtime output.
-- No mutation of earlier pulls such as `fresh_pumpswap_pull_ad_v1` or `fresh_pumpswap_pull_e_v1`.
-- No exact hard-gate replay unless an explicit discovery/init sidecar is added.
+## Naming
 
-## 1. Naming
+Use one spelling for each name:
 
-Use this convention consistently:
+| Name | Form |
+| :-- | :-- |
+| Prose name | `Pull A-D`, `Pull E`, `Pull F`, `Pull G`, etc. |
+| Artifact ID | `pull_ad`, `pull_e`, `pull_f`, `pull_g`, etc. |
+| Dataset ID | `fresh_pumpswap_pull_<letter>_v1`, for example `fresh_pumpswap_pull_f_v1` |
+| Config module | `dev/ml_lab/lib/fresh_pumpswap_pull_<letter>.py` |
+| Dataset spec | `dev/ml_lab/specs/datasets/fresh_pumpswap_pull_<letter>_v1.yaml` |
+| Population view | `fresh_pumpswap_pull_<letter>_population_v1` |
+| Chunk export IDs | `pull_<letter>_<YYYYMMDD>`, or a precise variant such as `pull_f_20260509_post_0300` |
 
-- Prose name: `Pull A-D`, `Pull E`, `Pull F`, `Pull G`, etc.
-- Artifact ID form: `pull_ad`, `pull_e`, `pull_f`, `pull_g`, etc.
-- Dataset ID: `fresh_pumpswap_pull_<letter>_v1`, for example `fresh_pumpswap_pull_f_v1`.
-- Config module: `dev/ml_lab/lib/fresh_pumpswap_pull_<letter>.py`
-- Dataset spec: `dev/ml_lab/specs/datasets/fresh_pumpswap_pull_<letter>_v1.yaml`
-- Population view: `fresh_pumpswap_pull_<letter>_population_v1`
-- Chunk export IDs: `pull_<letter>_<YYYYMMDD>` or a precise variant such as `pull_f_20260509_post_0300`.
+Do not invent a second spelling such as `pull_a_d`, `pull_abcd` or
+`fresh_pumpswap_pull_a_d_v1`.
 
-Do not invent a second spelling like `pull_a_d`, `pull_abcd`, or `fresh_pumpswap_pull_a_d_v1`.
+## Source contract
 
-## 2. Source Contract
+### Population membership
 
-### Population Membership
-
-Source table:
-
-- `pools`
-
-Selection:
+The population comes from the `pools` table:
 
 ```sql
 SELECT pool_address, created_time
@@ -81,180 +82,102 @@ Artifacts:
 - `exports/<export_id>/membership_oracle.csv`
 - `exports/<export_id>/raw/pool_membership/data.parquet`
 
-### Pool Metadata
+### Pool metadata
 
-Source table:
+- **Table:** `pools`, filtered by `pool_address = ANY(:chunk_pool_addresses)`.
+- **Required columns:** `pool_address`, `program_id`, `token1_address`,
+  `token1_account`, `token2_address`, `token2_account`, `main_token_mint`,
+  `settlement_mint`, `base_mint`, `quote_mint`, `created_time`, `status`,
+  `status_changed_at`, `potentially_established`, `creator`, `created_at`,
+  `updated_at`, `last_collection_ts`.
+- **Artifact:** `exports/<export_id>/raw/pool_metadata/data.parquet`.
 
-- `pools`
+### Closed-window activity
 
-Filter:
+- **Table:** `volume_windows_15s`, filtered by
+  `pool_id = ANY(:chunk_pool_addresses)`, `window_start >= :export_start_ts`
+  and `window_start < :export_end_ts`.
+- **Required source columns:** `pool_id` as `pool_address`, `window_start`,
+  `window_end`, `swap_count`, `unique_traders`, `volume_usd`,
+  `buy_volume_usd`, `sell_volume_usd`, `closing_price`.
+- **Columns the exporter adds:** `volume_window_present`,
+  `swap_count_source`, `unique_traders_source`, `volume_usd_source`.
+- **Artifact:**
+  `exports/<export_id>/raw/windows_15s_grid_source/by_pool/<pool>.parquet`.
 
-- `pool_address = ANY(:chunk_pool_addresses)`
+This is the canonical dense 15s activity source. Missing sparse
+`volume_windows_15s` rows become default-zero dense rows.
 
-Required columns:
+### Pool state
 
-- `pool_address`
-- `program_id`
-- `token1_address`
-- `token1_account`
-- `token2_address`
-- `token2_account`
-- `main_token_mint`
-- `settlement_mint`
-- `base_mint`
-- `quote_mint`
-- `created_time`
-- `status`
-- `status_changed_at`
-- `potentially_established`
-- `creator`
-- `created_at`
-- `updated_at`
-- `last_collection_ts`
+- **Table:** `pool_timeseries`, filtered by
+  `pool_address = ANY(:chunk_pool_addresses)`,
+  `timestamp >= :export_start_ts - interval '24 hours'` and
+  `timestamp <= :export_end_ts`.
+- **Required source columns:** `pool_address`, `timestamp`,
+  `token1_price_vs_token2`, `token2_price_vs_token1`, `liquidity_usd`,
+  `volume_24h`, `transaction_count_24h`, `lifecycle_stage`, `created_at`,
+  `slot`, `tx_count_15s`, `unique_traders_15s`, `base_reserve_raw`,
+  `quote_reserve_raw`, `collection_method`, `volume_15s_usd`,
+  `buy_volume_15s_usd`, `sell_volume_15s_usd`, `unique_traders_24h`,
+  `new_traders_15s`.
+- **Artifact:** `exports/<export_id>/raw/pool_timeseries/by_pool/<pool>.parquet`.
 
-Artifact:
+The `pool_timeseries.*_15s` fields hold snapshot/live collector state, not
+canonical closed-window activity. The exporter renames them in dense
+artifacts:
 
-- `exports/<export_id>/raw/pool_metadata/data.parquet`
+| Source column | Dense artifact column |
+| :-- | :-- |
+| `tx_count_15s` | `pt_tx_count_15s_snapshot` |
+| `unique_traders_15s` | `pt_unique_traders_15s_snapshot` |
+| `volume_15s_usd` | `pt_volume_15s_usd_snapshot` |
+| `buy_volume_15s_usd` | `pt_buy_volume_15s_usd_snapshot` |
+| `sell_volume_15s_usd` | `pt_sell_volume_15s_usd_snapshot` |
+| `new_traders_15s` | `pt_new_traders_15s_snapshot` |
 
-### Closed-Window Activity
+### Dense representation
 
-Source table:
-
-- `volume_windows_15s`
-
-Filter:
-
-- `pool_id = ANY(:chunk_pool_addresses)`
-- `window_start >= :export_start_ts`
-- `window_start < :export_end_ts`
-
-Required source columns:
-
-- `pool_id` as `pool_address`
-- `window_start`
-- `window_end`
-- `swap_count`
-- `unique_traders`
-- `volume_usd`
-- `buy_volume_usd`
-- `sell_volume_usd`
-- `closing_price`
-
-Exporter-added columns:
-
-- `volume_window_present`
-- `swap_count_source`
-- `unique_traders_source`
-- `volume_usd_source`
-
-Artifact:
-
-- `exports/<export_id>/raw/windows_15s_grid_source/by_pool/<pool>.parquet`
-
-Important: this is the canonical dense 15s activity source. Missing sparse `volume_windows_15s` rows become default-zero dense rows.
-
-### Pool State
-
-Source table:
-
-- `pool_timeseries`
-
-Filter:
-
-- `pool_address = ANY(:chunk_pool_addresses)`
-- `timestamp >= :export_start_ts - interval '24 hours'`
-- `timestamp <= :export_end_ts`
-
-Required source columns:
-
-- `pool_address`
-- `timestamp`
-- `token1_price_vs_token2`
-- `token2_price_vs_token1`
-- `liquidity_usd`
-- `volume_24h`
-- `transaction_count_24h`
-- `lifecycle_stage`
-- `created_at`
-- `slot`
-- `tx_count_15s`
-- `unique_traders_15s`
-- `base_reserve_raw`
-- `quote_reserve_raw`
-- `collection_method`
-- `volume_15s_usd`
-- `buy_volume_15s_usd`
-- `sell_volume_15s_usd`
-- `unique_traders_24h`
-- `new_traders_15s`
-
-Artifact:
-
-- `exports/<export_id>/raw/pool_timeseries/by_pool/<pool>.parquet`
-
-Important: `pool_timeseries.*_15s` fields are snapshot/live collector state, not canonical closed-window activity. The exporter renames them in dense artifacts:
-
-- `tx_count_15s` -> `pt_tx_count_15s_snapshot`
-- `unique_traders_15s` -> `pt_unique_traders_15s_snapshot`
-- `volume_15s_usd` -> `pt_volume_15s_usd_snapshot`
-- `buy_volume_15s_usd` -> `pt_buy_volume_15s_usd_snapshot`
-- `sell_volume_15s_usd` -> `pt_sell_volume_15s_usd_snapshot`
-- `new_traders_15s` -> `pt_new_traders_15s_snapshot`
-
-### Derived Representation
-
-Representation:
-
-- `dense_grid_15s_v1`
-
-Artifacts:
+The derived representation is `dense_grid_15s_v1`, written to:
 
 - `exports/<export_id>/representations/dense_grid_15s_v1/data/by_pool/<pool>.parquet`
 - `exports/<export_id>/representations/dense_grid_15s_v1/manifest.json`
 
-Build contract:
+It is built at a 15s cadence. Dense windows come from
+`windows_15s_grid_source`, and state is joined via `asof_lte_window_end`.
+`liquidity_usd_locf` comes from `pool_timeseries.liquidity_usd`. Canonical
+activity columns come from `volume_windows_15s`, not from the snapshot
+fields.
 
-- 15s cadence
-- dense windows from `windows_15s_grid_source`
-- state joined via `asof_lte_window_end`
-- `liquidity_usd_locf` from `pool_timeseries.liquidity_usd`
-- canonical activity columns from `volume_windows_15s`, not from snapshot fields
+### Target matrix
 
-### Target Matrix
-
-Default target recipe:
-
-- `dev/ml_lab/spec_sources/target_recipes/r_realizable_60s_v2.yaml`
-
-Artifacts:
-
-- `exports/<export_id>/target_matrices/r_realizable_60s_v2/data/targets.parquet`
-- `exports/<export_id>/target_matrices/r_realizable_60s_v2/manifest.json`
-
-Default target columns:
-
-- `pool_address`
-- `r_realizable_60s_at_2min`
-- `r_realizable_60s_at_3min`
-- `r_realizable_60s_at_5min`
+- **Default target recipe:**
+  `dev/ml_lab/spec_sources/target_recipes/r_realizable_60s_v2.yaml`.
+- **Artifacts:**
+  `exports/<export_id>/target_matrices/r_realizable_60s_v2/data/targets.parquet`
+  and `exports/<export_id>/target_matrices/r_realizable_60s_v2/manifest.json`.
+- **Default target columns:** `pool_address`, `r_realizable_60s_at_2min`,
+  `r_realizable_60s_at_3min`, `r_realizable_60s_at_5min`.
 
 Terminology:
 
 - `r_realizable(t3)[60sec]` means `r_realizable_60s_at_3min`.
-- The `60s` in `r_realizable_60s_v2` is the persistence window, not a T+60 entry cutoff.
-- A T+45 target would require a sibling recipe/output column, but not a wider pull if the export horizon covers the first 60 minutes.
+- The `60s` in `r_realizable_60s_v2` is the persistence window, not a T+60
+  entry cutoff.
+- A T+45 target needs a sibling recipe/output column. It needs no wider pull
+  if the export horizon covers the first 60 minutes.
 
-## 3. Pre-Checks
+## Before you start
 
-Check the current worktree before adding files:
+Check the worktree before adding files:
 
 ```bash
 git status --short
 ```
 
-Dirty unrelated files are allowed, but do not edit or revert them.
+Unrelated dirty files are allowed; do not edit or revert them.
 
-Inspect current dataset precedents:
+Inspect the current dataset precedents:
 
 ```bash
 find dev/ml_lab/datasets -maxdepth 1 -type d -name 'fresh_pumpswap_pull*' | sort
@@ -262,27 +185,23 @@ sed -n '1,220p' dev/ml_lab/lib/fresh_pumpswap_pull_e.py
 sed -n '1,180p' dev/ml_lab/specs/datasets/fresh_pumpswap_pull_e_v1.yaml
 ```
 
-Choose and document:
+Choose and document the dataset ID, population view ID, population window
+ID, chunk export IDs, population start/end per chunk, export horizon policy,
+expected pool counts, and any intentional exclusions or blackout windows.
 
-- dataset ID
-- population view ID
-- population window ID
-- chunk export IDs
-- population start/end per chunk
-- export horizon policy
-- expected pool counts
-- intentional exclusions or blackout windows
+Stop if:
 
-Abort if:
+- the source DB is not the intended DB;
+- the slice overlaps known-bad blackout windows without an explicit reason;
+- the pool-count preflight moves materially and nobody has reviewed why;
+- a target/scorer/label phase has been mixed into the raw dense pull.
 
-- the source DB is not the intended DB
-- the slice overlaps known-bad blackout windows without an explicit reason
-- pool-count preflight moves materially and nobody has reviewed why
-- a target/scorer/label phase has been mixed into the raw dense pull
+## Procedure
 
-## 4. Create Config And Dataset Spec
+### Create the config module and dataset spec
 
-Create a new config module:
+Create a new config module that declares the intended `DATASET_ID`,
+`POPULATION_VIEW_ID`, `POPULATION_WINDOW_ID` and chunk list (Pull G shown):
 
 ```python
 """Fresh PumpSwap Pull G standalone continuation config."""
@@ -308,7 +227,8 @@ CHUNKS: tuple[DensePullChunk, ...] = (
 )
 ```
 
-Create a dataset spec:
+Create the matching dataset spec, with
+`source_bundle.kind = prod_db_dense_15s_v1`:
 
 ```yaml
 schema_version: v1
@@ -337,9 +257,7 @@ freeze_policy:
   offline_after_freeze: true
 ```
 
-## 5. Plan-Only Smoke
-
-Run:
+### Run the plan-only smoke
 
 ```bash
 PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/run_dense_pull_data_readiness.py \
@@ -349,17 +267,15 @@ PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/run_dense_pull_data_readiness.p
   --plan-only
 ```
 
-Expected:
+| Output | Expected |
+| :-- | :-- |
+| `dataset_id` | matches the config and spec |
+| `chunk_count` | matches the planned chunk count |
+| each `export_start_ts` | the population start, floored to a 15s boundary |
+| each `export_end_ts` | `population_end_ts + 3600s`, aligned to a 15s boundary |
+| `source_bundle_kind` | `prod_db_dense_15s_v1` |
 
-- `dataset_id` matches the config and spec.
-- `chunk_count` matches the planned chunk count.
-- each `export_start_ts` is the population start floored to a 15s boundary.
-- each `export_end_ts` is `population_end_ts + 3600s` aligned to a 15s boundary.
-- `source_bundle_kind` is `prod_db_dense_15s_v1`.
-
-## 6. Prepare Pool Lists
-
-Run:
+### Prepare pool lists
 
 ```bash
 PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/prepare_dense_pull_pool_lists.py \
@@ -370,20 +286,20 @@ PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/prepare_dense_pull_pool_lists.p
 Expected:
 
 - `Prepared dense Pull pool lists for <N> pools across <K> chunks.`
-- `dev/ml_lab/datasets/<dataset_id>/population_inputs/<population_view_id>/chunk_manifest.json` exists.
-- per-chunk counts match the approved preflight or are explicitly explained.
+- `dev/ml_lab/datasets/<dataset_id>/population_inputs/<population_view_id>/chunk_manifest.json`
+  exists.
+- Per-chunk counts match the approved preflight or are explicitly explained.
 
-Inspect:
+Inspect the manifest:
 
 ```bash
 sed -n '1,180p' dev/ml_lab/datasets/fresh_pumpswap_pull_g_v1/population_inputs/fresh_pumpswap_pull_g_population_v1/chunk_manifest.json
 ```
 
-## 7. Run Chunk Pulls
+### Pull each chunk
 
-Run chunks one at a time. This keeps failures easy to isolate and preserves immutable export semantics.
-
-Template:
+Run the chunks one at a time. This keeps failures easy to isolate and
+preserves immutable export semantics.
 
 ```bash
 PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/run_dense_pull_data_readiness.py \
@@ -398,21 +314,25 @@ PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/run_dense_pull_data_readiness.p
 
 Expected per chunk:
 
-- raw membership, metadata, windows, and pool-timeseries are written
-- dense representation is written
-- target matrix is written
-- inline pre/post dense activity contract passes with no warnings
-- row counts are plausible against the preflight
+- the export under `exports/<export_id>/` holds the raw membership, metadata,
+  windows and pool-timeseries artifacts, the dense representation and the
+  target matrix;
+- the inline pre/post dense activity contract passes with no warnings;
+- row counts are plausible against the preflight.
 
-Do not rerun a completed chunk without first deciding whether the existing export should remain immutable. If a failed run left a partial export, remove only that chunk export directory after confirming it is incomplete:
+> [!WARNING]
+> Never delete a successful export just to make a command rerunnable. Do not
+> rerun a completed chunk until you have decided whether its existing export
+> should remain immutable.
+
+If a failed run left a partial export, confirm that it is incomplete, then
+remove only that chunk export directory:
 
 ```bash
 rm -rf dev/ml_lab/datasets/<dataset_id>/exports/<export_id>
 ```
 
-Never delete a successful export just to make a command rerunnable.
-
-## 8. Write Summary
+### Write the summary
 
 After all chunks pass:
 
@@ -426,14 +346,12 @@ PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/run_dense_pull_data_readiness.p
   --summary-only
 ```
 
-Expected:
+Expected: `dev/ml_lab/datasets/<dataset_id>/standalone_readiness_summary.json`,
+with one `validation_outputs` entry per chunk, a summary-level chunk manifest,
+and the row counts, source provenance, representation parameters and target
+null reasons.
 
-- `dev/ml_lab/datasets/<dataset_id>/standalone_readiness_summary.json`
-- one `validation_outputs` entry per chunk
-- summary-level chunk manifest
-- row counts, source provenance, representation parameters, and target null reasons
-
-## 9. Validation
+## Verify
 
 Run full spec validation:
 
@@ -451,7 +369,7 @@ PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/validate_dense_activity_contrac
   --representation-id dense_grid_15s_v1
 ```
 
-Inspect target columns:
+Inspect the target columns:
 
 ```bash
 .venv/bin/python - <<'PY'
@@ -467,7 +385,7 @@ for path in sorted(base.glob("*/target_matrices/r_realizable_60s_v2/data/targets
 PY
 ```
 
-Inspect summary provenance:
+Inspect the summary provenance:
 
 ```bash
 .venv/bin/python - <<'PY'
@@ -493,9 +411,9 @@ Expected provenance:
 - `state_source = pool_timeseries`
 - `state_join_policy = asof_lte_window_end`
 - `canonical_activity_columns.unique_traders_15s = volume_windows_15s.unique_traders`
-- snapshot columns are renamed under `pt_*_snapshot`
+- snapshot columns renamed under `pt_*_snapshot`
 
-Check no accidental artifact families:
+Check that the pull created no out-of-scope artifact families:
 
 ```bash
 find dev/ml_lab/datasets/fresh_pumpswap_pull_g_v1 \
@@ -505,90 +423,59 @@ find dev/ml_lab/datasets/fresh_pumpswap_pull_g_v1 \
 
 Expected: no output, unless a later phase explicitly created those artifacts.
 
-## 10. Acceptance Checklist
+Accept the slice when every step above has passed for every chunk, the pool
+counts are approved, `standalone_readiness_summary.json` points canonical
+activity to `volume_windows_15s`, the target null reasons are documented
+rather than silently ignored, and no label, scorer, sidecar or backtest
+artifacts were created.
 
-- [ ] Config module exists and declares the intended `DATASET_ID`, `POPULATION_VIEW_ID`, `POPULATION_WINDOW_ID`, and chunk list.
-- [ ] Dataset spec exists and uses `source_bundle.kind = prod_db_dense_15s_v1`.
-- [ ] Plan-only smoke passes.
-- [ ] Pool-list preparation passes and counts are approved.
-- [ ] Every chunk export exists under `exports/<export_id>/`.
-- [ ] Raw membership, metadata, windows-grid, and pool-timeseries artifacts exist.
-- [ ] Dense representation exists for every chunk.
-- [ ] Target matrix exists for every chunk.
-- [ ] `standalone_readiness_summary.json` exists.
-- [ ] Full spec validation passes.
-- [ ] Dense activity contract passes for every chunk.
-- [ ] Summary provenance points canonical activity to `volume_windows_15s`.
-- [ ] Target null reasons are documented and not silently ignored.
-- [ ] No label/scorer/sidecar/backtest artifacts were created by the raw dense pull.
+## Troubleshooting
 
-## 11. Troubleshooting
+| Symptom | Cause and fix |
+| :-- | :-- |
+| `ModuleNotFoundError: No module named 'dev'` | The script ran without the repo root on `PYTHONPATH`. Run from the repo root with `PYTHONPATH=.`. |
+| `validate_specs.py --path dev/ml_lab/specs/datasets/<file>.yaml` fails with `NotADirectoryError` | The validator expects a spec tree directory, not a single YAML file. Run `PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/validate_specs.py --path dev/ml_lab/specs`. |
+| `Decimal precision out of range [1, 76]` while writing Parquet | Prod DB numeric/Decimal values can exceed pyarrow decimal precision. The current exporter normalizes Decimal object columns to exact strings before Parquet. If this recurs on a new surface, add the same boundary normalization before `to_parquet`. |
+| Pandas warning about object dtype `.ffill()` in `liquidity_usd_locf` | State values were read as object/string. Dense materialization should coerce `liquidity_usd` with `pd.to_numeric(..., errors="coerce")` before LOCF. |
+| `FileExistsError` for an export root | The immutable export already exists, or a failed run left a partial directory. If the export succeeded, do not rerun. If it is partial, inspect it, delete only `dev/ml_lab/datasets/<dataset_id>/exports/<export_id>`, then rerun that chunk. |
+| Pool count drift | The prod DB changed, or the window selection differs from the approved plan. Stop, compare `chunk_manifest.json` against the expected window/count table, and document any accepted deviation. |
+| Many `no_fresh_pool_timeseries_rows_in_target_horizon` rows | The target horizon lacks fresh state rows, often near tail windows or source outages. Inspect `target_all_null_reason_counts`, the affected pools and late-day tails. Do not trim the dataset silently; create a documented variant if needed. |
+| Raw windows appear missing | You are looking under representation paths instead of raw source paths. Inspect `raw/windows_15s_grid_source/by_pool/`, not only `representations/dense_grid_15s_v1/data/by_pool/`. |
 
-**`ModuleNotFoundError: No module named 'dev'`**
-Cause: script invoked without repo root on `PYTHONPATH`.
-Remedy: run from repo root with `PYTHONPATH=.`.
+## Hard-gate replay
 
-**`validate_specs.py --path dev/ml_lab/specs/datasets/<file>.yaml` fails with `NotADirectoryError`**
-Cause: validator expects a spec tree directory, not an individual YAML file.
-Remedy: run `PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/validate_specs.py --path dev/ml_lab/specs`.
+The core dense pull does not include every field that exact G0/G1 hard-gate
+replay needs.
 
-**`Decimal precision out of range [1, 76]` while writing parquet**
-Cause: prod DB numeric/Decimal values can exceed pyarrow decimal precision.
-Remedy: current exporter normalizes Decimal object columns to exact strings before Parquet. If this recurs on a new surface, add the same boundary normalization before `to_parquet`.
-
-**Pandas warning about object dtype `.ffill()` in `liquidity_usd_locf`**
-Cause: state values were read as object/string.
-Remedy: dense materialization should coerce `liquidity_usd` with `pd.to_numeric(..., errors="coerce")` before LOCF.
-
-**`FileExistsError` for an export root**
-Cause: immutable export already exists or a failed run left a partial directory.
-Remedy: if successful, do not rerun. If partial, delete only `dev/ml_lab/datasets/<dataset_id>/exports/<export_id>` after inspection, then rerun that chunk.
-
-**Pool count drift**
-Cause: prod DB changed or the window selection is different from the approved plan.
-Remedy: stop, compare `chunk_manifest.json` against the expected window/count table, and document any accepted deviation.
-
-**Many `no_fresh_pool_timeseries_rows_in_target_horizon` rows**
-Cause: target horizon lacks fresh state rows, often near tail windows or source outages.
-Remedy: inspect `target_all_null_reason_counts`, affected pools, and late-day tails. Do not trim the dataset silently; create a documented variant if needed.
-
-**Raw windows appear missing**
-Cause: looking under representation paths instead of raw source paths.
-Remedy: inspect `raw/windows_15s_grid_source/by_pool/`, not only `representations/dense_grid_15s_v1/data/by_pool/`.
-
-## 12. Hard-Gate Replay Sidecar
-
-The core dense pull does not include all fields needed for exact G0/G1 hard-gate replay.
-
-Most first-three-minute activity/price/liquidity features can be derived from `dense_grid_15s_v1`, including:
-
-- `buy_pressure_3m_closed`
-- `closing_price_step_07_closed`
-- `return_3m_closed`
-- `volume_usd_max_3m_closed`
-- `unique_traders_15s_max_3m_closed`
-- active-window counts and swap-count CV features
+Most first-three-minute activity, price and liquidity features can be derived
+from `dense_grid_15s_v1`, including `buy_pressure_3m_closed`,
+`closing_price_step_07_closed`, `return_3m_closed`,
+`volume_usd_max_3m_closed`, `unique_traders_15s_max_3m_closed`, and the
+active-window count and swap-count CV features.
 
 Exact hard-gate replay also needs launch/init metadata:
 
-- earliest `pool_discovery_log` row per pool
-- `init_base_amount`
-- `init_quote_amount`
-- quote token decimals
-- derived `init_quote_sol`
-- provenance for earliest-row policy and missing-init counts
+- the earliest `pool_discovery_log` row per pool;
+- `init_base_amount` and `init_quote_amount`;
+- quote token decimals and the derived `init_quote_sol`;
+- provenance for the earliest-row policy and missing-init counts.
 
-If exact hard-gate simulation is required, add this as a separate rule-simulation sidecar. Do not smuggle `pool_discovery_log` into the core dense raw shape without updating the dataset contract.
+If exact hard-gate simulation is required, add it as a separate
+rule-simulation sidecar. Do not add `pool_discovery_log` to the core dense raw
+shape without updating the dataset contract.
 
-## 13. References
+## Code and references
 
-- Pull F plan: private evidence withheld
-- Pull F dataset: `dev/ml_lab/datasets/fresh_pumpswap_pull_f_v1/`
-- Pull E readiness precedent: `dev/ml_lab/datasets/fresh_pumpswap_pull_e_v1/standalone_readiness_summary.json`
-- Pull F config: `dev/ml_lab/lib/fresh_pumpswap_pull_f.py`
-- Pull F dataset spec: `dev/ml_lab/specs/datasets/fresh_pumpswap_pull_f_v1.yaml`
-- Dense pull helpers: `dev/ml_lab/lib/dense_pull.py`
-- Prod dense exporter: `dev/ml_lab/lib/prod_dense_15s_export.py`
-- Dense representation materializer: `dev/ml_lab/lib/representations.py`
-- Target materializer: `dev/ml_lab/lib/targets.py`
-- Target recipe: `dev/ml_lab/spec_sources/target_recipes/r_realizable_60s_v2.yaml`
+- `dev/ml_lab/lib/dense_pull.py` — dense pull helpers
+- `dev/ml_lab/lib/prod_dense_15s_export.py` — prod dense exporter
+- `dev/ml_lab/lib/representations.py` — dense representation materializer
+- `dev/ml_lab/lib/targets.py` — target materializer
+- `dev/ml_lab/spec_sources/target_recipes/r_realizable_60s_v2.yaml` — target
+  recipe
+- `dev/ml_lab/lib/fresh_pumpswap_pull_f.py` — Pull F config
+- `dev/ml_lab/specs/datasets/fresh_pumpswap_pull_f_v1.yaml` — Pull F dataset
+  spec
+- `dev/ml_lab/datasets/fresh_pumpswap_pull_f_v1/` — Pull F dataset
+- `dev/ml_lab/datasets/fresh_pumpswap_pull_e_v1/standalone_readiness_summary.json`
+  — Pull E readiness precedent
+- Pull F plan: private evidence, withheld

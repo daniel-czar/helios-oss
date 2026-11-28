@@ -4,7 +4,7 @@ alias: "pepper outside injury need innocent fence"
 kind: runbook
 title: "Runbook – Swap Field Validation & Window Aggregation"
 created: 2025-12-05
-updated: 2026-08-03
+updated: '2026-11-28'
 doc_status: final
 
 links:
@@ -15,34 +15,35 @@ links:
 anchors:
   - id: 3a4f7e6a2e0a4c3a
     key: procedure
-    heading: "3. Procedure"
+    heading: "Procedure"
   - id: f91a0d8a2eae4f3c
     key: verification
-    heading: "4. Verification"
+    heading: "Verification"
 ---
 
-# Runbook – Swap Field Validation & Window Aggregation
+# Swap field validation and window aggregation
 
-> **Reference-release boundary:** this is a historical operator procedure. Its
-> curated CSVs, API captures, comparison files, and helper scripts are not
-> distributed. Commands below illustrate the validation method; they are not a
-> clean-clone runnable workflow.
+This historical operator procedure uses a swap inspector to check decoded
+swap fields (direction, amounts, reserves) against a public explorer, and a
+window aggregation helper to group the swaps into 15-second windows. It is
+read-only, RPC-only tooling for local development: no database or on-chain
+writes.
 
-## 0. Overview
+> **In this distribution:** the curated CSVs, API captures, comparison files and helper scripts are not included. The commands illustrate the validation method; they cannot run from a clean clone as written.
 
-**Summary:**  
-Historical method for using a **swap inspector** and **window aggregation
-helper** to validate swap fields against a public explorer and aggregate them
-into 15-second windows.
+The procedure is venue-agnostic. It predates the ADR-163 direct-swap
+canonicalization, but the field-level validation contract (direction,
+amounts, reserves vs Solscan) is unchanged. It applies to any AMM venue
+currently routed through `helios/trading/direct_swap/builders/` or via the
+Jupiter fallback.
 
-**Currency note:** The procedure is venue-agnostic and predates the ADR-163 direct-swap canonicalization, but the field-level validation contract (direction, amounts, reserves vs Solscan) is unchanged. Use this runbook to validate any AMM venue currently routed through `helios/trading/direct_swap/builders/` or via Jupiter fallback.
+It covers the curated validation samples defined under
+`<private-capture-output>/`. Running the full backfill orchestrator and
+writing data to Postgres are out of scope.
 
-**Scope:**  
-- Local development only (no DB writes).  
-- Applies to curated validation samples defined under `<private-capture-output>/`.
+## Preconditions
 
-**Prerequisites:**  
-- Python 3.11 virtualenv set up in the repo root and activated:
+- A Python 3.11 virtualenv in the repository root, activated:
 
   ```bash
   python -m venv .venv
@@ -50,65 +51,61 @@ into 15-second windows.
   pip install -r requirements.txt -r requirements-dev.txt
   ```
 
-- Environment:
-  - `HELIUS_API_KEY` / `HELIUS_RPC_URL` configured (inspector talks to Helius).
-  - No special feature flags.
-
-**Non-goals:**  
-- This runbook does **not** cover running the full backfill orchestrator or writing any data to Postgres. It is read-only, RPC-only tooling for validation.
-
----
-
-## 1. Safety & Pre-checks
-
-- This workflow is read-only (RPC only); no DB or on-chain writes.
-- Confirm `.venv` is active:
+- Confirm that `.venv` is active:
 
   ```bash
   which python
   # should point inside .venv
   ```
 
-- Confirm Helius configuration (if missing, inspector will fail with RPC errors):
+- `HELIUS_API_KEY` / `HELIUS_RPC_URL` configured. The inspector talks to
+  Helius and fails with RPC errors without them:
 
   ```bash
   test -n "${HELIUS_RPC_URL:-}" && echo "HELIUS_RPC_URL is configured"
   test -n "${HELIUS_API_KEY:-}" && echo "HELIUS_API_KEY is configured"
   ```
 
----
+- No special feature flags.
 
-## 2. Preparation
+## Inputs
 
-### 2.1 Curated sample list
+### Sample list
 
-- The private procedure used two CSVs under an operator capture directory:
-  - `<private-validation-input>` – original, broader sample set.
-  - `<private-validation-input>` – **dedicated set** used for field-level validation and this runbook.
-- Each row in `<private-validation-input>` has:
-  - `signature` – transaction signature (Solscan, RPC, etc.).
-  - `pool_address` – AMM pool state account.
-  - `dex_type` – one of `raydium_v4`, `raydium_cpmm`, `raydium_clmm`, `meteora`, `pumpswap`.
-  - `comment` – human description (BUY/SELL, route, amounts).
+The private procedure used two CSVs in an operator capture directory:
 
-If you add new validation swaps:
-- Append rows to `<private-validation-input>`.
-- Ensure you also create matching Solscan OCR files under `<private-explorer-comparison-inputs>` if you want explorer comparisons.
+- `<private-validation-input>`: the original, broader sample set.
+- `<private-validation-input>`: the dedicated set for field-level
+  validation, used by this runbook.
 
-### 2.2 Inspector scripts
+Each row in `<private-validation-input>` has these columns:
+
+| Column | Contents |
+| :-- | :-- |
+| `signature` | transaction signature (Solscan, RPC, etc.) |
+| `pool_address` | AMM pool state account |
+| `dex_type` | one of `raydium_v4`, `raydium_cpmm`, `raydium_clmm`, `meteora`, `pumpswap` |
+| `comment` | human description (BUY/SELL, route, amounts) |
+
+To add a validation swap, append a row to `<private-validation-input>`. For
+an explorer comparison, also create the matching Solscan OCR file under
+`<private-explorer-comparison-inputs>`.
+
+### Helper scripts
 
 Two private helper scripts implemented the procedure:
 
-- `<private-swap-inspector>` – fetch + decode a single swap (no DB writes).
-- `<private-window-aggregator>` – aggregate decoded swaps into 15s windows (offline, no RPC).
+| Script | Does | Reads and writes |
+| :-- | :-- | :-- |
+| `<private-swap-inspector>` | fetches and decodes a single swap | RPC calls to Helius (`getAccountInfo`, `getTransaction`); writes JSON files, never the database |
+| `<private-window-aggregator>` | aggregates decoded swaps into 15-second windows | reads inspector JSONs only; no RPC or database |
 
----
+## Procedure
 
-## 3. Procedure
+### Run the inspector over all samples
 
-### 3.1 Run inspector over all field-validation samples
-
-Illustrative private procedure from the repo root with `.venv` activated:
+From the repository root, with `.venv` active (illustrative private
+procedure):
 
 ```bash
 CSV="<private-validation-input>"
@@ -126,22 +123,20 @@ while IFS=, read -r signature pool_address dex_type comment; do
 done < "$CSV"
 ```
 
-**Expected:**
-- For each row in the CSV, you see:
+Expected output:
+
+- One line per CSV row:
 
   ```text
   Wrote decoded swap to <private-capture-output>/<pool>_<sigprefix>_<timestamp>.json
   ```
 
-- The directory `<private-capture-output>/` now contains one or more JSON files per sample (latest file per signature is the one to use).
+- `<private-capture-output>/` then holds one or more JSON files per sample.
+  Use the latest file for each signature.
 
-**Notes:**
-- The inspector makes **RPC calls** to Helius (`getAccountInfo`, `getTransaction`).
-- It never touches the database; all outputs are JSON files.
+### Inspect a single swap
 
-### 3.2 Inspect a single swap (ad hoc)
-
-To re-run or inspect a single transaction:
+To re-run or inspect one transaction:
 
 ```bash
 PYTHONPATH=. python <private-swap-inspector> \
@@ -150,18 +145,18 @@ PYTHONPATH=. python <private-swap-inspector> \
   --signature <public-transaction-signature>
 ```
 
-**Expected:**
+Expected output:
+
 - A JSON file like:
 
   ```text
   <private-capture-output>/<pool>_<sigprefix>_YYYYMMDDTHHMMSSZ.json
   ```
 
-### 3.3 Optional: aggregate swaps into 15s windows
+### Aggregate into 15-second windows (optional)
 
-This step is **optional** and only needed if you want to check window-level volume behavior; it does not affect swap-level validation.
-
-Run:
+This step checks window-level volume behaviour, separately from swap-level
+validation.
 
 ```bash
 PYTHONPATH=. python <private-window-aggregator> \
@@ -170,39 +165,39 @@ PYTHONPATH=. python <private-window-aggregator> \
   --output-path <private-capture-output>/<private-window-report>
 ```
 
-**Expected:**
-- Output file:
+Expected output:
+
+- The output file:
 
   ```text
   <private-capture-output>/<private-window-report>
   ```
 
 - Structure:
-  - `meta` – generated_at_utc, window size, sample counts.
-  - `windows[]` – per (pool_id, window_start) 15s bucket:
-    - `pool_id`, `dex_type`, `window_start`, `window_end`, `swap_count`, `total_volume_usd`, `swaps[]`.
-  - `missing_samples[]` – rows from the CSV that had no matching JSON.
 
-**Notes:**
-- The aggregator does **not** talk to RPC or DB; it only reads inspector JSONs.
-- It uses the same 15s alignment logic as `VolumeCalculator._align_to_15s`:
-  - Floor timestamps to the nearest 15-second boundary.
+| Key | Contents |
+| :-- | :-- |
+| `meta` | generated_at_utc, window size, sample counts |
+| `windows[]` | one 15-second bucket per (pool_id, window_start): `pool_id`, `dex_type`, `window_start`, `window_end`, `swap_count`, `total_volume_usd`, `swaps[]` |
+| `missing_samples[]` | CSV rows with no matching JSON |
 
----
+The aggregator uses the same 15-second alignment logic as
+`VolumeCalculator._align_to_15s`: it floors timestamps to the nearest
+15-second boundary.
 
-## 4. Verification
+## Verification
 
-### 4.1 Swap-level JSON vs Solscan (direction, amounts, reserves)
+### Swap fields against Solscan
 
 For a given sample:
 
-1) Locate the JSON:
+1. Locate the JSON:
 
 ```bash
 ls <private-capture-output> | grep <sigprefix>
 ```
 
-2) Extract key fields with `jq`:
+2. Extract the key fields with `jq`:
 
 ```bash
 jq '{
@@ -223,62 +218,44 @@ jq '{
 }' <private-capture-output>/<file>.json
 ```
 
-3) Compare against the corresponding Solscan capture:
-- Open the matching `*_swap_summary_and_balances.txt` in `<private-explorer-comparison-inputs>`.
-- Ensure:
-  - Direction and `input_token` / `output_token` match the BUY/SELL story.
-  - `input_amount_ui` / `output_amount_ui` match the “Swap … for …” line.
-  - `pool_coin_after` / `pool_pc_after`, once converted to UI using decimals, match the pool vault `Balance After` values in the Token Balance Change section.
+3. Open the matching `*_swap_summary_and_balances.txt` in
+   `<private-explorer-comparison-inputs>` and check:
 
-### 4.2 Window aggregates (optional)
+| JSON fields | Must match in the Solscan capture |
+| :-- | :-- |
+| direction, `input_token` / `output_token` | the BUY/SELL story |
+| `input_amount_ui` / `output_amount_ui` | the “Swap … for …” line |
+| `pool_coin_after` / `pool_pc_after`, converted to UI with the decimals | the pool vault `Balance After` values in the Token Balance Change section |
 
-- Inspect `<private-capture-output>/<private-window-report>`:
-  - Confirm `meta.samples_with_json` equals the number of samples you care about.
-  - For any window of interest, check that `swap_count` and the list of `swaps[]` match your expectations (e.g., 1 swap for a single-sample window).
-  - If `volume_usd` has been populated at the swap level, `total_volume_usd` should be the sum across `swaps[].volume_usd`.
+### Window aggregates (optional)
 
----
+In `<private-capture-output>/<private-window-report>`, check that:
 
-## 5. Rollback
+- `meta.samples_with_json` equals the number of samples you care about;
+- for each window of interest, `swap_count` and the `swaps[]` list match
+  your expectations (e.g. 1 swap for a single-sample window);
+- if `volume_usd` is populated at the swap level, `total_volume_usd` is the
+  sum across `swaps[].volume_usd`.
 
-No rollback is necessary; all steps are read-only and generate files under the
-operator's private capture output.
-To clean up artifacts, you can remove the generated JSONs:
+## Rollback
+
+None is needed: every step is read-only and only generates files under the
+operator's private capture output. To remove the generated JSONs:
 
 ```bash
 rm <private-capture-output>/*.json
 rm <private-capture-output>/<private-window-report>
 ```
 
----
+## Troubleshooting
 
-## 6. Troubleshooting
+| Symptom | Cause | Remedy |
+| :-- | :-- | :-- |
+| `getTransaction returned no data for signature ...` | Signature typo, or the transaction is not yet available on the configured RPC endpoint. | Re-copy the signature from Solscan with the copy button. Update the `signature` in `<private-validation-input>` and, if needed, in the header line of the corresponding `*_swap_summary_and_balances.txt`. |
+| Inspector JSON written, but V4 reserves do not match Solscan | Older code without the `postTokenBalances` V4 reserves fix. | Use a commit that includes `fix: correct raydium v4 post-swap reserves`, then re-run the inspector for the affected signatures. |
+| Aggregator reports `samples_missing_json > 0` | JSON for some signatures was not generated: the inspector was not run or failed. | Re-run the inspector loop and confirm that each failing signature decodes without RPC errors. |
 
-- **Symptom:** `getTransaction returned no data for signature ...`  
-  **Cause:** Signature typo or tx not yet available on the configured RPC endpoint.  
-  **Remedy:**  
-  - Re-copy the signature from Solscan (use the copy button).
-  - Update the `signature` in both:
-    - `<private-validation-input>`.
-    - The corresponding `*_swap_summary_and_balances.txt` header line if needed.
+## References
 
-- **Symptom:** Inspector JSON written, but reserves do not match Solscan for V4.  
-  **Cause:** Using older code without the `postTokenBalances` V4 reserves fix.  
-  **Remedy:**  
-  - Ensure you are on a commit that includes `fix: correct raydium v4 post-swap reserves`.  
-  - Re-run the inspector for the affected signatures.
-
-- **Symptom:** Aggregator reports `samples_missing_json > 0`.  
-  **Cause:** JSON for some signatures has not been generated (inspector not run or failed).  
-  **Remedy:**  
-  - Re-run the inspector loop.
-  - Confirm each failing signature decodes without RPC errors.
-
----
-
-## 7. References
-
-- Coverage and validation evidence: private artifacts withheld
 - [KB – V4 reserves](../knowledge/pricing_and_liquidity/raydium_v4_reserve_semantics_831c3c440ae84aa6.md)
-- Swap inspector script: `<private-swap-inspector>`
-- Window aggregator script: `<private-window-aggregator>`
+- Coverage and validation evidence: private artifacts, withheld.

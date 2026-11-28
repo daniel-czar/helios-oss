@@ -4,7 +4,7 @@ alias: "lunar must outside siren tool own"
 kind: runbook
 title: "Historical Tiny-Live Deployment Plan"
 created: 2026-04-13
-updated: 2026-08-03
+updated: '2026-11-28'
 doc_status: final
 canon_status: superseded
 links:
@@ -13,24 +13,25 @@ links:
     note: "Decision funnel v1 current posture"
 ---
 
-# Historical Tiny-Live Deployment Plan
+# Historical tiny-live deployment plan
 
-## Status
+This page is superseded. It is kept only as an architectural lineage marker
+for the historical tiny-live deployment lane, and it is not an activation or
+deployment procedure.
 
-This runbook is superseded and is retained only as an architectural lineage
-marker. It is not an activation or deployment procedure.
+## History
 
-The historical lane joined the pipeline, prediction, and trading services
-around a frozen model bundle, a registry binding, database migrations, and a
+The tiny-live lane joined the pipeline, prediction and trading services
+around a frozen model bundle, a registry binding, database migrations and a
 small supervised capital posture. The project later suspended trading and
 superseded that runtime with the decision-funnel architecture.
 
-## Lessons Preserved
+## Lessons preserved
 
-- Runtime artifacts, registry rows, feature order, and deployment configuration
-  must be treated as one versioned contract.
-- Startup must fail closed when a required artifact, checksum, schema column, or
-  environment binding is absent.
+- Runtime artifacts, registry rows, feature order and deployment
+  configuration must be treated as one versioned contract.
+- Startup must fail closed when a required artifact, checksum, schema column
+  or environment binding is absent.
 - Prediction and trading services should come up in dependency order before
   any capital-bearing feature is enabled.
 - Rollback should target a known stable deployed revision and configuration,
@@ -38,12 +39,11 @@ superseded that runtime with the decision-funnel architecture.
 - A small supervised deployment is an observation window, not evidence for
   scale-up.
 
-## Public-Release Boundary
+## Public-release boundary
 
 The original provider topology, artifact filenames, environment bindings,
-database rollout records, monitoring channels, and rollback instructions are
-private operational material and are not distributed in this reference
-release.
+database rollout records, monitoring channels and rollback instructions are
+private operational material. This reference release does not include them.
 
-For current product posture, see
+For the current product posture, see
 [Decision Funnel V1 Current Posture](../knowledge/prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md).

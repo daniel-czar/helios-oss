@@ -4,35 +4,34 @@ alias: "issue upon derive caution tomato better"
 kind: runbook
 title: "Window Aggregation Smoke – Quick Commands"
 created: 2025-12-06
-updated: 2026-08-03
+updated: '2026-11-28'
 doc_status: final
 
 links: []
 anchors: []
 ---
 
-> **Reference-release boundary:** this is a historical operator procedure. Its
-> helper scripts, parity-pool inputs, API captures, and private database are not
-> distributed. Commands below document the method; they are not a clean-clone
-> runnable workflow.
+# Window aggregation smoke commands
 
-## Context & Why
+This historical procedure runs the window-level volume_usd smoke test. It
+regenerates the offline swap economics and window spec, runs a bounded
+backfill for the standard parity pools, and compares
+`volume_windows_15s.volume_usd` against the offline spec for selected pools,
+for example ALLO Meteora and Raydium V4 pools.
 
-Historical procedure for the **window-level volume_usd smoke test**:
+> **In this distribution:** the helper scripts, parity-pool inputs and fixtures, API captures and private database are not included. This runbook documents the historical operator method; its commands cannot run from a clean clone as written.
 
-- Regenerate the offline economics + window specs.
-- Run a bounded backfill for the standard parity pools.
-- Compare `volume_windows_15s.volume_usd` against the offline spec for selected pools (e.g., ALLO Meteora, Raydium V4 pools).
-
-The private parity-pool fixtures used by this procedure are not distributed.
+## Preconditions
 
 All commands assume:
 
-- CWD: `<repo-root>`
+- CWD: `<repo-root>`.
 - `.venv` exists and has all dependencies installed.
 - `.env` provides `DATABASE_URL` and Helius configuration.
 
 ## Commands
+
+Run the blocks in order. Step 1 is optional.
 
 ```bash
 # 0) From repo root, activate .venv
@@ -71,30 +70,34 @@ PYTHONPATH=. python <private-window-parity-checker> \
   --pools <public-parity-pool-address>
 ```
 
-## Manual Validation Workflow
+## Windows
 
-This was the operator pattern for validating a specific window.
+A window is a 15-second bucket, wall-clock aligned and half-open:
+`window_start ≤ t < window_start + 15s` in UTC, also written
+`[start, start+15s)`. Example `window_start` values are `...:02:57:45Z`,
+`...:09:01:30Z` and `...:09:02:15Z`.
 
-1. **Pick a pool and window (DB-backed only)**
-   - Pool must be present in the operator's private parity set so backfill has
-     written data.
-   - Window is a 15s bucket: `window_start ≤ t < window_start + 15s`, where `window_start` is one of:
-     - `...:02:57:45Z`, `...:09:01:30Z`, `...:09:02:15Z`, etc.
-   - You confirm there is a `volume_windows_15s` row for that `(pool_id, window_start)` via `psql`.
+## Manual validation
 
-2. **Collect swap signatures from Solscan**
-   - For the chosen pool and window:
-     - Collect **all swap signatures** where the swap time satisfies  
-       `window_start ≤ t < window_start + 15s` (UTC).
-   - Save the signatures in the caller-supplied validation input, optionally
-     with timestamps.
+The operator validated a specific window this way:
 
-3. **Load signatures into the offline spec**
+1. **Pick a pool and a window (DB-backed only).** The pool must be in the
+   operator's private parity set, so that backfill has written data. Confirm
+   with `psql` that `volume_windows_15s` has a row for that
+   `(pool_id, window_start)`.
+
+2. **Collect swap signatures from Solscan.** For the chosen pool, collect
+   **all swap signatures** whose swap time falls inside the window. Save them
+   in the caller-supplied validation input, optionally with timestamps.
+
+3. **Load the signatures into the offline spec.**
    - Append each signature to `<private-validation-input>` with:
-     - `pool_address` = selected pool id.
-     - `dex_type` = `raydium_v4`, `raydium_cpmm`, `raydium_clmm`, `meteora`, or `pumpswap` as appropriate.
-     - `comment` = short description (pool, window, "Solscan curated").
-   - Run the inspector to decode each swap into JSON (no DB writes):
+     - `pool_address` = the selected pool id;
+     - `dex_type` = `raydium_v4`, `raydium_cpmm`, `raydium_clmm`, `meteora`
+       or `pumpswap`, as appropriate;
+     - `comment` = a short description (pool, window, "Solscan curated").
+   - Run the inspector to decode each swap into JSON. It makes no database
+     writes:
 
      ```bash
      PYTHONPATH=. python <private-swap-inspector> \
@@ -115,13 +118,14 @@ This was the operator pattern for validating a specific window.
        --output-path <private-window-report>
      ```
 
-   - The aggregator now contains a spec window with:
+   - The aggregator output now contains a spec window with:
      - `pool_id = <POOL_ID>`
      - `window_start_utc = <chosen window>`
-     - `swap_count` = number of supplied Solscan swaps.
-     - `volume_usd_expected` = sum of `volume_usd_expected` across those swaps.
+     - `swap_count` = the number of supplied Solscan swaps
+     - `volume_usd_expected` = the sum of `volume_usd_expected` across those
+       swaps
 
-4. **Compare the spec with the database**
+4. **Compare the spec with the database.**
    - Run the checker for that pool:
 
      ```bash
@@ -129,19 +133,24 @@ This was the operator pattern for validating a specific window.
        --pools <POOL_ID>
      ```
 
-   - The script:
-     - Looks up the spec window in `<private-window-report>`.
-     - Queries `volume_windows_15s` for `(pool_id, window_start)`.
-     - Compares:
-       - `swap_count_spec` vs `db_swap_count`.
-       - `volume_usd_expected` vs `db_volume_usd` (with tolerances).
-   - Interpret the output:
-     - `[PASS]` → parity within tolerances (e.g., ALLO Meteora windows).
-     - `[FAIL]` → either missing swap(s) in spec or a real aggregation issue.
-     - `[MISS]` → spec has a window but DB has no row (or vice versa); usually means the pool was not backfilled.
+   - The checker looks up the spec window in `<private-window-report>`,
+     queries `volume_windows_15s` for `(pool_id, window_start)`, and compares
+     `swap_count_spec` with `db_swap_count` and `volume_usd_expected` with
+     `db_volume_usd`, within tolerances.
 
-5. **Rules of engagement**
-   - We only attempt parity checks for pools in `<private-parity-input>`.
-   - Windows are always 15s, wall-clock aligned and half-open (`[start, start+15s)`).
-   - Signatures are the primary input; OCR is only needed when RPC decode fails or we want extra ground-truth evidence.
-   - If the checker reports `MISS` but `swap_transactions` has rows, we treat that as a pipeline gap; if both DB and spec are empty, we ignore that window.
+## Checker results
+
+| Result | Meaning |
+| :-- | :-- |
+| `[PASS]` | Parity within tolerances, for example on the ALLO Meteora windows. |
+| `[FAIL]` | Either the spec is missing swaps or the aggregation has a real issue. |
+| `[MISS]` | The spec has a window but the database has no row, or the reverse. This usually means the pool was not backfilled. |
+
+If the checker reports `MISS` but `swap_transactions` has rows, treat it as a
+pipeline gap. If both the database and the spec are empty, ignore that window.
+
+## Rules
+
+- Attempt parity checks only for pools in `<private-parity-input>`.
+- Signatures are the primary input. OCR is needed only when RPC decode fails
+  or when you want extra ground-truth evidence.
