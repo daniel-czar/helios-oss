@@ -4,7 +4,7 @@ alias: protect sick correct noise hope train
 kind: instructions
 title: Contributing to Helios
 created: '2026-08-03'
-updated: '2026-08-03'
+updated: '2026-11-28'
 doc_status: final
 summary: Contribution guidance and release-boundary expectations for the Helios reference
   release.
@@ -26,7 +26,7 @@ there is no committed roadmap or response time.
   it is unavailable, open only a content-free issue requesting a private
   contact route; do not post credentials, wallet material, vulnerability
   details, or proof-of-concept material publicly.
-- Read the runtime boundary in the repository README. The public migrations are
+- Read "Running the services" in the repository README. The public migrations are
   incremental production history, not a clean-database bootstrap, and the
   trained models and research data are deliberately withheld.
 - For questions about the negative research verdict, distinguish structural

@@ -21,7 +21,7 @@ before being deliberately suspended.
   to a small shakedown volume while the research verdict was still open.
   Transaction signatures are available on request in diligence contexts.
 - **Deliberate suspension.** After the research programme reached its
-  documented verdict (see "What this is not" in the README), paid
+  documented verdict (see "Research result" in the README), paid
   infrastructure was switched off as a cost decision. Unreachable
   production endpoints referenced in configs are expected, not bit-rot.
 

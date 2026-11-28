@@ -13,7 +13,7 @@ do not include vulnerability details, credentials, or proof-of-concept
 material.
 
 You should receive an acknowledgement within a reasonable time frame; this
-project is published as a **reference release** (see the maintenance-status
+project is published as a **reference release** (see the reference-release
 note in the README), so response times are best-effort.
 
 ## Scope and threat-model notes

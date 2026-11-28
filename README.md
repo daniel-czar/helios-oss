@@ -1,176 +1,187 @@
-# Helios — A Production-Grade Systematic Trading System for Solana
+<div align="center">
 
-> **Maintenance status: reference release.**
-> This repository is published as a production-grade *reference architecture*,
-> not as a maintained product. Issues and PRs are triaged on a best-effort
-> basis with no committed cadence or roadmap. Fork freely — that is the point
-> of the license.
+# Helios
 
-Helios is a **production-grade systematic trading system for Solana**, published
-as a reference architecture: a decoupled three-service stack that discovers
-newly created liquidity pools across multiple AMMs, collects
-15-second-resolution account-state time series from pool inception, runs
-governed ML research and prediction, and executes direct on-chain swaps without
-an aggregator on the hot path. It was built and operated as a private research
-system across 2025–2026 and is published here, under Apache-2.0, for the Solana
-ecosystem.
+**A production-grade systematic trading system for Solana**
 
-**Related paper:** [*The Limits of Predictability in Memecoin Launches:
-Evidence from High-Frequency Solana On-Chain Data*](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link)
-reports the empirical results of the research programme Helios was built to
-support (37,460 launches; more than 200 million high-frequency observations).
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-3b6ea5?style=flat-square)](LICENSE)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-3b6ea5?style=flat-square)](.python-version)
+[![Status: reference release](https://img.shields.io/badge/status-reference%20release-777777?style=flat-square)](CONTRIBUTING.md)
 
-**By the numbers** (measured with cloc on this repository):
+[Quick start](#quick-start) · [Find your way](#find-your-way) · [Architecture](#architecture) · [Research result](#research-result) · [Paper](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link)
 
-- ~64.7k lines of production Python (`helios/`, 246 files)
-- ~50k lines of ML-research control-plane Python (`dev/ml_lab/`, 132 files —
-  spec/label/readiness tooling; see *Research control plane* below)
-- ~147k lines of tests (`tests/`, 335 files; 6,200+ tests; test-to-code
-  ratio ≈ 1.2:1 against all shipped Python)
-- 167 architecture decision records (`docs/architecture/adrs/`)
-- 119 knowledge-base pages (`docs/knowledge/`), 14 runbooks (`docs/runbooks/`)
-- 6 AMM/CLMM decoder families: Raydium V4, Raydium CPMM, Raydium CLMM,
-  Meteora DAMM, Pump.fun AMM (PumpSwap), Orca Whirlpool
-- 4 direct-swap transaction builders: Raydium V4, Raydium CPMM,
-  Meteora DAMM v2, PumpSwap
+</div>
 
-## What this is
+Helios finds new liquidity pools on Solana as they launch and records each
+pool's on-chain state every 15 seconds from creation. It runs governed
+machine-learning research on that data and executes swaps directly against
+AMM programs, with no aggregator on the hot path. It ran live on Solana
+mainnet across 2025–2026 as a proprietary trading system, with real trades
+held to shakedown volume. Its source has since been published here under
+Apache-2.0.
 
-**Data pipeline** (`helios/orchestrator/`, `helios/collectors/`,
-`helios/providers/`, `helios/decoders/`)
-- Multi-AMM new-pool discovery via WebSocket log subscriptions, routed
-  through a program-ID decoder registry
-- 15-second wall-clock-aligned snapshot cycles from pool inception:
-  price, reserves, TVL, volume windows, unique-trader tracking
-- WebSocket robustness layer: heartbeat detection, jittered exponential
-  backoff, subscription restoration
-- Pool lifecycle management with per-status sampling and a liquidity-based
-  reaper
-- Source-aware persistence (live RPC vs backfill vs legacy provenance)
+> [!NOTE]
+> **Reference release.** Helios is published as a reference architecture:
+> this repository ships the code, tests and documentation, and the research
+> data, labels and trained models stay private.
+> Issues and pull requests are reviewed on a best-effort basis, and forks are
+> welcome.
 
-**Prediction service** (`helios/prediction/`)
-- Model loading with SHA-256 checksum validation against a registry
-- Split-conformal prediction-set wrappers with explicit calibration contracts
-- Feature pipeline and signal outbox scaffolding
+## Quick start
 
-**Trading service** (`helios/trading/`)
-- Direct AMM swap execution — transaction builders that construct swaps
-  against pool programs directly, no aggregator dependency on the hot path
-- Three-phase transaction pattern (claim → execute → reconcile) with
-  `SELECT ... FOR UPDATE SKIP LOCKED` concurrency
-- Circuit breakers per external API; mark-then-execute position monitoring
-- Pre-trade security screening integrations (TokenSniffer, RugCheck)
-
-**Documentation corpus**
-- Start at `docs/knowledge/README.md` (domain-organized wiki),
-  `docs/architecture/adrs/` (normative decisions),
-  `docs/runbooks/` (operational procedures).
-
-## Five-minute reviewer tour
-
-Helios is published for code inspection and repository-level test validation,
-not as a clean-clone deployment bundle. A useful route through the repository
-is:
-
-1. Read [`PROVENANCE.md`](PROVENANCE.md) for what ran in production and why it
-   was suspended.
-2. Read the
-   [architecture overview](docs/architecture/da3349d4a7994708_architecture_overview.md)
-   for the three-service topology and data flow.
-3. Inspect the
-   [ADR index](docs/architecture/adrs/README.md) for the decisions behind the
-   implementation.
-4. Enter the [knowledge base](docs/knowledge/README.md) for subsystem-level
-   explanations.
-5. Read the [ML Lab overview](dev/ml_lab/README.md) for the governed research
-   control plane, then inspect `tests/` for executable evidence.
-
-The service entry points and migrations are retained as production
-architecture. They are not a clean-database bootstrap: the public migration
-chain is incremental from the private deployment and assumes foundational
-tables that are not distributed. The trained-model and research-data layers
-are also deliberately withheld.
-
-## What this is not
-
-- **Not a trading strategy, and not a claim of one.** No trained models, no
-  datasets, and no labels ship with this repository. Nothing here should be
-  read as a representation that any configuration of this software is
-  profitable.
-- The research programme that this infrastructure served was run to an
-  honest negative verdict: at the operator's capital scale, entry-side
-  predictive edge did not clear the deployability bar. The infrastructure
-  and the engineering discipline are the durable assets — that is what is
-  published.
-- **Calibrated summary of that verdict** — stated for honesty in both
-  directions, because "no deployable edge" is not the same as "no result".
-  *Structural* classification worked: organic-vs-manipulated launch
-  separation reached ~0.83 AUC, and in-flight pool-death detection ~0.92
-  per-step AUC on strictly-forward evaluation. *Magnitude* prediction did
-  not: ranking which clean launches go on to pay reached only ~0.54 AUC
-  (versus the ~2.6× top-k concentration the conservative replay economics
-  required), learned exit controllers captured ≤~0.29 of the exit-side
-  oracle prize, and winner-upside timing ~0.075. The programme closed at
-  the characterization **"structure is learnable; magnitude is not"** —
-  and that closure was earned, not assumed: tested to pre-registered bars
-  against matched random nulls and liquidity-only baselines across model
-  families, target functionals, entry-timing cuts, cohort context,
-  ensembling, deferred-entry triggers, and behavior-state action maps,
-  with a sealed holdout pull left unspent.
-
-## Research control plane (`dev/ml_lab/`)
-
-The research control plane that produced and evaluated the programme's
-models **is published**: dataset/label/feature spec models and validators,
-the label source-of-truth linter, sidecar materialization, sequence-tensor
-and model tooling, and the readiness layer that gates research lanes
-(sealed-dataset floors, dirty-checkout gates, contract snapshot ids). It is
-the part of this repository that shows how the research was *governed*:
-fail-closed gates, hash-bound artifacts, and promotion rules rather than ad
-hoc notebooks. Its test suite ships alongside it (`tests/ml_lab/`).
-
-## What is withheld (deliberately)
-
-The research **data layer** is withheld: datasets and raw pulls
-(`dev/ml_lab/datasets/` ships as a stub), hand-labeled outcome corpora,
-trained models, research run/decision records, and the catalog registry and
-current-truth files that pin concrete private artifacts (row fingerprints,
-artifact hashes, review provenance). Entry-point docs inside `dev/ml_lab/`
-carry "in this distribution" banners where their commands need that layer. The
-research verdict itself is stated plainly in this README (see "What this is
-not" above); the ADR corpus and knowledge base document the infrastructure
-and the methodology. Some documentation references still point at private
-research evidence. Those documents identify the evidence role without
-publishing local paths, run identifiers, or private row-level artifacts.
-Neutral public-mainnet transaction fixtures remain in decoder/parser tests as
-reproducible protocol evidence; they are not associated with Daniel, an
-operator wallet, research-corpus membership, or any adverse/performance verdict.
-
-## Offline measurement walkthrough
-
-The repository includes one intentionally narrow, deterministic example that
-turns a bundled public-mainnet `getTransaction` capture into a normalized swap,
-direct-USD pricing, and a UTC-aligned 15-second measurement structure:
+Replay one captured mainnet swap through the Helios measurement path,
+offline. You need Python 3.11 and nothing else: no network, database,
+credentials or third-party packages.
 
 ```bash
-python -m scripts.offline_measurement_walkthrough
+git clone https://github.com/daniel-czar/helios-oss.git
+cd helios-oss
+python3.11 -m scripts.offline_measurement_walkthrough
 ```
 
-The command requires no network, provider credentials, database, private
-dataset, model, label, or third-party Python dependency: Python 3.11 and a
-fresh checkout are sufficient. It demonstrates one fixture-derived measurement
-observation rather than reproducing the private empirical study, a complete
-historical window, or the full DB-backed dense export.
-Its output also carries a frozen Binance SOL/USDT minute candle as an
-independent contemporaneous sanity reference, with explicit DEX-versus-CEX
-caveats and no online lookup during execution.
-See the
-[offline measurement walkthrough](docs/runbooks/fd3a983ae3d57af1_offline_measurement_walkthrough.md)
-for scope, expected output, interpretation, and verification.
+The command decodes a Raydium V4 swap from a captured `getTransaction`
+payload, prices it in USD and places it in its 15-second window:
 
-## Local inspection and validation
+| Field                         | Value                                      |
+| :---------------------------- | :----------------------------------------- |
+| Swap                          | 0.515 WSOL → 116.02 USD1, slot 366,111,249 |
+| Execution ratio               | 225.23 USD1 per SOL                        |
+| Post-swap reserve price       | 225.29 USD1 per SOL                        |
+| Binance SOL/USDT, same minute | low 225.12 · high 226.06 · close 225.32    |
+| Window                        | 2025-09-11, 12:32:15–12:32:30 UTC          |
 
-Requirements: Python 3.11. PostgreSQL is not required for the test suite.
+Both DEX prices fall inside the Binance candle, at −4.00 and −1.42 basis
+points from its close. The full JSON is in
+[`expected_measurement.json`](examples/offline_measurement/expected_measurement.json);
+scope and interpretation are in the
+[walkthrough runbook](docs/runbooks/fd3a983ae3d57af1_offline_measurement_walkthrough.md).
+
+## Find your way
+
+| You are …                  | Start with |
+| :------------------------- | :--------- |
+| Reviewing the engineering  | [Provenance](PROVENANCE.md) → [architecture overview](docs/architecture/da3349d4a7994708_architecture_overview.md) → [ADR index](docs/architecture/adrs/README.md) → `tests/` |
+| Building on Solana         | [Decoder registry](docs/knowledge/pipeline_and_discovery/decoder_selection_registry_fd2b2ecd675f45c1.md) · [direct AMM swap builders](docs/knowledge/trading_and_execution/direct_amm_swap_builders_7e01f9e795e849b4.md) · `helios/decoders/` |
+| A quant or ML researcher   | [Paper](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link) · [ML Lab](dev/ml_lab/README.md) · [control-plane guide](docs/knowledge/research_backfill_and_validation/ml-lab-control-plane_4e56fe4b26e51c70.md) |
+| Operating a similar system | [Runbooks](docs/runbooks/) · [running the services](#running-the-services) · [`.env.example`](.env.example) |
+| Browsing the docs          | [Knowledge base](docs/knowledge/README.md) · [engineering primer](docs/architecture/536ea7cf2baf447f_engineering_primer.md) · [ADR index](docs/architecture/adrs/README.md) |
+| Citing Helios              | [`CITATION.cff`](CITATION.cff), or GitHub's *Cite this repository* button |
+| Reporting a vulnerability  | [`SECURITY.md`](SECURITY.md) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    pipeline["Data pipeline"] --> state[("Pool state")]
+    state --> prediction["Prediction"]
+    prediction --> outbox[("predictions_outbox")]
+    outbox --> trading["Trading"]
+    lab["ML Lab"] -. "verified models" .-> prediction
+```
+
+The pipeline reads Solana over RPC and WebSocket; the trading service sends
+swaps straight to the AMM programs. Both stores live in one PostgreSQL
+database, which serves the three services as storage and as message bus.
+
+### Data pipeline
+
+`helios/orchestrator/` · `helios/collectors/` · `helios/providers/` · `helios/decoders/`
+
+- New-pool discovery across six AMM families from WebSocket log
+  subscriptions, routed through a program-ID decoder registry
+- Wall-clock-aligned 15-second snapshots from pool creation: price, reserves,
+  TVL, volume windows and unique traders
+- WebSocket resilience: heartbeat detection, jittered exponential backoff and
+  subscription restore
+- Per-status sampling, a liquidity-based reaper, and persistence that records
+  whether each row came from live RPC, backfill or legacy import
+
+### Prediction
+
+`helios/prediction/`
+
+- Model loading with SHA-256 checksums verified against a registry
+- Split-conformal prediction sets with explicit calibration contracts
+- Feature pipeline and signal outbox
+
+### Trading
+
+`helios/trading/`
+
+- Swap transactions built against the pool program directly, with no
+  aggregator dependency on the hot path
+- Three-phase execution (claim → execute → reconcile) with
+  `SELECT … FOR UPDATE SKIP LOCKED`
+- Circuit breakers per external API and mark-then-execute position exits
+- Pre-trade token screening through TokenSniffer and RugCheck
+
+### Research control plane
+
+`dev/ml_lab/`
+
+- Dataset, label and feature specs with validators and a label
+  source-of-truth linter
+- Sidecar materialization, sequence-tensor and model tooling
+- A readiness layer that gates research lanes: sealed-dataset floors,
+  dirty-checkout gates, contract snapshot ids
+- Fail-closed gates, hash-bound artifacts and promotion rules, with its own
+  test suite in `tests/ml_lab/`
+
+## Research result
+
+Helios was built to support a research programme on Solana memecoin launches.
+The programme closed on one line: **structure is learnable; magnitude is
+not.**
+
+|               | Task                                      | Result                                                                  |
+| :------------ | :---------------------------------------- | :---------------------------------------------------------------------- |
+| **Structure** | Organic vs. manipulated launch            | ~0.83 AUC                                                               |
+|               | Pool death, detected in flight            | ~0.92 per-step AUC, strictly forward                                    |
+| **Magnitude** | Ranking which clean launches go on to pay | ~0.54 AUC, where conservative replay economics needed ~2.6× top-k concentration |
+|               | Learned exit controllers                  | ≤ ~0.29 of the exit-side oracle prize                                   |
+
+The closure was tested against pre-registered bars, matched random nulls and
+liquidity-only baselines, across model families, target functionals,
+entry-timing cuts, cohort context, ensembling, deferred-entry triggers and
+behavior-state action maps. A sealed holdout pull was left unspent. At the
+operator's capital scale, no entry-side edge cleared the bar for deployment,
+and trading was suspended.
+
+The paper,
+[*The Limits of Predictability in Memecoin Launches: Evidence from High-Frequency Solana On-Chain Data*](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link),
+reports the full results on 37,460 launches and more than 200 million
+high-frequency observations.
+
+## By the numbers
+
+| Surface                               | Size                                                                           |
+| :------------------------------------ | :----------------------------------------------------------------------------- |
+| Production code, `helios/`            | ~64.7k lines of Python · 246 files                                             |
+| Research control plane, `dev/ml_lab/` | ~50k lines of Python · 132 files                                               |
+| Tests, `tests/`                       | ~147k lines · 335 files · 6,200+ tests · ≈ 1.2 : 1 against all shipped Python  |
+| Architecture decision records         | 167                                                                            |
+| Knowledge base                        | 119 pages · 14 runbooks                                                        |
+| Pool decoders                         | Raydium V4, Raydium CPMM, Raydium CLMM, Meteora DAMM, PumpSwap, Orca Whirlpool |
+| Direct-swap builders                  | Raydium V4, Raydium CPMM, Meteora DAMM v2, PumpSwap                            |
+
+Line counts by `cloc`.
+
+## Included and withheld
+
+| Included                                       | Withheld                                                  |
+| :--------------------------------------------- | :-------------------------------------------------------- |
+| Production code for all three services         | Datasets and raw pulls (`dev/ml_lab/datasets/` is a stub) |
+| The ML Lab control plane and its tests         | Hand-labelled outcome corpora                             |
+| Tests, ADRs, knowledge base and runbooks       | Trained models                                            |
+| Incremental Alembic migrations from production | The baseline database schema                              |
+| Public mainnet transactions as test fixtures   | Research run and decision records, catalog registries     |
+
+The transaction fixtures are neutral protocol evidence, with no association to
+Daniel, an operator wallet, research-corpus membership or any adverse or
+performance verdict. Where the documentation refers to private research evidence, it names the
+evidence's role and leaves out paths and identifiers.
+
+## Development
 
 ```bash
 python3.11 -m venv .venv
@@ -178,60 +189,48 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
 
-# The config module validates DATABASE_URL at import time. Tests mock database
-# connections, so a syntactically valid placeholder is sufficient.
+# Tests mock the database; any syntactically valid URL works.
 export DATABASE_URL=postgresql://helios:placeholder@localhost:5432/helios_test
 
 pytest -q
 ./scripts/check_maintained_quality_gates.sh
 ```
 
-Expected result in this distribution: **6,203 passed, 50 skipped** — 21 of
-the skips are tests marked `requires_private_ml_lab_data`; they exercise the
-withheld research data layer and skip here with that reason rather than being
-deleted or weakened.
+Expected: **6,203 passed, 50 skipped.** Twenty-one of the skips need the
+private research data and carry the marker `requires_private_ml_lab_data`.
+For a faster pass, run `pytest -m "not e2e"`.
 
-The quality helper covers Ruff and Black across `helios/`, `tests/`,
-`dev/ml_lab/`, and the offline walkthrough script, plus mypy across the
-production package and walkthrough script. CI exercises the walkthrough with
-Python's `-S` flag before installing dependencies to preserve its
-standard-library-only import boundary.
+The quality gate runs Ruff and Black over `helios/`, `tests/`, `dev/ml_lab/`
+and the walkthrough script, and mypy over the production package and the
+walkthrough. CI also runs the walkthrough with `python -S` before it installs
+any dependency, which keeps that script standard-library only.
 
-**Packaging note:** `pyproject.toml` supports source-archive and wheel metadata
-construction for inspection, but deliberately does not declare the runtime
-dependency set. `pip install .` by itself is not a supported installation path;
-use the pinned development requirements above for repository validation.
+`pip install .` installs no runtime dependencies: `pyproject.toml` builds
+source and wheel metadata only. Use the pinned `requirements-dev.txt` above.
 
-## Runtime boundary
+## Running the services
 
-The three service entry points are published for architectural inspection.
-Running them requires operator-supplied infrastructure and artifacts that are
-outside this reference release:
+Each service has a production entry point and needs infrastructure you supply.
+Configuration flows through `helios/config.py`; the variables are listed in
+[`.env.example`](.env.example).
 
-- The data pipeline requires PostgreSQL with an existing Helios-compatible
-  foundational schema plus provider credentials. The public Alembic chain
-  contains incremental production migrations, not the missing baseline schema.
-- The prediction service requires trained artifacts under `MODEL_DIR`
-  (default `./models/`) and corresponding `model_registry` rows.
-- The trading service is intentionally excluded from the basic setup path.
-  `TRADING_ENABLED=false` disables new entries only; it is **not** a global
-  process kill switch, and exit monitoring can remain active. Do not start that
-  service unless you have reviewed the execution path and intend to operate it.
+| Service       | Start                                    | Needs                                                                               |
+| :------------ | :--------------------------------------- | :---------------------------------------------------------------------------------- |
+| Data pipeline | `python -m helios.orchestrator.rpc_main` | PostgreSQL with the Helios base schema, and RPC provider credentials                |
+| Prediction    | `python -m helios.prediction.main`       | Trained models in `MODEL_DIR` (default `./models/`) and their `model_registry` rows |
+| Trading       | `python -m helios.trading.main`          | The same database, RPC access and a dedicated wallet                                |
 
-**Prediction-service note:** no trained models ship with this repository
-(see *What is withheld*), so `helios.prediction.main` fails its artifact
-preflight by design — it expects model artifacts under `MODEL_DIR`
-(default `./models/`) and registered entries in the `model_registry`
-table. The service code is published as reference architecture; supply
-your own artifacts to run it.
+The Alembic chain holds the incremental production migrations and expects the
+base schema to exist already. Without models, the prediction service stops at
+its artifact preflight.
 
-For a shorter test pass:
-
-```bash
-pytest -m "not e2e"
-```
+> [!WARNING]
+> `TRADING_ENABLED=false` stops new entries, while exit monitoring can keep
+> running. Review the whole execution path before you start the trading
+> service.
 
 ## License
 
-Apache-2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Security policy:
-[`SECURITY.md`](SECURITY.md). Contributions: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Apache-2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+Security: [`SECURITY.md`](SECURITY.md) · Contributing:
+[`CONTRIBUTING.md`](CONTRIBUTING.md) · Citation: [`CITATION.cff`](CITATION.cff)

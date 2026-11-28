@@ -4,13 +4,13 @@ alias: "squirrel market click shield cattle gas"
 kind: note
 title: "ML Lab Workspace README"
 created: 2026-04-06
-updated: 2026-08-03
+updated: 2026-11-28
 summary: "Entry point for the repo-native ML lab control plane."
 ---
 
 > **In this distribution:** the research data layer (datasets, run/model
-> artifacts, catalog registries) is withheld — see "What is withheld" in the
-> repository README. Spec-tree validation commands referenced below (e.g.
+> artifacts, catalog registries) is withheld — see "Included and withheld" in
+> the repository README. Spec-tree validation commands referenced below (e.g.
 > `scripts/validate_specs.py`) cross-check materialized dataset manifests
 > and fail-closed without that layer; the same boundary shows up in the test
 > suite as `requires_private_ml_lab_data` skips.

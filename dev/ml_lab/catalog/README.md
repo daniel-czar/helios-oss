@@ -3,7 +3,7 @@ id: a900da51a92ee1f9
 kind: index
 title: "ML Lab Catalog"
 created: 2026-05-31
-updated: 2026-08-03
+updated: 2026-11-28
 doc_status: final
 canon_status: current
 alias: "poverty almost nerve false unlock wish"
@@ -14,8 +14,8 @@ alias: "poverty almost nerve false unlock wish"
 > data layer because they pin concrete private artifacts by hash and review
 > provenance. Commands that require those surfaces fail closed here. Public
 > documentation names semantic evidence roles without publishing private
-> filenames, local paths, run identifiers, or row-level artifacts. See "What
-> is withheld" in the repository README.
+> filenames, local paths, run identifiers, or row-level artifacts. See
+> "Included and withheld" in the repository README.
 
 
 # ML Lab Catalog
