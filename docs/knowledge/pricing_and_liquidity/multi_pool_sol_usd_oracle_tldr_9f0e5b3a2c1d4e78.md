@@ -84,16 +84,19 @@ Every pipeline cycle:
 2. `MultiPoolOracleStage` filters to committee members, enforces freshness,
    resolves SOL/direct-USD orientation, and aggregates a canary price.
 3. `PriceOracle.update_canary(price, ts, confidence, pools_used)` stores the
-   result as the canary: the in-memory SOL/USD value in `PriceOracle` that
-   the live best-effort read path uses.
+   result as the canary: the in-memory SOL/USD value in the pipeline's
+   `PriceOracle` that the pipeline's own best-effort reads use.
 
 Every ops loop, `rpc_pipeline_orchestrator` reads the canary through
 `PriceOracle.get_canary_with_confidence()` and persists
 `sol_usd_oracle_price`, `sol_usd_oracle_timestamp`,
 `sol_usd_oracle_confidence` and `sol_usd_oracle_pools_used`.
 
-Live trading reads `PriceOracle.get_best_effort_sol_usd()`, which uses the
-canary path only. CoinGecko is not part of the live best-effort decision path.
+Live trading reads `PriceOracle.get_best_effort_sol_usd()` in its own
+process: it reads the committee pools' latest `pool_timeseries` rows and
+recomputes the price with the same `compute_sol_usd_oracle` rules
+(`helios/pricing/sol_usd_committee.py`). CoinGecko is not part of the live
+best-effort decision path.
 
 ## Verify
 
@@ -135,7 +138,8 @@ chosen USD1 lane, fixed to `AQAGYQsdU853WAKhXM79CgNdoyhrRwXvYHX6qrDyC1FS`.
 ## References
 
 - `helios/constants.py`
+- `helios/pricing/sol_usd_committee.py`
 - `helios/orchestrator/pipeline/stages/multi_pool_oracle_stage.py`
 - `helios/orchestrator/rpc_pipeline_orchestrator.py`
 - `helios/trading/price_oracle.py`
-- `docs/knowledge/4d7a9f2c6e3b1580_kb_sol_usd_price_feed.md`
+- [SOL/USD Price Feed](sol_usd_price_feed_4d7a9f2c6e3b1580.md)

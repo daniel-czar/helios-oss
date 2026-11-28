@@ -39,7 +39,7 @@ the "stripped-back Textual" style: Textual is the chassis, not the cockpit.
 It provides the hard terminal infrastructure, and Helios stays in charge of
 the product surface.
 
-**In this distribution:** `deploy/` is not included.
+> **In this distribution:** `deploy/` and `tests/observability/` are not included.
 
 ## What it is
 

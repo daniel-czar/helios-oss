@@ -80,7 +80,7 @@ without overclaiming actor identity:
 | H6-H15 | Mid Toxic Trail | Middle-distance trail; still useful for structure, weaker as standalone evidence. |
 | H16-H30 | Deep Toxic Trail | Deep path evidence; needs corroboration before strong claims. |
 | H31-H45 | Far Toxic Trail | Far path evidence near the traversal cap; useful for graph shape and terminal discovery. |
-| H45 cap | Trail Limit | Builder cap reached; absence beyond this point is unknown, not proof of termination. |
+| H45 cap | Trail Limit | The builder run's `--max-hops` limit reached; absence beyond this point is unknown, not proof of termination. |
 
 Node labels can combine role and hop band, for example:
 `Toxic-linked wallet - Deep Toxic Trail - h22`.

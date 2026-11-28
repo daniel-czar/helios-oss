@@ -124,6 +124,10 @@ The dense 15 s SQL should keep the semantics consistent:
 - If it is absent, mark fallback values from `pool_timeseries` as
   fallback/state-derived, not as equivalent closed-window aggregates.
 
+The current SQL in `helios/database/dense_15s_frame.py` does this for swaps
+and volume, but takes unique traders from `pool_timeseries` first:
+`COALESCE(ptx.unique_traders_15s, v.unique_traders, 0)`.
+
 The practical rule:
 
 ```text
@@ -175,7 +179,8 @@ split by source:
 - rows where `volume_window_present = true`
 - rows where `unique_traders_15s_source = volume_windows_15s.unique_traders`
 - rows where `unique_traders_15s_source = pool_timeseries.unique_traders_15s`
-- rows where `swap_count_source != unique_traders_15s_source`
+- rows where `swap_count_source = volume_windows_15s` and
+  `unique_traders_15s_source = pool_timeseries.unique_traders_15s`
 
 If the model uses `unique_traders_15s`, the training set should either use
 `volume_windows_15s.unique_traders` consistently, or explicitly encode

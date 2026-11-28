@@ -77,7 +77,8 @@ amount is used to compute `volume_usd`.
 **Leg detection** is mint-only. Given `(base_mint, quote_mint)`:
 
 - neither mint in `_BASE_CURRENCY_MINTS` → no leg (memecoin×memecoin);
-- both mints in `_BASE_CURRENCY_MINTS` → ambiguous *dual-base* pool → no leg;
+- one stable mint and WSOL → the stable mint is the leg;
+- two stable mints → ambiguous *dual-base* pool → no leg;
 - exactly one mint in `_BASE_CURRENCY_MINTS` → the leg is that mint, with
   side `"base"` or `"quote"` accordingly.
 
@@ -122,8 +123,8 @@ It:
 1. calls `_detect_base_currency_side(base_mint, quote_mint)` to find
    `(mint, side)`, where `side ∈ {"base","quote"}` and
    `mint ∈ {USDC, USDT, USD1, WSOL}`;
-2. returns `None` if there is no leg or the pool is an ambiguous dual-base
-   pool;
+2. returns `None` if there is no leg or both sides are stable mints (for a
+   stable/WSOL pool it takes the stable leg);
 3. applies the direction-aware amount selection above to choose
    `amount_raw`;
 4. sets `decimals = 6` for stables, `9` for WSOL;
@@ -148,7 +149,7 @@ if leg is not None:
         amount_ui = Decimal(leg.amount_raw) / Decimal(10 ** leg.decimals)
         volume_usd = amount_ui
     elif leg.mint == WSOL_MINT_ADDRESS:
-        sol_price = self._sol_prices.get_price(s.timestamp)
+        sol_price = await self._sol_usd_provider.get(s.timestamp)
         if sol_price is not None:
             amount_ui = Decimal(leg.amount_raw) / Decimal(10 ** leg.decimals)
             volume_usd = amount_ui * sol_price
@@ -178,12 +179,8 @@ leg semantics as the per-swap aggregation.
 
 `VolumeCollector._calculate_usd_value` (`helios/collectors/volume_collector.py`):
 
-1. Optionally computes `price_from_reserves` (reserve-based) and
-   `ratio_price` (output/input UI) for `price_per_token`.
-2. Selects `chosen_price = price_from_reserves or ratio_price`, purely for
-   `price_per_token`.
-3. Calls `select_base_currency_leg(...)` to obtain the leg.
-4. Computes USD volume:
+1. Calls `select_base_currency_leg(...)` to obtain the leg.
+2. Computes USD volume:
 
    ```python
    leg = select_base_currency_leg(
@@ -202,12 +199,23 @@ leg semantics as the per-swap aggregation.
            usd = await self.price_oracle.lamports_to_usd(leg.amount_raw)
    ```
 
-5. Stores:
+   `lamports_to_usd` falls back to `SOL_USD_FALLBACK_DISPLAY` when the oracle
+   has no price, so a WSOL leg always gets a USD value.
+
+3. Takes `price_per_token` from `calculate_swap_price(...)`
+   (`helios/utils/swap_pricing.py`).
+4. Stores:
 
    ```python
-   swap.price_per_token = chosen_price
-   swap.volume_usd = usd if usd is not None else Decimal(0)
+   swap.price_per_token = pricing.price
+   if usd is None:
+       self._mark_swap_unpriced(swap, "base_currency_leg_unpriced")
+   else:
+       swap.volume_usd = usd
    ```
+
+   An unpriced swap gets `volume_usd = None` and `is_valid = False`, and
+   `VolumeCalculator.process_swap` skips it.
 
 For any pool that passes the filter and uses the same decoded swap data,
 backfill and live therefore compute per-swap USD volume identically, through
@@ -232,6 +240,9 @@ if self._filter_enabled and self._allowed_quotes:
         Empty or missing token addresses are treated as non-allowed, so the
         predicate naturally excludes pools where we do not know one side.
         """
+        if p.is_reference_pool:
+            return True  # oracle/reference pools bypass the XOR rule
+
         t1 = p.token1_address or ""
         t2 = p.token2_address or ""
         in1 = t1 in allowed
@@ -258,17 +269,18 @@ With `ALLOWED_MONITOR_QUOTE_TOKENS = {USDC, WSOL, USD1}`:
 | MEME / WSOL | `PRIX / WSOL` | F | T | T | yes | WSOL on quote side. |
 | WSOL / MEME | `WSOL / VINE` | T | F | T | yes | WSOL on base side. |
 | MEME / MEME | `FREDWICK7 / Omanyte` | F | F | F | no | Memecoin×memecoin; out of scope forever. |
-| USDC / WSOL | `USDC / WSOL` | T | T | F | no | Dual-base pool; currently excluded. |
+| USDC / WSOL | `USDC / WSOL` | T | T | F | no | Dual-base pool; excluded unless flagged `is_reference_pool` (SOL/USD oracle committee). |
 | USDC / USDT | `USDC / USDT` | T | F | T | yes | Dual-stable. USDT is not in the allow-list, so the filter passes the pool; the leg helper finds no leg. |
 | Unknown / USDC | `RANDOM / USDC` | F | T | T | yes | Treated as memecoin×stable. |
 | Unknown / Unknown | `RANDOM / RANDOM2` | F | F | F | no | No base-currency leg. |
 
 ## Pitfalls
 
-- **Dual-base pools get no leg by design.** The leg helper returns "no leg"
-  for dual-base pools such as USDC/WSOL and USDC/USDT. The XOR filter
-  excludes USDC/WSOL, whose two sides are both on the allow-list; USDC/USDT
-  passes the filter under the default allow-list but contributes no leg.
+- **Stable-stable pools get no leg by design.** The leg helper returns "no
+  leg" for pools such as USDC/USDT, and takes the stable leg of a stable/WSOL
+  pool such as USDC/WSOL. The XOR filter excludes USDC/WSOL, whose two sides
+  are both on the allow-list; USDC/USDT passes the filter under the default
+  allow-list but contributes no leg.
   By policy, dual-base pools are out of scope for monitoring; under the
   default allow-list the XOR filter enforces this only for USDC/WSOL.
   Such pools are ambiguous for the current strategy: both sides are
@@ -297,10 +309,11 @@ With `ALLOWED_MONITOR_QUOTE_TOKENS = {USDC, WSOL, USD1}`:
   WSOL-quoted volume-leg misclassification.
 - Code:
   - `helios/utils/pricing_leg.py`
+  - `helios/utils/swap_pricing.py`
   - `helios/backfill/orchestrator.py`
   - `helios/collectors/volume_collector.py`
   - `helios/orchestrator/pipeline/stages/pool_fetch_stage.py`
 - Related KBs:
-  - `2d548152c3f74999_kb_RPC Ingestion & Filters.md`
-  - `f361d96a95a74b96_kb_reserve_based_pricing.md`
-  - `575757058c6743ae_kb_unified_price_resolver_and_liquidity.md`
+  - [RPC Ingestion & Filters](../pipeline_and_discovery/rpc_ingestion_and_filters_2d548152c3f74999.md)
+  - [Reserve-Based Pricing](reserve_based_pricing_f361d96a95a74b96.md)
+  - [Unified Price Resolver and Liquidity](unified_price_resolver_and_liquidity_575757058c6743ae.md)

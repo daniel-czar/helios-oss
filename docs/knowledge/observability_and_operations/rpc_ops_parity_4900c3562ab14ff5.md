@@ -72,13 +72,13 @@ snapshot pools (HTTP RPC + DB write).
 ```python
 # Conceptual flow
 all_pools = fetch_from_db()           # e.g., 600 pools
-pools_allowed = apply_quote_filter()   # e.g., 580 pools
-pools_to_snapshot = apply_sampling()   # e.g., 150 pools (sampled)
+pools_monitored = apply_quote_filter() # e.g., 580 pools
+pools_sampled = apply_sampling()       # e.g., 150 pools (sampled)
 
-# WebSocket subscriptions: pools_allowed (all 580)
-# HTTP RPC calls: pools_to_snapshot (only 150)
-# DB writes: pools_to_snapshot (only 150)
-# Timestamp updates: pools_to_snapshot (only 150) ← KEY POINT
+# WebSocket subscriptions: pools_monitored (all 580)
+# HTTP RPC calls: pools_sampled (only 150)
+# DB writes: pools_sampled (only 150)
+# Timestamp updates: pools_sampled (only 150) ← KEY POINT
 ```
 
 **Non-blocking execution.** The Ops Phase runs post-persistence operations
@@ -166,7 +166,7 @@ each. These effects are acceptable during the migration.
 
 - **Wrong pool list for timestamps.** Update `last_collection_ts` only for
   the pools in the persisted `snapshots` list, never for every monitored pool
-  in `pools_allowed`. You cannot force all pools to update their timestamps:
+  in `pools_monitored`. You cannot force all pools to update their timestamps:
   that would violate sampling semantics and reintroduce the database load
   sampling removed.
 - **Blocking the event loop.** A synchronous
@@ -245,8 +245,10 @@ feature flag as a follow-up change.
 - Not distributed: the specification "RPC Operational Parity &
   Observability" and the implementation retro "Retro: RPC Operational
   Parity".
-- Code: `helios/orchestrator/rpc_pipeline_orchestrator.py` (post‑persist Ops
-  Phase in `_run_cycle()`).
+- Code: `helios/orchestrator/pipeline/stages/ops_metrics_stage.py`
+  (`OpsMetricsStage.process`, the post‑persist Ops Phase).
 - Database methods: `helios/database/database_handler.py`; DAL:
-  `helios/database/pipeline.py:961,1100`.
-- Notification helper: `helios/monitoring/monitoring_utils.py:533`.
+  `helios/database/pipeline.py` (`PipelineDataAccess.set_pipeline_state_value`,
+  `PipelineDataAccess.update_pools_last_collection_ts`).
+- Notification helper: `helios/monitoring/monitoring_utils.py`
+  (`send_telegram_notification`).

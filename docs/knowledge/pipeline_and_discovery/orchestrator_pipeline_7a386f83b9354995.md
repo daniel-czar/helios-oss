@@ -60,7 +60,6 @@ Context fields set by the stages it describes:
 - Decimals: `decimals_map`
 - Snapshot: `snapshots`
 - Persistence: (side effects only)
-- Canary: (side effects only)
 - Ops: (side effects only; may increment cycle index via `CycleState`)
 
 On a WS fatal disconnect the orchestrator sets `_ws_fatal` and exits its
@@ -158,14 +157,12 @@ DB writes). After success, schedules the flush for the Volume and
 (optionally) Trader windows. Non-critical: the next cycle retries, and the
 idempotent upsert avoids duplicates.
 
-### CanaryStage (`stages/canary_stage.py`)
+### Canary update
 
-If the reference pool was in this cycle's snapshots, updates the
-PriceOracle SOL/USD canary with orientation-aware logic (WSOL/USDC vs
-USDC/WSOL). Non-critical.
-
-`_build_pipeline` constructs no CanaryStage; `MultiPoolOracleStage` now
-updates the canary.
+The pipeline has no separate canary stage. `MultiPoolOracleStage`
+(`stages/multi_pool_oracle_stage.py`) updates the PriceOracle SOL/USD
+canary through `PriceOracle.update_canary`, and a failed update does not
+fail the stage.
 
 ### OpsMetricsStage (`stages/ops_metrics_stage.py`)
 
@@ -191,6 +188,8 @@ notifications when enabled. Non-critical.
 
 ## Observability
 
+- The exporter adds the prefix `helios_rpc_` to the metric names below (for
+  example `helios_rpc_slot_lag`).
 - Counters: `rpc_snapshots_success_total` (snapshots persisted),
   `rpc_snapshot_errors_total{reason}` (decode/persist errors),
   `rpc_skipped_snapshots_total{status}` (sampling filter), and the DAL's
@@ -229,9 +228,8 @@ notifications when enabled. Non-critical.
 - **Schema.** No DB schema changes, except the optional
   `pipeline_write_meta` side-meta introduced by the DAL work (not
   orchestrator-bound); the timeseries schema is unchanged.
-- **Entry point.** The staged pipeline is the default (`rpc_main.py`).
-  `USE_PIPELINE_ORCHESTRATOR` remains available if a legacy toggle is
-  reintroduced.
+- **Entry point.** `helios/orchestrator/rpc_main.py` starts the staged
+  pipeline. No `USE_PIPELINE_ORCHESTRATOR` toggle exists in the code.
 - **Enrichment.** Volume and trader enrichment runs before persistence; the
   DAL writes timeseries with `collection_method` derived from `WriteContext`,
   per the source-aware DAL.

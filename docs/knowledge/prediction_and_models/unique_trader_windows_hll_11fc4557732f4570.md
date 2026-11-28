@@ -25,9 +25,9 @@ links:
 Helios counts unique traders per pool over two horizons: 15-second
 micro-windows for burstiness and a rolling 24-hour window for sustained
 interest. The counts proxy attention and organic activity, and serve as
-predictive features and operational signals. To keep memory and throughput
-stable at scale, the 24-hour count uses HyperLogLog (HLL) and exact mode has
-safety caps.
+predictive features and operational signals. The collector can compute the
+24-hour count with HyperLogLog (HLL), but `AppConfig` hard-codes HLL off, so
+the count runs in exact mode with a per-window safety cap.
 
 This page covers `UniqueTraderCollector` and how the orchestrator attaches
 the counts. Model features built on them are out of scope.
@@ -41,10 +41,10 @@ the counts. Model features built on them are out of scope.
 
 The 24-hour count has two modes:
 
-- **HLL on (preferred):** one sketch per pool; memory about O(1) in address
+- **HLL on:** one sketch per pool; memory about O(1) in address
   cardinality.
-- **HLL off (fallback):** exact union of the rolling windows and the current
-  window; memory grows with traffic.
+- **HLL off (the mode `AppConfig` sets):** exact union of the rolling windows
+  and the current window; memory grows with traffic.
 
 The 15-second windows stay exact because they are small, precise
 micro-signals; HLL avoids O(N) memory across about 5760 windows per pool per
@@ -68,8 +68,9 @@ day.
 - **24-hour rollup.** HLL on: add the fee payer to the sketch and set
   `unique_traders_24h = len(sketch)`. HLL off: exact union over the rolling
   windows plus the current window.
-- **Persistence.** On an orchestrator trigger, closed 15-second windows are
-  written as aggregate rows (counts, not sets), idempotent through an
+- **Persistence.** When `PERSIST_TRADER_WINDOWS` is true (see
+  Configuration), closed 15-second windows are written on an orchestrator
+  trigger as aggregate rows (counts, not sets), idempotent through an
   in-memory key `(pool_id, window_start)`, in batches with a chunked retry
   fallback; errors are tracked best-effort. With HLL on, persisted windows'
   address sets are then cleared (`addresses_cleared=true`); the sketch keeps
@@ -83,16 +84,16 @@ day.
 
 | Setting | Type | Meaning |
 | :-- | :-- | :-- |
-| `USE_HLL_FOR_24H` | bool | HLL for the 24-hour count (preferred). Default True. |
+| `USE_HLL_FOR_24H` | bool | HLL for the 24-hour count. Hard-coded False in `AppConfig` (`helios/config.py`); no environment variable sets it. |
 | `HLL_ERROR_RATE` | float | HLL relative error, e.g. 0.02; lower costs more memory. |
-| `UNIQUE_TRADER_WINDOW_CAP` | int | Per-window cap when HLL is off; 0 disables it. |
-| `PERSIST_TRADER_WINDOWS` | bool | Persist 15-second trader windows (count rows, not raw sets). Default False. |
+| `UNIQUE_TRADER_WINDOW_CAP` | int | Per-window cap when HLL is off; 0 disables it. Default 2000. |
+| `PERSIST_TRADER_WINDOWS` | bool | Persist 15-second trader windows (count rows, not raw sets). Hard-coded False in `AppConfig`; no environment variable sets it. |
 | `MEMORY_THRESHOLD_MB` | int | Warn when internal structures exceed this rough memory estimate. |
 
 ## Pitfalls
 
-- With HLL off, caps reduce 24-hour accuracy under sustained overflow; use
-  HLL unless you are debugging exactness.
+- With HLL off, caps reduce 24-hour accuracy under sustained overflow;
+  turning HLL on means changing `AppConfig`.
 - Rotation and pruning rely on local time alignment; use a monotonic time
   source.
 - Persistence retries in chunks. The idempotency set prevents duplicates,
@@ -103,7 +104,7 @@ day.
 ## References
 
 - Collector: `helios/collectors/unique_trader_collector.py`
-- Orchestrator attachment: `helios/orchestrator/rpc_pipeline_orchestrator.py`
-  (snapshot assembly)
+- Orchestrator attachment: `helios/orchestrator/pipeline/stages/persistence_stage.py`
+  (`PersistenceStage.process`)
 - Related proto: not distributed
 - Ingestion overview: @doc[2d548152c3f74999]

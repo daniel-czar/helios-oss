@@ -111,7 +111,7 @@ bootstrap, pipeline, sweep, compare, and quality-gate sequence.
   frame manifests.
 - For gated-policy optimization, start from
   `dev/ml_lab/context/policy-search-optimizer_3b5498f2d33fd492.md`, which
-  outlines the intended reusable policy-search runner contract.
+  proposes a reusable policy-search runner. The runner is not built.
 - For fallback paths after promising-but-not-actionable strategy results,
   start from
   `dev/ml_lab/context/worst-case-strategy-resolution-playbook_f2e2f4d452013b02.md`.

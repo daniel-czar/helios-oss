@@ -123,12 +123,12 @@ python -m helios.validation.main \
   --minutes 30
 ```
 
-The harness sets these environment variables automatically:
+The harness sets `VALIDATION_HARNESS_MODE=true` automatically. It records
+these flags in the report but does not set them; each defaults to `false`:
 
-- `VALIDATION_HARNESS_MODE=true`
-- `SKIP_PREDICTION_TIME_WINDOW=true`
-- `SKIP_LIQUIDITY_FRESHNESS_CHECK=true`
-- `SKIP_PRICE_FRESHNESS_CHECK=true`
+- `SKIP_PREDICTION_TIME_WINDOW`
+- `SKIP_LIQUIDITY_FRESHNESS_CHECK`
+- `SKIP_PRICE_FRESHNESS_CHECK`
 
 ## Expected output
 
@@ -156,7 +156,7 @@ The run succeeds when:
 - AC-1 through AC-3 pass in the validation criteria;
 - some buy signals are generated (unless you are intentionally testing poor
   pools);
-- rejection reasons are sensible (e.g. `below_ml_threshold`,
+- rejection reasons are sensible (e.g. `prediction_set_reject`,
   `insufficient_liquidity`).
 
 Review the JSON report for detailed results:
@@ -175,7 +175,7 @@ jq '.phase_validations[] | select(.passed==false)' reports/validation_*.json
 | `Database URL appears to be production!` | Use a test database URL, not production. |
 | `Pool not found in DB` errors | Check that the Helius API key is valid and has credits. |
 | `No predictions generated` | Verify that model artifacts exist in the `MODEL_DIR` path. |
-| All trades rejected as `stale_liquidity_data` | Validation harness mode is not activated; check the config. |
+| All trades rejected as `stale_liquidity_data` | `SKIP_LIQUIDITY_FRESHNESS_CHECK` is not `true`; check the config. |
 | `psycopg2.OperationalError` | The test database is not accessible; check the connection string. |
 
 For detailed troubleshooting, run in debug mode:
@@ -200,7 +200,7 @@ After a successful run:
 After a failed run:
 
 1. Review the phase validations to identify which phase failed.
-2. Check `rejection_reasons` for unexpected patterns.
+2. Check `rejection_breakdown` in the JSON report for unexpected patterns.
 3. Examine the logs at DEBUG level for the root cause.
 4. Fix the issues and re-run validation.
 5. Do not deploy until validation passes.

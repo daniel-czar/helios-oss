@@ -9,7 +9,7 @@ subsystem: research_backfill_and_validation
 doc_role: concept
 canon_status: current
 doc_status: final
-summary: "Multi-AMM historical backfill service: supports Raydium V4/CPMM/CLMM, Meteora DAMM v2, Pumpswap; configurable rate limiting; SOL/USD historical price cache."
+summary: "Multi-AMM historical backfill service: supports Raydium V4/CPMM/CLMM, Meteora DAMM v2, Pumpswap; configurable rate limiting; SOL/USD prices from the sol_usd_historical table."
 tags: [backfill, ml, training, multi-amm, rate-limiting]
 projects: [project_helios]
 code_paths:
@@ -22,8 +22,8 @@ The historical backfill service decodes past swaps for operator-selected
 pools and writes them to the database as 15-second snapshots, volume windows
 and parsed swaps. It supports all 5 DEX types (Raydium V4, Raydium CPMM,
 Raydium CLMM, Meteora DAMM v2 and Pumpswap) and has configurable RPC rate
-limiting to stay within Helius tier limits. A SOL/USD historical price cache
-loads automatically from CoinGecko during a run. The service is implemented
+limiting to stay within Helius tier limits. SOL/USD prices come from the
+`sol_usd_historical` table through `HistoricalSOLUSDProvider`. The service is implemented
 and validated; see [Validation](#validation).
 
 ## Before a production run
@@ -78,7 +78,7 @@ Price derivation has two tiers:
 
 | File | Description |
 | :-- | :-- |
-| `helios/backfill/decoders/vault_delta_base.py` | Base class with shared vault-delta parsing logic (~165 lines) |
+| `helios/backfill/decoders/vault_delta_base.py` | Base class with shared vault-delta parsing logic |
 | `helios/backfill/decoders/pumpswap.py` | Pumpswap decoder (program: `pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA`) |
 | `helios/backfill/decoders/raydium_cpmm.py` | CPMM decoder (program: `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`) |
 | `helios/backfill/decoders/raydium_clmm.py` | CLMM decoder (program: `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`) |
@@ -88,7 +88,8 @@ Price derivation has two tiers:
 | `helios/backfill/registry.py` | Decoder registry with `make_decoder()` factory |
 | `helios/backfill/orchestrator.py` | Main orchestrator with rate limiting, pool context resolution |
 | `helios/backfill/main.py` | CLI entrypoint with dry-run support |
-| `helios/backfill/sol_usd_cache.py` | CoinGecko SOL/USD price cache |
+| `helios/backfill/historical_sol_usd_provider.py` | SOL/USD price lookup backed by the `sol_usd_historical` table |
+| `helios/backfill/sol_usd_cache.py` | CoinGecko SOL/USD price cache (no module in `helios/` imports it) |
 | `helios/backfill/__init__.py` | Package marker |
 | `helios/backfill/decoders/__init__.py` | Package marker |
 
@@ -98,15 +99,12 @@ selection corpus are withheld from this reference release.
 
 ## Rate limiting
 
-The two settings were first added to `helios/config.py` as:
+`BackfillOrchestrator` reads two environment variables:
+`BACKFILL_MAX_CONCURRENT_RPC` (default 25) and `BACKFILL_RPC_DELAY_MS`
+(default 25). The attributes of the same names in `helios/config.py` are
+fixed constants that the backfill does not read.
 
-```python
-# Backfill RPC throttling (Developer tier-safe defaults)
-self.BACKFILL_MAX_CONCURRENT_RPC = self._get_int_env_value("BACKFILL_MAX_CONCURRENT_RPC", 25)
-self.BACKFILL_RPC_DELAY_MS = self._get_int_env_value("BACKFILL_RPC_DELAY_MS", 25)
-```
-
-Despite the comment, the 25/25 defaults produced 429s on the Developer tier in
+The 25/25 defaults produced 429s on the Developer tier in
 a dry run (see [Validation](#validation)). The recommended per-tier settings:
 
 | Tier | Cost | Helius rate limit | `BACKFILL_MAX_CONCURRENT_RPC` | `BACKFILL_RPC_DELAY_MS` | Effective rate | Full backfill |
@@ -124,10 +122,16 @@ is 75,000 `getTransaction` calls.
 The pool CSV:
 
 ```csv
-pool_address,creation_time,exit_multiple,dex_type
-<pool-address-alpha>,2025-01-01T00:00:00Z,2.5,pumpswap
-<pool-address-beta>,2025-01-02T00:00:00Z,3.2,raydium_cpmm
+pool_address,dex_type,t_inception_utc
+<pool-address-alpha>,pumpswap,2025-01-01T00:00:00Z
+<pool-address-beta>,raydium_cpmm,2025-01-02T00:00:00Z
 ```
+
+The orchestrator reads only `pool_address`, `dex_type` and the inception time.
+It takes the inception time from the first non-empty column among
+`t_inception_utc`, `inception_time`, `inception_time_utc`, `inception`,
+`approx_inception`, `created_time`, `created_time_utc`, `creation_time` and
+`creation_time_utc`. Other columns are ignored.
 
 Valid `dex_type` values: `raydium_v4`, `raydium_cpmm`, `raydium_clmm`,
 `meteora`, `pumpswap`.
@@ -164,11 +168,13 @@ python -m helios.backfill.main \
 | :-- | :-- | :-- |
 | `--csv` | (required) | Path to operator-selected pool CSV |
 | `--dry-run` | false | Validate without persisting |
-| `--run-id` | auto | Provenance tag for this run |
+| `--run-id` | none | Provenance tag for this run; rows carry an empty run id without it |
 | `--minutes` | 45 | Window duration to backfill per pool |
 | `--concurrency` | 25 | Pool-level parallelism |
-| `--api-key` | (from env) | Helius API key |
-| `--rpc-url` | mainnet | Helius RPC endpoint |
+| `--incremental-window-flush` / `--no-incremental-window-flush` | on | Persist closed 15-second windows and timeseries rows during the run (recommended for `--minutes` above 1440) |
+| `--window-flush-batch-size` | 500 | Rows per incremental flush |
+| `--api-key` | empty | Helius API key (optional if the RPC URL carries it) |
+| `--rpc-url` | `https://mainnet.helius-rpc.com` | Helius RPC endpoint |
 
 ## Data flow and persistence
 
@@ -184,15 +190,17 @@ Every write carries provenance through `WriteContext`:
 WriteContext(
     source=DataSource.BACKFILL,
     backfill_run_id="backfill_2025_11_27",
-    price_provenance="COINGECKO_HOURLY",
+    price_provenance="BITQUERY_DEX",
     lp_parsing_status="SWAP_ONLY"
 )
 ```
 
-The SOL/USD price cache uses the CoinGecko API at hourly granularity and needs
-`COINGECKO_API_KEY`. Before processing, the orchestrator scans the pool
-creation times, determines the date range and fetches the prices. If
-CoinGecko is unavailable, the USD fields are `None`.
+`price_provenance` is `"BITQUERY_DEX"` when the orchestrator has a
+`HistoricalSOLUSDProvider` and `"NONE"` otherwise. The provider reads
+minute-level SOL/USD prices from the `sol_usd_historical` table. Before
+processing, the orchestrator prefetches the price range for the pool window.
+Without a provider, or without a price for a swap, the SOL-leg USD fields are
+`None`.
 
 ## USD volume and liquidity
 

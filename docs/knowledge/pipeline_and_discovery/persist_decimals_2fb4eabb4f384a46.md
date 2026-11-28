@@ -25,15 +25,16 @@ fields.
 
 ## How it works
 
-1. The orchestrator reads current decimals with
+1. `DecimalsStage` reads current decimals with
    `get_token_decimals_batch(addresses)`.
 2. It resolves missing ones with batched `getMultipleAccounts`
-   (encoding=jsonParsed) and caches them in memory.
+   (encoding=jsonParsed) through `DecimalsCache` and caches them in memory.
 3. It diffs the result against the original DB map. Only mints that were
    NULL or 0 in the database and now have a value above 0 are written.
-4. It writes them with `update_token_decimals_bulk` through
-   `asyncio.to_thread`, so the write does not block the 15s cadence. A batch
-   holds at most 500 mints; each write logs `DECIMALS_UPSERT count=N`.
+4. It writes them, with the token supply, through
+   `update_token_decimals_and_supply_bulk` in `asyncio.to_thread`, as a
+   background task, so the write does not block the 15s cadence. A batch
+   holds at most 500 mints; each write logs `DECIMALS_SUPPLY_UPSERT count=N`.
 
 `ENABLE_DECIMALS_PERSISTENCE` (bool, default True) guards the write. When it
 is disabled, the runtime still resolves decimals for math but does not write
@@ -46,6 +47,9 @@ them to the database.
    - Returns 0 for NULL/missing decimals.
 
 2) update_token_decimals_bulk(updates: list[tuple[str,int]]) -> int
+   (the decimals-only writer; `DecimalsStage` calls
+   `update_token_decimals_and_supply_bulk`, which has the same WHERE guard
+   plus supply)
    - UPSERT with WHERE guard:
      ```sql
      INSERT INTO tokens (address, decimals)
@@ -65,18 +69,19 @@ helper fetches and counts the RETURNING rows.
 
 ## Optional VolumeCollector hook
 
-The orchestrator path alone is sufficient. As a middle ground, VolumeCollector
-can persist decimals opportunistically: after `_get_decimals(mint)` resolves,
-it enqueues `(mint, dec)` and flushes periodically, at most 500 per flush,
-through the same DAL method off the loop, guarded by
-`ENABLE_DECIMALS_PERSISTENCE`, deduped and sanitised. Pro: faster hydration
-for WS-only windows and skipped samples. Con: an extra writer path, more
-complexity, slightly more DB traffic.
+The stage path alone is sufficient, and it is the only writer in the code.
+`VolumeCollector` has no decimals write hook. The idea was for it to persist
+decimals opportunistically: after `_get_decimals(mint)` resolves, enqueue
+`(mint, dec)` and flush periodically, at most 500 per flush, through the same
+DAL method off the loop, guarded by `ENABLE_DECIMALS_PERSISTENCE`, deduped
+and sanitised. Pro: faster hydration for WS-only windows and skipped
+samples. Con: an extra writer path, more complexity, slightly more DB
+traffic.
 
 ## Troubleshooting
 
 - **No decimals persisted.** Verify `ENABLE_DECIMALS_PERSISTENCE=True` and
-  look for `DECIMALS_UPSERT` logs. Check that the tokens table has the
+  look for `DECIMALS_SUPPLY_UPSERT` logs. Check that the tokens table has the
   `decimals` column, and look for exception logs from the off-loop write.
 - **Permission or role errors.** The pipeline service role needs UPDATE and
   INSERT on `public.tokens`.
@@ -86,5 +91,5 @@ complexity, slightly more DB traffic.
 ## References
 
 - Live schema: the `tokens.decimals` column in the deployed database
-- Orchestrator code: `helios/orchestrator/rpc_pipeline_orchestrator.py`
+- Stage code: `helios/orchestrator/pipeline/stages/decimals_stage.py`
 - DAL implementation: `helios/database/pipeline.py`

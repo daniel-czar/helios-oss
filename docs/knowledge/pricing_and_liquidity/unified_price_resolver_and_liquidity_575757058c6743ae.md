@@ -57,10 +57,14 @@ no USD1-specific price-monitor workaround.
 | `WSOL` | `liquidity_usd = tvl_quote * sol_price` when a fresh canary price is available |
 | anything else | `NULL` |
 
-Unlike the read path, the write path relies on the canonical pool insertion
-invariant that `token1=base` and `token2=quote`. In the live WS1 path, pool
-discovery and persistence enforce that invariant upstream, so direct-USD
-liquidity needs no extra per-DEX branching in `SnapshotStage`.
+With `SNAPSHOT_LIQUIDITY_USE_RESOLVED_QUOTE_MINT` (default true), the write
+path values each pool on its resolved settlement side (`settlement_mint`,
+`settlement_side`, pair-role version 1), converting the reserves into that
+side when it is `token1`. A pool without v1 pair roles gets `NULL`
+`liquidity_usd`; reference pools keep the `token2` path. With the flag off,
+the write path relies on the canonical pool insertion invariant that
+`token1=base` and `token2=quote`, which pool discovery and persistence
+enforce upstream.
 
 ## Data model
 
@@ -75,8 +79,8 @@ liquidity needs no extra per-DEX branching in `SnapshotStage`.
 
 | Setting | Meaning |
 | :-- | :-- |
-| `SOL_QUOTE_FRESHNESS_THRESHOLD` | Optional override for the resolver's live read freshness check. |
-| `LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS` | Default freshness TTL for resolver reads when `SOL_QUOTE_FRESHNESS_THRESHOLD` is absent. |
+| `SOL_QUOTE_FRESHNESS_THRESHOLD` | First config attribute the resolver reads for its freshness TTL; it is missing from `AppConfig`. |
+| `LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS` | Second config attribute the resolver reads; `AppConfig` does not define it either, so resolver reads use a hard-coded 60 s unless the caller passes `freshness_ttl_seconds`. The resolver does not read the constant of this name in `helios/constants.py` (300); the price monitor uses that constant for its own cache. |
 | `ENABLE_TOKEN_TIMESERIES_READ` | Deprecated compatibility residue; it does not change the canonical runtime pricing path. |
 
 ## Failure modes

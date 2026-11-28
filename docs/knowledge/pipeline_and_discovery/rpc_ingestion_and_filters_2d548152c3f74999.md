@@ -31,116 +31,145 @@ Solscan HTTP pipeline is out of scope.
 ## WebSocket (push)
 
 - **Program account updates (Raydium programs).** One programSubscribe per
-  Raydium program ID; emits DiscoveredPool candidates.
-  Code: helios/collectors/pool_discovery.py:67
-- **Program logs: Raydium Initialize2 detection (enhanced discovery).**
-  `logsSubscribe` with `mentions=[RAYDIUM_V4_PROGRAM]`; looks for
-  "initialize2: InitializeInstruction2" in the log text and enqueues the
+  program ID; emits DiscoveredPool candidates.
+  Code: `helios/collectors/pool_discovery.py` (`PoolDiscoveryCollector.start`)
+- **Program logs: pool-creation detection (enhanced discovery).**
+  `logsSubscribe` with `mentions=[program_id]` for each program in the
+  enhanced registry (Raydium V4, Raydium CPMM and PumpSwap by default). For
+  Raydium V4 it looks for "initialize2: InitializeInstruction2" in the log
+  text; the other programs have their own log indicators. It enqueues the
   signatures for validation.
-  Code: helios/collectors/pool_discovery_enhanced.py:63, helios/collectors/pool_discovery_enhanced.py:95
+  Code: `helios/collectors/pool_discovery_enhanced.py`
+  (`EnhancedPoolDiscoveryCollector.__init__`, `.start`)
 - **Logs per pool: transaction counting.** `logsSubscribe` with
   `mentions=[pool_id]`; aggregates tx counts per 15s window.
-  Code: helios/collectors/tx_counter.py:82–83
+  Code: `helios/collectors/tx_counter.py` (`TransactionCounter.add_pool`)
 - **Logs per pool: unique traders.** `logsSubscribe` with
-  `mentions=[pool_id]`; keeps `ray_log` entries that indicate a swap,
-  fetches the transaction for the fee payer, and aggregates unique traders
-  per 15s and 24h. See @doc[11fc4557732f4570] for HLL vs exact mode, caps
-  and persistence semantics.
-  Code: helios/collectors/unique_trader_collector.py:101–118
+  `mentions=[pool_id]`; keeps `ray_log` entries that indicate a swap
+  (other programs qualify by vault balance deltas), fetches the transaction
+  for the fee payer, and aggregates unique traders per 15s and 24h. See
+  @doc[11fc4557732f4570] for HLL vs exact mode, caps and persistence
+  semantics.
+  Code: `helios/collectors/unique_trader_collector.py`
+  (`UniqueTraderCollector.add_pool`, `._on_log`)
 - **Logs per pool: volume.** `logsSubscribe` with `mentions=[pool_id]`;
   parses swap instructions and logs, computes USD volumes and aggregates
   15s/24h windows.
-  Code: helios/collectors/volume_collector.py:60, helios/collectors/volume_collector.py:98–110
+  Code: `helios/collectors/volume_collector.py` (`VolumeCollector.add_pool`,
+  `._on_log_received`)
 
 `WsClient` implements the `programSubscribe` and `logsSubscribe` wrappers;
 both support `commitment` and `mentions`/`filters`.
-Code: helios/providers/ws_client.py:172–219, helios/providers/ws_client.py:220–280
+Code: `helios/providers/ws_client.py` (`WsClient.subscribe_program`,
+`WsClient.subscribe_logs`)
 
 ## HTTP JSON-RPC (poll)
 
 - **Pool state and vault balances (snapshotter, every 15s).**
   `getMultipleAccounts([pool_state, base_vault, quote_vault], encoding=base64, commitment=finalized)`;
   decodes reserves and computes price and TVL.
-  Code: helios/collectors/pool_snapshotter.py:46–74, helios/collectors/pool_snapshotter.py:86–122
+  Code: `helios/collectors/pool_snapshotter.py` (`PoolSnapshotter.tick`,
+  `PoolSnapshotter.tick_with_prefetched`)
 - **Vault addresses from pool state (context build).**
   `getAccountInfo(pool_id, encoding=base64)`, then parses the pool state for
   the vaults.
-  Code: helios/orchestrator/rpc_pipeline_orchestrator.py:324–333
+  Code: `helios/orchestrator/pipeline/stages/snapshot_stage.py`
+  (`SnapshotStage._build_pool_contexts`)
 - **Mint decimals backfill (jsonParsed).**
   `getMultipleAccounts(mints, encoding=jsonParsed)`; extracts
-  `parsed.info.decimals` and caches it. Before building contexts, the
-  orchestrator fetches missing mint decimals with batched
+  `parsed.info.decimals` and caches it. Before building contexts,
+  `DecimalsStage` fetches missing mint decimals with batched
   `getMultipleAccounts(..., encoding=jsonParsed)`.
-  Code: helios/orchestrator/rpc_pipeline_orchestrator.py:559–617
+  Code: `helios/orchestrator/state/decimals_cache.py`
+  (`DecimalsCache.fill_missing`, `DecimalsCache._fetch_batch`)
 - **Transaction fetch for traders and volume.**
   `getTransaction(signature, encoding=jsonParsed, commitment=finalized)`
   extracts the fee payer and enriches swap details.
-  Code: helios/collectors/unique_trader_collector.py:126–143; helios/collectors/volume_collector.py (uses parser + tx if needed)
+  Code: `helios/providers/shared_get_transaction_service.py`, called from
+  `UniqueTraderCollector._process_batch` and `VolumeCollector._process_batch`
 - **Slot tracking and timing.** `getSlot(processed/finalized)`,
   `getRecentPerformanceSamples(1)`, `getBlockTime(slot)` (fallback
   `getBlock`).
-  Code: helios/providers/slot_tracker.py:33–76, helios/providers/slot_tracker.py:78–117; also cited as slot_tracker.py:51–76, 96–117
+  Code: `helios/providers/slot_tracker.py` (`SlotTracker.initialize`,
+  `SlotTracker.update_sync_state`, `SlotTracker.get_slot_time`)
 
 The HTTP client is `RpcClient`, built on `aiohttp`, with retries and
 backoff.
-Code: helios/providers/rpc_client.py:73–163, 191–238, 240–257
+Code: `helios/providers/rpc_client.py` (`RpcClient._rpc`)
 
-The Helius Enhanced API endpoints are scaffolded but not used by the RPC
-collectors (kept for future optimisations such as batch parsed
-transactions); avoid assuming its availability at runtime without an API
+The Helius Enhanced API client (`HeliusClient`) is not used by the RPC
+collectors. Other parts of the code call it, for example the scam gate and
+trade recovery. Avoid assuming its availability at runtime without an API
 key.
-Code: helios/providers/helius_client.py:109–160, 189–236
+Code: `helios/providers/helius_client.py` (`HeliusClient`)
 
 ## Filters
 
 ### Program filters (Raydium)
 
-Defaults live in `constants.py`: the Raydium program IDs
-(`RAYDIUM_PROGRAM_IDS_DEFAULT`) and `RAYDIUM_V4_PROGRAM_DEFAULT`. AppConfig
-parses overrides from the env: `RAYDIUM_PROGRAM_IDS_RAW` and
-`RAYDIUM_V4_PROGRAM`. To monitor another Raydium program, set
-`RAYDIUM_PROGRAM_IDS_RAW`; basic discovery then subscribes over WS to that
-program's accounts.
-Code: helios/constants.py:204–239; helios/config.py:498–544 (parsing helpers around program IDs)
+The program IDs are constants in `helios/constants.py`
+(`RAYDIUM_V4_PROGRAM_DEFAULT`, `RAYDIUM_CLMM_PROGRAM_DEFAULT`,
+`RAYDIUM_CPMM_PROGRAM_DEFAULT`, and the Meteora, PumpSwap and Orca
+equivalents). No env variable overrides them. The orchestrator builds the
+basic-discovery program list from the per-AMM flags `ENABLE_DISCOVERY_*`
+(all default false) through `RpcPipelineOrchestrator._validate_and_append_program`.
+The enhanced registry comes from `ENABLE_ENHANCED_DISCOVERY_*`: Raydium V4,
+Raydium CPMM and PumpSwap default to true; Raydium CLMM and Meteora DAMM v2
+default to false. To monitor another program, enable its flag. Basic
+discovery then subscribes over WS to that program's accounts.
+Code: `helios/config.py` (`ENABLE_DISCOVERY_RAYDIUM_V4`,
+`ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4`)
 
 - Basic discovery: programSubscribe per program in the allow-list.
-  Code: helios/collectors/pool_discovery.py:67–79
-- Enhanced discovery: logsSubscribe with `mentions=[RAYDIUM_V4_PROGRAM]` and
-  the log content filter (`InitializeInstruction2`).
-  Code: helios/collectors/pool_discovery_enhanced.py:63–67, 95–101
+  Code: `helios/collectors/pool_discovery.py` (`PoolDiscoveryCollector.start`)
+- Enhanced discovery: logsSubscribe with `mentions=[program_id]` per
+  registered program and a per-program log content filter (for Raydium V4,
+  `InitializeInstruction2`).
+  Code: `helios/collectors/pool_discovery_enhanced.py`
+  (`EnhancedPoolDiscoveryCollector.__init__`, `.start`)
 
 ### Quote mint allow-list (ADR‑103)
 
 The default is `ALLOWED_MONITOR_QUOTE_TOKENS_DEFAULT = [USDC, WSOL, USD1]`.
 AppConfig reads `MONITOR_ONLY_ALLOWED_QUOTES` (default True) and
 `ALLOWED_MONITOR_QUOTE_TOKENS`, parsed from a CSV env value.
-Code: helios/constants.py:240–260; helios/config.py:410–433
+Code: `helios/constants.py` (`ALLOWED_MONITOR_QUOTE_TOKENS_DEFAULT`);
+`helios/config.py` (`MONITOR_ONLY_ALLOWED_QUOTES`)
 
 `PoolFetchStage` keeps only pools where **exactly one** of `token1_address`
 or `token2_address` is in `ALLOWED_MONITOR_QUOTE_TOKENS` (memecoin↔base-
-currency pools), excluding memecoin↔memecoin and base↔base pairs. Keeping
+currency pools), excluding memecoin↔memecoin and base↔base pairs. Reference
+pools always pass this filter. Keeping
 `MONITOR_ONLY_ALLOWED_QUOTES=true` (the default) with the default
 `ALLOWED_MONITOR_QUOTE_TOKENS` restricts monitoring to pools with one
 base-currency side (USDC/WSOL/USD1) and one non-base token.
-Code: helios/orchestrator/pipeline/stages/pool_fetch_stage.py; also cited as helios/orchestrator/rpc_pipeline_orchestrator.py:287–295
+Code: `helios/orchestrator/pipeline/stages/pool_fetch_stage.py`
+(`PoolFetchStage.process`, inner `_is_eligible`)
 
 ### Log content filters
 
 - **Unique traders** require `ray_log` entries, consider swap log types
-  only, and exclude system addresses if configured.
-  Code: helios/collectors/unique_trader_collector.py:112–118, 158–177
+  only, and exclude system addresses if configured. Programs in
+  `VAULT_DELTA_UNIQUE_TRADER_PROGRAMS` qualify by vault balance deltas.
+  Code: `helios/collectors/unique_trader_collector.py`
+  (`UniqueTraderCollector._should_queue_notification`, `._is_supported_swap`)
 - **Enhanced discovery** looks for "initialize2: InitializeInstruction2" in
-  program logs to detect the pool creation transaction.
-  Code: helios/collectors/pool_discovery_enhanced.py:95–101
+  program logs to detect the Raydium V4 pool creation transaction.
+  Code: `helios/collectors/pool_discovery_enhanced.py`
+  (`EnhancedPoolDiscoveryCollector.__init__`)
 - **Volume** qualifies likely swaps by instruction and log parsing, and may
   align to on-chain time if enabled.
-  Code: helios/collectors/volume_collector.py:1–110 (subscribe/enqueue), and calculators in `volume_calculator.py`
+  Code: `helios/collectors/volume_collector.py`
+  (`VolumeCollector._queue_potential_swap`), and calculators in
+  `volume_calculator.py`
 
 ### DB-backed filters and enrichment
 
 Decimals come from the DB (`tokens.decimals`) first, with an on-chain
 `jsonParsed` fallback for missing mints.
-Code: helios/orchestrator/rpc_pipeline_orchestrator.py:536–557, 559–617
+Code: `helios/orchestrator/pipeline/stages/decimals_stage.py`
+(`DecimalsStage`), `helios/orchestrator/state/decimals_cache.py`
+(`DecimalsCache.fill_missing`)
 
 ### Age gating
 
@@ -178,12 +207,15 @@ decides whether a newly discovered pool becomes ACTIVE for monitoring.
 
 - **Startup.** The orchestrator wires the clients and collectors, starts
   the WS connection and schedule, then runs 15-s cycles.
-  Code: helios/orchestrator/rpc_pipeline_orchestrator.py:104–174 (wiring at 120, 141–174)
+  Code: `helios/orchestrator/rpc_pipeline_orchestrator.py`
+  (`RpcPipelineOrchestrator.__init__`, `.start`, `.run`)
 - **Discovery.** Basic discovery (WS programSubscribe) enqueues pool
   candidates on account updates for allowed programs. Enhanced discovery
   (WS logsSubscribe and the Initialize2 filter) enqueues tx signatures for
   validation, with optional auto-insert to `pools`.
-  Code: helios/collectors/pool_discovery.py:67–79; helios/collectors/pool_discovery_enhanced.py:63–101, 178–199
+  Code: `helios/collectors/pool_discovery.py` (`PoolDiscoveryCollector.start`);
+  `helios/collectors/pool_discovery_enhanced.py`
+  (`EnhancedPoolDiscoveryCollector.start`, `._on_log`, `._enqueue`)
 - **Per-pool subscriptions.** TxCounter (WS) produces `tx_count_15s`;
   UniqueTraderCollector (WS + HTTP getTransaction) produces
   `unique_traders_15s/24h`; VolumeCollector (WS + HTTP getTransaction +
@@ -192,7 +224,9 @@ decides whether a newly discovered pool becomes ACTIVE for monitoring.
 - **Snapshotting (polling).** Every 15s the orchestrator prefetches and/or
   calls `getMultipleAccounts` to read the pool state and vaults, computes
   prices and TVL, merges the per-pool WS aggregates and persists to the DB.
-  Code: helios/collectors/pool_snapshotter.py:86–122; merge points at helios/orchestrator/rpc_pipeline_orchestrator.py:426–445
+  Code: `helios/collectors/pool_snapshotter.py` (`PoolSnapshotter.tick`);
+  merge points in `helios/orchestrator/pipeline/stages/persistence_stage.py`
+  (`PersistenceStage.process`)
 
 ## Fifteen-second snapshot windows
 
@@ -201,13 +235,16 @@ window boundaries are enforced as follows.
 
 - **Scheduling and boundary alignment.** The orchestrator aligns cycles to
   the next 15-second boundary, defined by
-  `HeliusRPC.PIPELINE_INTERVAL_SECONDS`, via `_sleep_until_boundary(...)`.
-  Code: helios/orchestrator/rpc_pipeline_orchestrator.py:649–656; cycle usage at helios/orchestrator/rpc_pipeline_orchestrator.py:183, 202
+  `HeliusRPC.PIPELINE_INTERVAL_SECONDS`, via `seconds_until_next_boundary(...)`.
+  Code: `helios/orchestrator/rpc_pipeline_orchestrator.py`
+  (`RpcPipelineOrchestrator.run`)
 - **Transaction counts (strict windowing).** `TransactionCounter` rotates
   15-second buckets internally on wall-clock boundaries (same interval). On
-  each rotation it enqueues the completed buckets; the orchestrator drains
+  each rotation it enqueues the completed buckets; `TxDrainStage` drains
   them at the start of the cycle and aggregates per-pool `tx_count_15s`.
-  Code: rotation: helios/collectors/tx_counter.py:121–145; drain: helios/orchestrator/rpc_pipeline_orchestrator.py:246–264; attach: 421–423
+  Code: rotation: `helios/collectors/tx_counter.py`
+  (`TransactionCounter._rotate_buckets`); drain:
+  `helios/orchestrator/pipeline/stages/tx_drain_stage.py` (`TxDrainStage`)
 - **Unique traders and volume (windows anchored to tx timestamps).** Both
   collectors keep a `current_15s_window` whose start is aligned to the
   nearest 15-second boundary from each transaction's (block) timestamp. A
@@ -215,12 +252,18 @@ window boundaries are enforced as follows.
   - Unique traders: `_update_15s(...)` aligns with `_align_to_15s` and
     aggregates fee payers for the window; `get_trader_counts(pool_id)`
     returns the counts on demand, and they are attached to snapshots.
-    Code: align/rotate: helios/collectors/unique_trader_collector.py:178–205; read counts: 328–334; attach: helios/orchestrator/rpc_pipeline_orchestrator.py:439–445
+    Code: align/rotate: `helios/collectors/unique_trader_collector.py`
+    (`UniqueTraderCollector._update_15s`, `._align_to_15s`); read counts:
+    `UniqueTraderCollector.get_trader_counts`; attach:
+    `PersistenceStage.process`
   - Volume: `VolumeCalculator` aligns 15-second windows via
     `_align_to_15s(current_time)`; `get_pool_volumes(...)` returns a pool's
     current 15s and 24h aggregates, which the orchestrator attaches to
     snapshots.
-    Code: align/rotate: helios/calculators/volume_calculator.py:24–56 (also cited as calculators/volume_calculator.py:14–56); read: helios/collectors/volume_collector.py:508–517; attach: helios/orchestrator/rpc_pipeline_orchestrator.py:426–438
+    Code: align/rotate: `helios/calculators/volume_calculator.py`
+    (`VolumeCalculator._update_15s_window`, `._align_to_15s`); read:
+    `helios/collectors/volume_collector.py` (`VolumeCollector.get_pool_volumes`);
+    attach: `PersistenceStage.process`
   - Because swaps or transactions in the new window drive the rotation for
     these two, their "current 15s" values reflect the active window at
     snapshot time (typically just after the boundary). `tx_count_15s`
@@ -232,13 +275,15 @@ window boundaries are enforced as follows.
   the state (vault reserves, price, tvl), `tx_count_15s`,
   `volume_15s_usd`/`buy`/`sell`, `unique_traders_15s` and 24h rollups where
   applicable. They are written in a single batch to `pool_timeseries`. When
-  both `tx_counter` and `VolumeCollector` provide a count, the
-  orchestrator uses `max(...)` to avoid a lower count (435–436).
-  Code: attach volume/traders: helios/orchestrator/rpc_pipeline_orchestrator.py:426–445; persist: 447–459
+  both `tx_counter` and `VolumeCollector` provide a count,
+  `PersistenceStage` uses `max(...)` to avoid a lower count.
+  Code: `helios/orchestrator/pipeline/stages/persistence_stage.py`
+  (`PersistenceStage.process`)
 - **Optional alignment refinement.** The volume window anchor can align to
   on-chain `blockTime` (`VOLUME_ALIGN_TO_BLOCKTIME=true`) to reduce drift
   against the unique trader windows.
-  Code: helios/collectors/volume_collector.py:33–47
+  Code: `helios/collectors/volume_collector.py` (`VolumeCollector`,
+  `VOLUME_ALIGN_TO_BLOCKTIME`)
 
 ## Pitfalls
 
@@ -246,7 +291,7 @@ window boundaries are enforced as follows.
   export only overall aggregates to Prometheus (as per spec).
 - **Reconnects.** WS disconnects auto-resubscribe; make sure `WsClient`
   tracks the desired subscriptions so they survive reconnects.
-  Code: helios/providers/ws_client.py:262–279
+  Code: `helios/providers/ws_client.py` (`WsClient._run_reconnect_loop`)
 - **Unique trader spikes.** Check the WS logs for `ray_log` frequency and
   fetch the transactions for fee payer analysis (the UniqueTraderCollector
   path).

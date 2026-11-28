@@ -303,14 +303,14 @@ global ceiling.
 The executor routes on `SWAP_PROVIDER`:
 
 ```python
-# In JupiterExecutor.buy() and sell()
+# In JupiterExecutor.buy() and sell(), via _execute_direct_buy() / _execute_direct_sell()
 if self.config.SWAP_PROVIDER == "direct":
     if not program_id:
         raise ConfigurationError("Direct swap requires program_id")
-    if not self._is_supported_direct_swap_amm(program_id):
+    if not self._direct.is_supported(program_id):
         raise UnsupportedAMMError(f"AMM {program_id} not supported")
     
-    return await self._execute_direct_swap(...)
+    return await self._direct.execute(...)
 else:
     # Use existing Jupiter flow
     return await self._execute_swap(...)
@@ -422,11 +422,14 @@ verified constants from `discriminator_verification_*.json` files.
 ### Code
 
 - Module: `helios/trading/direct_swap/`
-- Tests: `tests/trading/direct_swap/` (61 tests including comprehensive discriminator validation)
-  - `test_math.py` - 20 tests for constant-product AMM math
-  - `test_registry.py` - 9 tests for builder registration and AMM labeling
-  - `test_builders.py` - 5 tests for instruction construction
-  - `test_discriminators.py` - 14 tests for discriminator validation and drift detection
+- Tests: `tests/trading/direct_swap/` (139 tests collected by `pytest --collect-only`, including comprehensive discriminator validation)
+  - `test_math.py` - 21 tests for constant-product AMM math
+  - `test_swap_registry.py` - 9 tests for builder registration and AMM labeling
+  - `test_builders.py` - 7 tests for instruction construction
+  - `test_builder_branches.py` - 30 tests for builder branch cases
+  - `test_discriminators.py` - 17 tests for discriminator validation and drift detection
+  - `test_state_fetcher.py` - 26 tests for pool-state fetching
+  - `test_monitoring.py` - 16 tests for direct-swap metrics
   - `test_executor_integration.py` - 9 tests for JupiterExecutor integration
   - `test_executor_attempt_threading.py` - 4 tests for Jito attempt parameter threading
 - Config: `helios/config.py` (search for `DIRECT_SWAP_`)

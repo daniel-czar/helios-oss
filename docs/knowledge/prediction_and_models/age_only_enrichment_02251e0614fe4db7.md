@@ -124,16 +124,19 @@ Code anchors:
 
 - `ENABLE_LIFECYCLE_PROCESSOR=true` runs lifecycle and exclusions.
 - `EXCLUDE_ESTABLISHED_POOLS=true` demotes ACTIVE + established pools.
-- Age classifier controls: `TOKEN_AGE_THRESHOLD_DAYS`,
-  `MAX_TOKEN_AGE_FETCH_PAGES`, `TOKEN_AGE_*_MINT_POSITION`,
-  `TOKEN_AGE_GATING_ENABLED`.
+- Age classifier controls: `TOKEN_AGE_THRESHOLD_DAYS` (7),
+  `MAX_TOKEN_AGE_FETCH_PAGES` (2) and `TOKEN_AGE_*_MINT_POSITION` are
+  constants hard-coded in `AppConfig`; `TOKEN_AGE_GATING_ENABLED` is read
+  from the environment (default `true`). With it `false`, discovery sets each
+  verified pool `ACTIVE` directly, outside lifecycle.
 - Phase 2 cutover flag: `TOKEN_AGE_USE_RESOLVED_RISK_MINT` (default `true`).
 
 ### Monitoring
 
 - Metrics: `helios_token_age_classification_total{classification}`, plus
   lifecycle logs for exclusions.
-- Suggested (optional): `helios_token_age_enrichment_total{action="flag_set"}`.
+- No metric counts the flag being set; each one logs
+  `Age-only enrichment: set potentially_established=true (OLD)`.
 
 ### Validation SQL
 
@@ -154,7 +157,7 @@ WHERE potentially_established = true;
 | Symptom | Action |
 | :-- | :-- |
 | Flag set but no demotion | Check that lifecycle is enabled and the exclusion flag is true. |
-| Over-exclusion | Raise `TOKEN_AGE_THRESHOLD_DAYS`; review the logs. |
+| Over-exclusion | Raise `TOKEN_AGE_THRESHOLD_DAYS` in `AppConfig`; review the logs. |
 | An inverted WSOL/stable pool was excluded while running with `TOKEN_AGE_USE_RESOLVED_RISK_MINT=false` | That is the legacy parser-base behavior. Return to the default resolved-mint posture once the bounded investigation is complete. |
 | SUSPICIOUS false positives | Expected: label-only, no status action by design. |
 

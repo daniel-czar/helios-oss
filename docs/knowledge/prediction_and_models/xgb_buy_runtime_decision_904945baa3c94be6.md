@@ -14,7 +14,6 @@ tags: [xgb, frontier, runtime, threshold, gate]
 projects: [project_helios]
 code_paths:
   - helios/prediction/
-  - models/
 links:
   - rel: superseded_by
     id: cb98a884e28b374d

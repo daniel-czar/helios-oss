@@ -265,8 +265,12 @@ Do not assume probability outputs are calibrated to live market prevalence.
 .venv/bin/ruff check dev/ml_lab tests/ml_lab tests/integration
 .venv/bin/black --check dev/ml_lab tests/ml_lab tests/integration
 .venv/bin/mypy dev/ml_lab
-.venv/bin/pytest -q tests/ml_lab tests/integration/test_ml_lab_bootstrap_smoke.py tests/integration/test_ml_lab_reference_pipeline_smoke.py
+.venv/bin/pytest -q tests/ml_lab
 ```
+
+`tests/ml_lab/test_freeze_dataset.py` covers the bootstrap chain and
+`tests/ml_lab/test_reference_pipelines.py` executes the reference pipelines
+on a synthetic fixture.
 
 ## Cold-start acceptance tasks
 

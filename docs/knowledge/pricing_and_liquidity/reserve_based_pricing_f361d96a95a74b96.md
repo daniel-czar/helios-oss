@@ -28,7 +28,7 @@ the swap's own output and input amounts. The flag applies only to the volume
 tracking path (`VolumeCollector`) and only to `price_per_token`: trading
 decisions and prediction features do not change, and USD volume comes from a
 separate mint-aware base-currency leg helper, documented in
-`f3a6c8579acf4067_kb_mint_aware_volume_leg_and_quote_filter.md`.
+[Mint-Aware Volume Leg](mint_aware_volume_leg_f3a6c8579acf4067.md).
 
 The flag is off by default (`VOLUME_PRICE_FROM_RESERVES=False`), which keeps
 the legacy ratio-based behaviour.
@@ -40,8 +40,9 @@ beyond reserve extraction.
 
 The historical ratio price, output UI amount over input UI amount
 (`output_ui / input_ui`), is noisy when a swap suffers slippage. Raydium
-`ray_log` exposes post-swap reserves, `pool_coin_after` (base) and
-`pool_pc_after` (quote), which give a more stable instantaneous price. The
+`ray_log` exposes reserves, `pool_coin_after` (base) and `pool_pc_after`
+(quote), which give a more stable instantaneous price; for V4 these turned
+out to be pre-swap values. The
 flag was added as an opt-in that falls back to the ratio price when reserves
 are missing.
 
@@ -52,17 +53,22 @@ part, for example CPMM, CLMM, Meteora and Pump.fun, and Raydium V4 after the
 
 ## How it works
 
-`RayLogParser` parses the reserves from `ray_log` and they are propagated into
-the `SwapTransaction` fields `pool_coin_after` (base) and `pool_pc_after`
-(quote). `VolumeCollector._calculate_usd_value` then chooses the price:
+The collector reads post-swap reserves from `meta.postTokenBalances` by vault
+pubkey (`VOLUME_RESERVES_FROM_POSTTOKENBALANCES`, default true), otherwise
+from `ray_log` through `RayLogParser`, into the `SwapTransaction` fields
+`pool_coin_after` (base) and `pool_pc_after` (quote).
+`VolumeCollector._calculate_usd_value` then chooses the price through
+`calculate_swap_price` (`helios/utils/swap_pricing.py`):
 
 1. If `config.VOLUME_PRICE_FROM_RESERVES` is true and both reserves are
    greater than 0, it uses the reserves price.
-2. Otherwise, when the output token is the quote and `input_ui > 0`, it uses
-   the ratio price. The ratio price is valid only when the output is the
-   quote.
-3. When both prices exist and diverge by more than 10%, it logs a warning as a
-   sanity check.
+2. Otherwise it uses the ratio price, quote per base from the swap's input
+   and output amounts in either direction. When the base-currency leg is
+   below `VOLUME_RATIO_PRICE_MIN_USD` (default 1, stable leg) or
+   `VOLUME_RATIO_PRICE_MIN_SOL` (default 0.01, WSOL leg), it falls back to
+   the reserves price, if any.
+3. When no ratio price can be formed, it falls back to the reserves price, if
+   any.
 
 The chosen price sets `price_per_token` and any derived metric that relies on
 it. It does not decide which leg is converted to USD: the mint-aware helper
@@ -88,16 +94,14 @@ To enable reserve-based pricing, validate it in staging, then set
 ## Pitfalls
 
 - **Zero or missing reserves.** The collector falls back to the ratio price,
-  which is correct only when the output token is the quote.
+  which it drops for dust-sized swaps (see step 2 above).
 - **Decimal extremes.** Mind the scaling when `db` and `dq` differ widely, for
   example 0 against 18.
-- **Divergent prices.** A difference above 10% triggers the warning;
-  investigate decoder alignment or slippage.
 - **Raydium variants.** Older and newer Raydium formats can differ. The code
   uses defensive `getattr` calls and the offsets covered in the code evidence.
 
 ## References
 
 - Specification, implementation plan and code evidence: not distributed.
-- Code: `helios/collectors/volume_collector.py`, `helios/parsers/ray_log.py`,
-  `helios/schemas/volume.py`
+- Code: `helios/collectors/volume_collector.py`, `helios/utils/swap_pricing.py`,
+  `helios/parsers/ray_log.py`, `helios/schemas/volume.py`

@@ -119,7 +119,7 @@ joined with `predictions_outbox.pending_tx_sig` and `open_positions`:
   `clear_claims_and_mark_failed`); expired no-signature intents are marked
   failed.
 
-**Schema** (`scripts/migrations/versions/303de0c61002_add_multi_currency_trading_support.py`):
+**Schema** (`scripts/migrations/versions/303de0c61002_fixed_multi_currency_trading_support.py`):
 
 - `capital_reservations` with `status = {PENDING, COMMITTED, ROLLED_BACK}` and
   a **partial unique index** on `(prediction_pool_address) WHERE status = 'PENDING'`;
@@ -237,12 +237,13 @@ topping up SOL; a failed balance read also halts the worker and is recorded
 as `system_halt_total{reason="FEE_BUFFER_CHECK_ERROR"}`, not
 `FEE_BUFFER_BREACH`.
 
-**Rebalancing** (`TradingWorker._check_and_rebalance`) adjusts the SOL/USDC
-allocation towards `TARGET_SOL_ALLOCATION_PCT`, subject to drift and
+**Rebalancing** (`TradingWorker._check_and_rebalance`) adjusts the SOL/stable
+allocation (the stable bucket is USDC plus USD1 when `ENABLE_USD1_SETTLEMENT`
+is on, the default) towards `TARGET_SOL_ALLOCATION_PCT`, subject to drift and
 self-stranding guards. It runs every `REBALANCE_CHECK_INTERVAL_SECONDS`:
 
-- It computes NAV in USD from a strict fresh SOL/USDC wallet snapshot plus
-  the price oracle. Without a fresh snapshot, it logs and skips rather than
+- It computes NAV in USD from a strict fresh SOL and stable-rail wallet
+  snapshot plus the price oracle. Without a fresh snapshot, it logs and skips rather than
   use stale cached balances.
 - If drift from `TARGET_SOL_ALLOCATION_PCT` exceeds
   `REBALANCE_DRIFT_THRESHOLD_PCT` and NAV is above a minimum, it executes at
@@ -288,7 +289,8 @@ reads.
 
 ## FX and fee logging
 
-The executor (`helios/trading/executor.py`) returns a `TradeReceipt` with
+The executor (`helios/trading/executor/` package; `TradeReceipt` is defined in
+`executor/types.py`) returns a `TradeReceipt` with
 `tx_sig`, `price_usd`, `qty_in`, `qty_out`, `fee_lamports`, `input_mint`,
 `output_mint`, `slippage_bps`, `slot` and `block_time`. For SOL-quoted routes,
 upstream logic can add `fx_rate` and `fx_estimated` to the receipt.

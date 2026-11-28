@@ -239,7 +239,7 @@ helios/
 scripts/migrations/versions/
 ├── reaper_20251126.py           # Reaper provenance columns  
 ├── labels_20251208.py           # Label columns
-└── coordinated_20251208.py      # Coordinated kill provenance columns
+└── coordinated_provenance_20251208.py  # Coordinated kill provenance columns
 ```
 
 As of 2025-12-09 all migrations were applied (revision

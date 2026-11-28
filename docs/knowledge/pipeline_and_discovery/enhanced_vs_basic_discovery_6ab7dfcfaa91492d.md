@@ -56,11 +56,15 @@ stays discoverable through the Basic path.
 
 | AMM | Enhanced flag | Log marker and parser | Default |
 | :-- | :-- | :-- | :-- |
-| Raydium V4 | `ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4` | Initialize2, the Raydium AMM pool-creation instruction ("initialize2: InitializeInstruction2") | Enabled when `POOL_DISCOVERY_ENABLE` is true |
+| Raydium V4 | `ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4` | Initialize2, the Raydium AMM pool-creation instruction ("initialize2: InitializeInstruction2") | Enabled |
 | Raydium CLMM | `ENABLE_ENHANCED_DISCOVERY_RAYDIUM_CLMM` | `Instruction: CreatePool`, CLMM init parser | Disabled |
-| Raydium CPMM | `ENABLE_ENHANCED_DISCOVERY_RAYDIUM_CPMM` | A CPMM `liquidity:...` line, CPMM init parser | Disabled |
+| Raydium CPMM | `ENABLE_ENHANCED_DISCOVERY_RAYDIUM_CPMM` | A CPMM `liquidity:...` line, CPMM init parser | Enabled |
 | Meteora DAMM v2 | `ENABLE_ENHANCED_DISCOVERY_METEORA_DAMM_V2` | `InitializePool*/MigrationDammV2`, pool-state decode | Disabled |
-| Pump.fun AMM | `ENABLE_ENHANCED_DISCOVERY_PUMPSWAP_AMM` | `Instruction: CreatePool` | Disabled |
+| Pump.fun AMM | `ENABLE_ENHANCED_DISCOVERY_PUMPSWAP_AMM` | `Instruction: CreatePool` | Enabled |
+
+The Enhanced collector starts only when `POOL_DISCOVERY_ENABLE` is true
+(the default for the Helius pipeline) and at least one of these flags is on.
+Each Basic flag, `ENABLE_DISCOVERY_<AMM>`, defaults to false.
 
 ## Core differences
 
@@ -107,7 +111,8 @@ stays discoverable through the Basic path.
 - **Enhanced parser drift.** Program upgrades or layout changes can break
   init parsers; add strict validation and tests.
 - **Duplicate subscriptions.** Avoid enabling both Enhanced and Basic for
-  the same AMM without dedup safeguards; the orchestrator warns for Raydium V4.
+  the same AMM without dedup safeguards; the orchestrator warns for Raydium
+  V4, CLMM, CPMM and Pump.fun AMM.
 - **Downstream expectations.** Keep token age gating in the background and
   non-blocking.
 

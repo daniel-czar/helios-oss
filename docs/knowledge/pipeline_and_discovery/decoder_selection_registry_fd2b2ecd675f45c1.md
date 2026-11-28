@@ -23,8 +23,7 @@ as Raydium V4 AMM or CLMM. A per-pool probe cache stops repeated failed
 decodes, AMM layout offsets live in one place, vault classification is
 Token-2022-safe, and the snapshot logic stays decoder-agnostic.
 
-Out of scope: detailed CLMM layout offsets (to be added via evidence) and
-non-Raydium DEXs.
+Out of scope: detailed per-AMM layout offsets.
 
 ## Why route by program ID
 
@@ -43,11 +42,12 @@ first-class support in classification and parsing.
 
 Each entry maps a program ID to a decoder spec (simplified):
 
-`program_id → { kind: "AMM"|"CLMM", state_decoder, layout?, orientation? }`
+`program_id → { kind: "AMM"|"CPMM"|"CLMM", state_decoder, layout }`
 
-- `kind` is the decoder family used for price and TVL: "AMM" or "CLMM".
-- `orientation` is an optional hint for protocols with flipped base/quote
-  conventions. It exists as a placeholder and is not used yet.
+- `kind` is the decoder family used for price and TVL: "AMM", "CPMM" or
+  "CLMM".
+- `layout` is the offsets spec for the concentrated-liquidity decoders
+  (Raydium CLMM and Orca Whirlpool); it is `None` for the others.
 
 Routing:
 
@@ -58,26 +58,29 @@ Routing:
 4. Derive `PoolContext.kind` from the registry. Contexts are built only for
    decodable pools, and the downstream snapshot logic stays agnostic.
 
-For example, a pool whose program_id matches `RAYDIUM_V4_PROGRAM` goes to the
+For example, a pool whose program_id matches `RAYDIUM_V4_PROGRAM_DEFAULT` goes to the
 AMM decoder; its vaults decode, SUPPORTED is cached, context.kind="AMM", and
 its snapshots are persisted.
 
 ## Where it lives
 
-- **Orchestrator** (`rpc_pipeline_orchestrator.py`):
-  - `_decoder_registry` maps `config.RAYDIUM_V4_PROGRAM` to AMM and
-    `config.RAYDIUM_CLMM_PROGRAM` to CLMM (layout optional for CLMM), with
-    `orientation="standard"` placeholders.
-  - `_probe_cache` stores `{status: SUPPORTED|UNSUPPORTED, ts}`; the TTL is
-    `DECODER_PROBE_TTL_SECONDS` (default 1800).
-  - `_decode_vaults(rec)` checks the probe cache, fetches the base64 pool
+- **Snapshot stage** (`helios/orchestrator/pipeline/stages/snapshot_stage.py`,
+  `SnapshotStage`):
+  - `_decoder_registry` maps the program ID constants to decoders:
+    `RAYDIUM_V4_PROGRAM_DEFAULT` (AMM), `RAYDIUM_CPMM_PROGRAM_DEFAULT`
+    (CPMM), `RAYDIUM_CLMM_PROGRAM_DEFAULT` (CLMM),
+    `METEORA_DAMM_V2_PROGRAM_DEFAULT` and `PUMPSWAP_AMM_PROGRAM_DEFAULT`
+    (AMM), and `ORCA_WHIRLPOOL_PROGRAM_DEFAULT` (CLMM).
+  - `_probe_cache` is a `DecoderProbeCache` that stores
+    `{status: SUPPORTED|UNSUPPORTED, ts}`; the orchestrator builds it with
+    the TTL `DECODER_PROBE_TTL_SECONDS` (default 1800).
+  - `_build_pool_contexts` checks the probe cache, fetches the base64 pool
     state, routes to the decoder by registry and caches the result.
 - **Decoders:**
   - AMM uses `RAYDIUM_AMM_V4_LAYOUT` for the base and quote vaults, the mints
     and the LP mint, and returns a normalised state.
-  - CLMM exposes `base_vault`/`quote_vault` and parses sqrt_price when
-    offsets are provided. A pool matching `RAYDIUM_CLMM_PROGRAM` without
-    configured offsets is UNSUPPORTED and cached.
+  - CLMM exposes `base_vault`/`quote_vault` and parses sqrt_price. Without
+    caller-supplied offsets it uses the default `RAYDIUM_CLMM_LAYOUT`.
 - **Snapshotter** (`pool_snapshotter.py`):
   - The vault owner must be in `{TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID}`,
     checked with `is_allowed_vault_owner`.
@@ -88,15 +91,15 @@ its snapshots are persisted.
 ## Pitfalls
 
 - **Missing registry entry.** The pool is skipped and cached UNSUPPORTED;
-  verify the program IDs from config and constants.
+  verify the program IDs against the constants in `helios/constants.py`.
 - **Token-2022 variants.** If the owner is neither Token nor Token-2022,
   classification fails by design; use the diagnostics to confirm
   parsed.type.
-- **CLMM offsets absent.** UNSUPPORTED is expected until offsets are
-  provided.
+- **Decode failure.** A pool whose state does not decode with its
+  decoder's layout is cached UNSUPPORTED for the TTL.
 
 ## References
 
 - Design notes (proto, alignment proto, evidence): not distributed
-- Code: `helios/orchestrator/rpc_pipeline_orchestrator.py`,
+- Code: `helios/orchestrator/pipeline/stages/snapshot_stage.py`,
   `helios/decoders/*`, `helios/collectors/pool_snapshotter.py`

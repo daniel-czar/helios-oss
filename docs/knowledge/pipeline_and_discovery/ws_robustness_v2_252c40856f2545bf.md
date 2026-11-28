@@ -74,6 +74,10 @@ problem, redundant WS connections are the candidate future enhancement.
 3) Metrics update the last-message and last-pong age gauges. A heartbeat
    task crash increments a crash counter and triggers a reconnect.
 
+The WS tuning values are fixed in `helios/config.py` (`WS_HEARTBEAT_INTERVAL`
+30 s, `WS_HEARTBEAT_TIMEOUT` 60 s, jitter 0.2, connection age 24 h, reconnect
+hour 3 UTC). Only `WS_MAX_RECONNECT_ATTEMPTS` reads an env variable.
+
 ### Reconnection
 
 The backoff is `min(base*2^(n-1), max)`, multiplied by
@@ -206,7 +210,8 @@ Concerning patterns:
 - **Config validation.** The app fails fast if
   `WS_HEARTBEAT_TIMEOUT ≤ WS_HEARTBEAT_INTERVAL` or the jitter factor is out
   of bounds. To tune liveness sensitivity, increase
-  `WS_HEARTBEAT_INTERVAL`/`WS_HEARTBEAT_TIMEOUT` (e.g., 45/90).
+  `WS_HEARTBEAT_INTERVAL`/`WS_HEARTBEAT_TIMEOUT` in `helios/config.py`
+  (e.g., 45/90).
 - **Heartbeat false positives.** If `ws_heartbeat_failures_total` rises but
   the connection looks stable, increase `WS_HEARTBEAT_TIMEOUT` or look for
   event loop stalls (GC pauses, CPU starvation). Keep the timeout well above

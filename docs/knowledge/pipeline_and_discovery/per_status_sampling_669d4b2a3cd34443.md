@@ -61,8 +61,8 @@ Helius.
 ### The split-list pattern
 
 Pools are split into two lists: one for WebSocket subscriptions (all pools,
-`pools_allowed`) and one for HTTP RPC snapshots (the sampled subset,
-`pools_to_snapshot`).
+`pools_monitored`) and one for HTTP RPC snapshots (the sampled subset,
+`pools_sampled`).
 
 ```python
 # Traditional approach (expensive):
@@ -72,13 +72,13 @@ for pool in all_pools:
     write_to_db(pool)              # Storage cost - EVERY pool
 
 # Split-List approach (optimized):
-pools_allowed = get_all_pools()
-pools_to_snapshot = apply_sampling_filter(pools_allowed)
+pools_monitored = get_all_pools()
+pools_sampled = apply_sampling_filter(pools_monitored)
 
-for pool in pools_allowed:         # ALL pools
+for pool in pools_monitored:         # ALL pools
     subscribe_websocket(pool)       # Preserves metrics
 
-for pool in pools_to_snapshot:     # SUBSET only
+for pool in pools_sampled:     # SUBSET only
     fetch_state_rpc(pool)          # Reduced by 75-95%
     write_to_db(pool)              # Sparse writes
 ```
@@ -90,7 +90,10 @@ sampling is modulo that index. The reference pool (SOL/USDC, used for USD
 pricing) is never downsampled.
 
 ```python
-def _should_snapshot(pool, cycle_index):
+def should_snapshot(pool, cycle_index):   # SamplingStrategy.should_snapshot
+    # NEVER snapshot:
+    if pool.status == "INACTIVE": return False
+
     # ALWAYS snapshot:
     if pool.status == "ACTIVE": return True
     if pool.is_reference_pool: return True
@@ -146,17 +149,17 @@ Every 15-second cycle:
 1. **Fetch pools** from DB (ACTIVE, EARLY_COOLDOWN, LATE_COOLDOWN)
 2. **Apply quote filter** (USDC, USD1, WSOL allowed)
 3. **Apply sampling filter** ← KEY STEP
-   - Build `pools_to_snapshot` subset using modulo logic
+   - Build `pools_sampled` subset using modulo logic
    - Increment skip counters for metrics
-4. **Subscribe WebSockets** for `pools_allowed` (ALL pools)
-5. **Fetch state** via HTTP RPC for `pools_to_snapshot` only
+4. **Subscribe WebSockets** for `pools_monitored` (ALL pools)
+5. **Fetch state** via HTTP RPC for `pools_sampled` only
 6. **Calculate** prices/liquidity from fetched state
-7. **Write to DB** for `pools_to_snapshot` only (sparse writes)
+7. **Write to DB** for `pools_sampled` only (sparse writes)
 8. **Increment** cycle_index
 9. **Persist** cycle_index every 10 cycles
 
 If the sampling logic crashes, the pipeline falls back safely to sampling
-all pools (line 378); WebSocket subscriptions are unaffected. The
+all pools (`FilterStage.process`); WebSocket subscriptions are unaffected. The
 implementation also reads config defensively (an unparsable
 `SAMPLE_EARLY_EVERY_N` falls back to 4) and ignores metric failures as
 non-critical.
@@ -167,9 +170,9 @@ At shutdown it persists the final cycle_index, then closes connections.
 
 - **New pool lifecycle.** At hour 0 the pool is created and ACTIVE: every
   15s it gets WebSocket events, an HTTP RPC snapshot and a DB write, full
-  resolution for ML models. At hour 1.5 it ages to EARLY_COOLDOWN:
+  resolution for ML models. At 30 minutes it ages to EARLY_COOLDOWN:
   WebSocket events every 15s, a snapshot and DB write every 60s, a 75%
-  reduction in RPC calls and DB rows. At hour 8.5 it matures to
+  reduction in RPC calls and DB rows. At 60 minutes it matures to
   LATE_COOLDOWN: a snapshot and DB write every 300s, a 95% reduction.
 - **Reference pool.** The SOL/USDC pool with status LATE_COOLDOWN and
   is_reference_pool: true still gets a snapshot every cycle, so USD pricing
@@ -188,7 +191,7 @@ At shutdown it persists the final cycle_index, then closes connections.
 **Using the wrong list for subscriptions:**
 ```python
 # WRONG - breaks volume tracking:
-for pool in pools_to_snapshot:  # Should be pools_allowed!
+for pool in pools_sampled:  # Should be pools_monitored!
     await self._tx.add_pool(pool)
 ```
 
@@ -247,9 +250,8 @@ helios_rpc_skipped_snapshots_total{status="ACTIVE"}  # Should be 0
  sum(rate(helios_rpc_snapshots_success_total[1h]))) * 100
 ```
 
-It is working when `helios_rpc_skipped_snapshots_total` increases,
-`CYCLE_SUMMARY` logs show `allowed > sampled`, and LATE pools have
-5-minute timestamp gaps in the database.
+It is working when `helios_rpc_skipped_snapshots_total` increases and LATE
+pools have 5-minute timestamp gaps in the database.
 
 | Symptom | Cause and check |
 | :-- | :-- |
@@ -276,10 +278,11 @@ export SAMPLE_LATE_EVERY_M=1
 
 - **Config:** `helios/config.py`
 - **Metrics:** `helios/orchestrator/metrics.py`
-- **Core logic:** `helios/orchestrator/rpc_pipeline_orchestrator.py`; the
-  split-list pattern and sampling logic are in `_run_cycle()` and
-  `_should_snapshot()`, cycle index persistence in `start()`, `stop()` and
-  the end-of-cycle logic.
+- **Core logic:** the sampling rule is `SamplingStrategy.should_snapshot`
+  in `helios/orchestrator/strategies/sampling_strategy.py`. `FilterStage`
+  (`helios/orchestrator/pipeline/stages/filter_stage.py`) applies it. Cycle
+  index persistence is `CycleState` in
+  `helios/orchestrator/state/cycle_state.py`, advanced by `OpsMetricsStage`.
 - **Database:** `pools.is_reference_pool` (BOOLEAN) and the
   `pipeline_state` key `rpc:cycle_index`. Operational policy is exactly one
   reference pool; the schema does not enforce it.

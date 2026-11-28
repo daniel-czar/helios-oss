@@ -44,7 +44,7 @@ This page records what Helios was doing at the suspension of trading: the
 trading posture, the intended next prediction architecture, the activation
 blockers, and the config and code anchors that together defined the
 canonical runtime. It replaced the current-canon half of the deprecated
-`c151ad3c469820d9_kb_curated_entrypoint.md`. The historical-lineage half,
+curated entry point and keeps that page's id. The historical-lineage half,
 with the prior canon and superseded postures, is in
 [`history_and_superseded_paths/strategy_lineage_ab3ce7d792ba4636.md`](../history_and_superseded_paths/strategy_lineage_ab3ce7d792ba4636.md).
 

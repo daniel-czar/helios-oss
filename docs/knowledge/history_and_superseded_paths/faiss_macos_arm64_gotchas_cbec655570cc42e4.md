@@ -55,7 +55,7 @@ level, not in duplicate detection.
 - **Fix:** call
   `helios.utils.native_runtime.guard_lightgbm_deserialization_after_faiss()`
   before `joblib.load`. It sets `OMP_NUM_THREADS=1`, only on darwin/arm64 with
-  FAISS already imported.
+  FAISS already imported and only when `OMP_NUM_THREADS` is not already set.
 
 ## Guards in this repo
 
@@ -124,4 +124,6 @@ stay in place defensively.
 ## References
 
 - Runtime guard: `helios/utils/native_runtime.py`
-- Regression coverage: `tests/utils/test_native_runtime.py`
+- Regression coverage: `tests/ml_lab/test_faiss_omp_guard.py` and
+  `tests/prediction/test_model_loader.py`. There is no
+  `tests/utils/test_native_runtime.py`.

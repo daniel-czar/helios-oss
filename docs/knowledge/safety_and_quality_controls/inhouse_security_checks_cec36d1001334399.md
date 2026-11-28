@@ -31,9 +31,9 @@ anchors:
 
 Before Helios buys a token, `TokenSafetyChecker` runs Solana-native safety
 checks in place of external providers (TokenSniffer, RugCheck). The checks
-reuse RPC data Helios already fetches and its swap history to detect freeze
-authority, Token-2022 transfer hooks and empirical honeypots, at zero marginal
-cost.
+use the token's mint account, fetched over RPC once per mint and cached, and
+Helios's swap history to detect freeze authority, Token-2022 transfer hooks
+and empirical honeypots, with no external provider cost.
 
 They cover contract-level checks (mint authority, freeze authority, Token-2022
 extensions) and empirical honeypot detection. Behavioral scams such as the
@@ -121,7 +121,7 @@ be tradeable.
 
 | Layer | Component | Checks | Catches |
 | :-- | :-- | :-- | :-- |
-| 1. Behavioral detection | Pool Labeller | Potemkin Pool (same-block coordination), Staircase Scheme (post-inception LP adds), volume manipulation patterns, trader clustering anomalies | Economically sophisticated manipulation where the contract looks clean, found by transaction analysis |
+| 1. Behavioral detection | Pool Labeller and Reaper | Implemented: majority of supply outside the pool, high initial liquidity. The Potemkin Pool (same-block coordination, supply drain) and Staircase Scheme (post-inception LP adds) checks are stubs that leave their labels NULL (@doc[c8a9b2d4e6f74521]). Off by default (`LABELLER_ENABLED=false`). | Economically sophisticated manipulation where the contract looks clean, found by transaction analysis |
 | 2. Contract-level detection | `TokenSafetyChecker` (this page) | Freeze authority presence, Token-2022 transfer hooks, empirical honeypot (no sells observed) | Technically enforced restrictions, from on-chain data (mint-account authorities and extensions, swap history), whatever the behavioral pattern |
 
 ## Detection vectors
@@ -133,8 +133,9 @@ be tradeable.
 | Mint authority | Mint account `mintAuthority` field | Log a warning; do not block |
 | Empirical honeypot | `swap_transactions` table (direction column: 1=sell, 2=buy) | Block the trade if 10+ buys and 0 sells in 30 min |
 
-The mint-account fields come from DecimalsCache, which has already fetched the
-mint account to resolve decimals.
+In the trading worker the mint-account fields come from `MintInfoProvider`,
+which fetches the mint account over RPC (jsonParsed) on first use and caches
+it.
 
 ### Freeze authority
 
@@ -192,17 +193,22 @@ blocking would create excessive false positives.
 ```python
 # Count sells in last 30 minutes
 sell_count = SELECT COUNT(*) FROM swap_transactions 
-             WHERE pool_address = $1 AND direction = 1 
-             AND created_at > NOW() - INTERVAL '30 minutes'
+             WHERE pool_id = $1 AND direction = 1 
+             AND timestamp > NOW() - INTERVAL '30 minutes'
 
 if sell_count == 0:
     # Check if there's meaningful buy activity
     buy_count = SELECT COUNT(*) FROM swap_transactions 
-                WHERE pool_address = $1 AND direction = 2 
-                AND created_at > NOW() - INTERVAL '30 minutes'
+                WHERE pool_id = $1 AND direction = 2 
+                AND timestamp > NOW() - INTERVAL '30 minutes'
     
     is_suspicious = buy_count >= 10  # Configurable threshold
 ```
+
+The check needs live `swap_transactions` rows. The pipeline writes them only
+when `PERSIST_INDIVIDUAL_SWAPS=true` (default `false`) and the pool's
+`pipeline_state` key `swaps:persist_enabled:<pool_id>` is set; otherwise the
+check counts no buys and never fires.
 
 An empirical honeypot is a pool that shows buying but zero sells over an
 observation window, which suggests holders cannot sell. The check is a
@@ -224,13 +230,13 @@ catches most sophisticated attacks anyway.
 ```
 Trading Signal (BUY)
     │
-    ├─► Pool Labeller Check (Layer 1)
-    │       └─► If SCAM label → Skip trade
+    ├─► Pool Labeller → Reaper (Layer 1, before any signal)
+    │       └─► Coordinated kill → pool INACTIVE → no prediction, no signal
     │
     └─► TokenSafetyChecker.check_token_safety() (Layer 2)
             │
             ├─► check_contract_safety(token_mint)
-            │       └─► DecimalsCache.get_mint_info()  [CACHED - no RPC call]
+            │       └─► MintInfoProvider.ensure_mint_info()  [cached; RPC fetch on a miss]
             │               ├─► Parse freezeAuthority
             │               ├─► Parse mintAuthority  
             │               ├─► Parse program (Token vs Token-2022)
@@ -278,20 +284,19 @@ Log lines for the freeze-authority, empirical-honeypot and mint-authority
 cases:
 
 ```
-WARNING - Trade blocked for SKETCHY: freeze_authority_present
+WARNING - Token SKETCHY blocked: freeze_authority_present
 WARNING - Potential honeypot: MNO345 has 47 buys but 0 sells in 30m window
 INFO - Token PQR678 has mint authority (warning only)
 ```
 
 ## Pitfalls
 
-- **DecimalsCache dependency.** The contract check relies on DecimalsCache
-  having fetched the mint account. This should always be true in normal
-  flow, because decimals are fetched during pool processing. Two edge cases
-  miss the cache: a trading signal for a new pool arrives before the
-  pipeline has processed it, or the cache has evicted the mint. In both
-  cases the check fails safe and blocks the trade. Cache misses are logged
-  as warnings; monitor their frequency.
+- **Mint-info dependency.** The contract check needs the mint account.
+  `MintInfoProvider` fetches it over RPC on a cache miss. If the fetch fails
+  or the account is not found, the check fails safe: it treats the mint as
+  having freeze authority, which blocks the trade with
+  `freeze_authority_present` while `BLOCK_ON_FREEZE_AUTHORITY=true`. These
+  misses are logged as warnings; monitor their frequency.
 - **Token-2022 extension formats.** Depending on RPC provider and encoding,
   extensions arrive in one of two formats:
 
@@ -355,10 +360,14 @@ helios/security/
 ```
 
 - Implementation: `helios/security/token_safety_checker.py`
-- Integration: `helios/trading/worker.py` (TradingWorker pre-trade check)
-- Data source: `helios/orchestrator/caches/decimals_cache.py`
-- Swap data: `swap_transactions` table (`direction`, `pool_address`,
-  `created_at`)
+- Integration: `helios/trading/worker.py`
+  (`TradingWorker._initialize_security_checker`) and
+  `helios/trading/entry/screening.py` (`TradeScreener.check_token_security`)
+- Data source: `helios/security/mint_info_provider.py` (`MintInfoProvider`);
+  the checker also accepts `DecimalsCache`
+  (`helios/orchestrator/state/decimals_cache.py`)
+- Swap data: `swap_transactions` table (`direction`, `pool_id`,
+  `timestamp`)
 
 ## References
 

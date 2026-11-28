@@ -129,8 +129,8 @@ Further detail on the trading and prediction surfaces:
    cashback claim path per ADR-167.
 5. Position monitoring drives direct `4x + 6h timeout` exits.
 
-The legacy Solscan runner remains in the repository as fallback and lineage
-material. The Helius/RPC path is the default operational route.
+The legacy Solscan runner is no longer in the code. `helios.orchestrator.rpc_main`
+exits unless `PIPELINE_PROVIDER=helius`, which is the default.
 
 ## Deployment
 

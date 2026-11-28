@@ -176,6 +176,7 @@ artifacts. Only `--dry-run` prevents the database write. It writes:
 
 - `scam_blacklist_serving.csv`
 - `scam_blacklist_provenance.csv`
+- `scam_blacklist_transfer_edges.csv`
 
 With checkpointing enabled, the CSVs refresh on each checkpoint write. The
 CLI also writes a final CSV snapshot from the returned build result. Use the
@@ -292,6 +293,7 @@ The builder starts a live console monitor automatically:
    refreshed local CSV artifacts:
    - `dev/local/scam_blacklist_exports/scam_blacklist_serving.csv`
    - `dev/local/scam_blacklist_exports/scam_blacklist_provenance.csv`
+   - `dev/local/scam_blacklist_exports/scam_blacklist_transfer_edges.csv`
 
    The CSV snapshots refresh from the checkpoint state, so pass
    `--checkpoint-path` whenever you want periodic CSV updates rather than only

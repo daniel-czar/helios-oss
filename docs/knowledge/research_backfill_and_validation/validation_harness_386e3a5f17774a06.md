@@ -46,7 +46,8 @@ Phase 1: BACKFILL (optional)
 
 Phase 2: PREDICTIONS  
 ├─ Direct invocation of PredictionEngine (bypasses workers)
-├─ Generates frontier (T+15m) and exit (T+30m) predictions
+├─ Generates frontier (T+15m) predictions, and exit (T+30m) predictions
+│  only when ENABLE_EXIT_MODEL_PREDICTIONS is true (default false)
 └─ Validates: predictions generated for all eligible pools
 
 Phase 3: TRADING (optional)
@@ -61,8 +62,8 @@ simulating the workers, for determinism and speed.
 ## Bypass flags
 
 Bypass flags switch off time-based guards so that historical data can be
-tested. When `VALIDATION_HARNESS_MODE=true`, the following guards are
-bypassed:
+tested. Each flag below is its own environment variable. The harness does
+not set them; set them in the harness environment to bypass the guard:
 
 | Flag | Location | Effect |
 | :-- | :-- | :-- |
@@ -70,8 +71,11 @@ bypassed:
 | `SKIP_LIQUIDITY_FRESHNESS_CHECK` | `trading/engine.py` | Bypasses the liquidity-data staleness rejection |
 | `SKIP_PRICE_FRESHNESS_CHECK` | `trading/tasks/monitor.py` | Skips price-data freshness validation |
 
-**Safety:** all flags default to `false`; the master flag logs a warning when
-enabled.
+**Safety:** all flags default to `false`. The harness sets
+`VALIDATION_HARNESS_MODE=true` for its process. That flag does not enable the
+three bypasses. It lets the SOL/USD price lookups fall back to
+`SOL_USD_FALLBACK_DISPLAY` (default 200.0) when no canary quote is available.
+The report records the state of all four flags.
 
 ## Usage
 

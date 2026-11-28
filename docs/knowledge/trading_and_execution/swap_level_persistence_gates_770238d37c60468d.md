@@ -45,42 +45,43 @@ publish exact production counts or cohort dates.
 
 | Gate | Where | Default | Effect |
 | :-- | :-- | :-- | :-- |
-| `PERSIST_INDIVIDUAL_SWAPS` | env, `helios/config.py:280-282` | `False` | whether `swap_transactions` writes are attempted at all |
-| `swaps:persist_enabled:<pool_id>` | `pipeline_state` row, checked at `helios/collectors/volume_collector.py:663-699` with a 60s cache | absent (= disabled) | even with the env flag on, swap rows land only for pools opted in with a truthy value |
-| `PERSIST_TRADER_WINDOWS` | **hardcoded** in `helios/config.py:353-355`, not env-driven | `False` | `unique_traders_windows` cannot be written until the hardcode is undone |
+| `PERSIST_INDIVIDUAL_SWAPS` | env, `helios/config.py` (`AppConfig.__init__`) | `False` | whether `swap_transactions` writes are attempted at all |
+| `swaps:persist_enabled:<pool_id>` | `pipeline_state` row, checked in `helios/collectors/volume_collector.py` (`VolumeCollector._is_swap_persist_enabled_for_pool`) with a 60s cache | absent (= disabled) | even with the env flag on, swap rows land only for pools opted in with a truthy value |
+| `PERSIST_TRADER_WINDOWS` | **hardcoded** in `helios/config.py` (`AppConfig.__init__`), not env-driven | `False` | `unique_traders_windows` cannot be written until the hardcode is undone |
 
 ### `swap_transactions` (per-swap rows)
 
-Writer: `helios/collectors/volume_collector.py:576-654` →
-`pipeline.store_swap_transactions(...)` → `helios/database/pipeline.py:1553`
-(`INSERT INTO swap_transactions`).
+Writer: `helios/collectors/volume_collector.py` (`VolumeCollector.flush_persistence`) →
+`pipeline.store_swap_transactions(...)` → `helios/database/pipeline.py`
+(`PipelineDataAccess.store_swap_transactions`, `INSERT INTO swap_transactions`).
 
-The post-2026-01-07 schema has a composite key on
-`(signature, pool_id, slot, timestamp, instruction_index, inner_instruction_index)`
+The post-2026-01-07 schema has a composite unique key on
+`(signature, pool_id, instruction_index, inner_instruction_index)`
 and holds `trader_wallet`, `volume_usd`, `price_per_token`, vault reserve
 snapshots, fee data, direction and instruction type: the fields the research
 notebook needs. The env flag and the per-pool row both gate it.
 
 ### `unique_traders_windows` (15s trader-window rows)
 
-Writer: `helios/orchestrator/pipeline/stages/persistence_stage.py:147` →
-`helios/collectors/unique_trader_collector.py:379`
-(`INSERT INTO unique_traders_windows`).
+Writer: `helios/orchestrator/pipeline/stages/persistence_stage.py` (`PersistenceStage.process`) →
+`helios/collectors/unique_trader_collector.py` (`UniqueTraderCollector.flush_persistence`) →
+`helios/database/pipeline.py` (`PipelineDataAccess.store_trader_windows`,
+`INSERT INTO unique_traders_windows`).
 
 Only `PERSIST_TRADER_WINDOWS=true` gates it; there is **no per-pool gate**.
 Enabling it needs a code change; see [The asymmetry](#the-asymmetry).
 
 ### `pool_traders` (cumulative per-pool, per-trader history)
 
-Writer: the `store_pool_traders` DAL function at
-`helios/database/pipeline.py:1267`. It has no gate; grep finds zero live
+Writer: the `store_pool_traders` DAL function in
+`helios/database/pipeline.py` (`PipelineDataAccess.store_pool_traders`). It has no gate; grep finds zero live
 callers, and only test files reference it.
 
 ## Why the per-pool gate exists
 
 The per-pool gate arrived with the composite-key schema migration. The
-docstring at `helios/collectors/volume_collector.py:668-669` gives the
-rationale:
+docstring of `VolumeCollector._is_swap_persist_enabled_for_pool` in
+`helios/collectors/volume_collector.py` gives the rationale:
 
 > This is a safety gate so enabling `PERSIST_INDIVIDUAL_SWAPS=true` doesn't accidentally enable high-volume writes for every monitored pool.
 
@@ -142,10 +143,10 @@ Path A, plus:
 
 1. Settle the asymmetry: add a per-pool gate to `unique_traders_windows`
    writes, or accept global enablement.
-2. Change `helios/config.py:353-355` to read `PERSIST_TRADER_WINDOWS` from the
-   environment (a one-line change).
+2. Change the `PERSIST_TRADER_WINDOWS` assignment in `helios/config.py`
+   (`AppConfig.__init__`) to read it from the environment (a one-line change).
 3. If you add a per-pool gate, change
-   `helios/orchestrator/pipeline/stages/persistence_stage.py:147` to check a
+   `helios/orchestrator/pipeline/stages/persistence_stage.py` (`PersistenceStage.process`) to check a
    `traders:persist_enabled:<pool_id>` key, analogous to the swap path.
 4. Add `PERSIST_TRADER_WINDOWS=true` to the private deployment inventory.
 5. Confirm that `tests/collectors/test_unique_trader_comprehensive.py`,
@@ -188,5 +189,5 @@ Settle these before changing any flag:
 
 ## References
 
-- Composite-key migration: `helios/database/migrations/`
+- Composite-key migration: `scripts/migrations/versions/swap_tx_event_level_20260107.py`
 - Deployment config: private pipeline-service environment block

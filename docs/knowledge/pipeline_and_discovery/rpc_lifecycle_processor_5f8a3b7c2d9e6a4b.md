@@ -45,9 +45,12 @@ monitoring and troubleshooting. The transition logic itself is in
 | State | Meaning |
 | :-- | :-- |
 | ACTIVE | New pools |
-| EARLY_COOLDOWN | 90+ min old |
-| LATE_COOLDOWN | 8.5+ hr old |
-| INACTIVE | Monitoring stopped |
+| EARLY_COOLDOWN | 30+ min old (`ACTIVE_DURATION_MINUTES`) |
+| LATE_COOLDOWN | 60+ min old (plus `EARLY_COOLDOWN_DURATION_MINUTES`) |
+| INACTIVE | 61+ min old (plus `LATE_COOLDOWN_DURATION_MINUTES`); monitoring stopped |
+
+The three durations are fixed in `helios/config.py` (30, 30 and 1 minutes).
+No env variable changes them.
 
 Reference pools, critical pools such as SOL/USDC used for USD pricing, must
 never transition to INACTIVE.
@@ -59,11 +62,9 @@ Main Thread (asyncio event loop)
 ├── RPC WebSocket handlers (heartbeat critical)
 ├── 15s collection cycles
 └── Spawns: _run_lifecycle_processor task
-    └── Every 60s: asyncio.to_thread(...)
-        └── Worker Thread (blocking allowed)
-            ├── Creates fresh DbCore instance
-            ├── Creates fresh PipelineDataAccess
-            └── Runs process_pool_lifecycle_transitions
+    └── Every LIFECYCLE_INTERVAL_SECONDS (default 60): _run_lifecycle_once
+        └── await process_pool_lifecycle_transitions
+            └── blocking DB calls run through asyncio.to_thread
 ```
 
 Invariants:
@@ -73,10 +74,9 @@ Invariants:
    operations take 100-500ms, so running them in the main 15s loop was
    rejected: on the critical path they would cause timing drift and
    possible cycle skips under high load.
-2. **Database isolation.** Each lifecycle run gets fresh DB connections.
-   Python DB drivers such as psycopg2 are not thread-safe; sharing
-   connections between threads causes segfaults, corrupted results or
-   deadlocks.
+2. **Database access.** Each lifecycle run reuses the orchestrator's
+   `PipelineDataAccess`; `process_pool_lifecycle_transitions` sends its
+   blocking DB calls to worker threads with `asyncio.to_thread`.
 3. **Reference pool safety.** Configured pools never transition, whatever
    their age.
 4. **Atomic updates.** Status changes use conditional WHERE clauses.
@@ -90,24 +90,18 @@ At startup:
    task.
 3. The task runs independently of the 15s collection cycles.
 
-Every 60 seconds:
+Every `LIFECYCLE_INTERVAL_SECONDS` (default 60):
 
-1. **Wake.** The background task wakes from sleep.
-2. **Thread spawn.** It creates a worker thread with `asyncio.to_thread`.
-3. **DB setup.** The worker thread creates a fresh `DbCore` and
-   `PipelineDataAccess`.
-4. **Adapter.** It wraps the DAL in `_LifecycleDbAdapter` for reference pool
-   filtering.
-5. **Transitions.** It calls `process_pool_lifecycle_transitions` with a
+1. **Skip set.** `_run_lifecycle_processor` reads the reference pools from
+   the DB to build the set of addresses to skip.
+2. **Adapter.** `_run_lifecycle_once` wraps the DAL in
+   `_LifecycleDbAdapter` for reference pool filtering.
+3. **Transitions.** It awaits `process_pool_lifecycle_transitions` with a
    timezone-aware datetime.
-6. **Metrics.** It updates the counters, the histogram and the last-success
-   gauge.
-7. **Heartbeat.** It updates `pipeline_state.lifecycle_last_success_timestamp`.
-8. **Sleep.** It returns to its 60s sleep.
+4. **Sleep.** The task sleeps for the interval and repeats.
 
-If the processor crashes, the supervisor retries 3 times with exponential
-backoff, then waits for the next 60s interval. The main RPC collection
-continues unaffected.
+If a run raises, the task logs the error and tries again after the next
+interval. The main RPC collection continues unaffected.
 
 The adapter filters reference pools at the data layer:
 
@@ -115,19 +109,21 @@ The adapter filters reference pools at the data layer:
 class _LifecycleDbAdapter:
     def get_pools_by_status(self, statuses, exclude_reference=False):
         rows = self.pipeline.get_pools_by_status(statuses, exclude_reference=True)
-        # Filter out REFERENCE_PRICE_POOLS
+        # Filter out the skip set (reference pools)
         return [r for r in rows if r["pool_address"] not in self._skip]
 ```
 
 ## Examples
 
 - **Normal aging.** A pool created at 14:00 is ACTIVE and collected every
-  15s. At 15:30 it is 90 min old and the next run moves it to
-  EARLY_COOLDOWN; at 22:30, 8.5 hr old, to LATE_COOLDOWN; the next day at
-  08:30, 18.5 hr old, to INACTIVE.
+  15s. At 14:30 it is 30 min old and the next run moves it to
+  EARLY_COOLDOWN; at 15:00, 60 min old, to LATE_COOLDOWN; at 15:01, 61 min
+  old, to INACTIVE.
 - **Established pool exclusion.** With `EXCLUDE_ESTABLISHED_POOLS=true`, an
-  ACTIVE pool whose tokens both have 1000+ holders moves directly to
-  INACTIVE, skipping the cooldown phases.
+  ACTIVE pool flagged `potentially_established` moves directly to INACTIVE,
+  skipping the cooldown phases. When `TOKEN_AGE_USE_RESOLVED_RISK_MINT` is
+  on, the pool also needs a cached token age at or above
+  `TOKEN_AGE_THRESHOLD_DAYS`.
 - **Reference pool.** The SOL/USDC pool
   (58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2) stays ACTIVE forever, even
   at 30 days old, because it is in REFERENCE_PRICE_POOLS.
@@ -138,8 +134,6 @@ Critical:
 
 - **Missing asyncio.to_thread.** Calling lifecycle directly blocks the
   WebSocket heartbeats and causes disconnections.
-- **Sharing self.db.** Passing the orchestrator's DB connection to the
-  thread causes corruption or crashes.
 - **Wrong timezone.** A naive datetime causes comparison errors in the
   lifecycle logic.
 
@@ -156,8 +150,9 @@ Common mistakes:
 
 ## Debugging
 
-- Check the `rpc_lifecycle_last_success_timestamp` metric for liveness.
-- Verify that `rpc_lifecycle_errors_total` is not incrementing.
+- Check the log for "Starting pool lifecycle processing." and for
+  "Lifecycle processor error" lines. The processor exports no Prometheus
+  metrics and writes no heartbeat row.
 - Use DEBUG logging to see reference pool skips.
 - Query the database directly:
   `SELECT pool_address, status, created_time FROM pools WHERE status != 'INACTIVE'`

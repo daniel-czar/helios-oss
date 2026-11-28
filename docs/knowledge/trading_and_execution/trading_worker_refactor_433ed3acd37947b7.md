@@ -245,6 +245,11 @@ price_monitor = PriceMonitorTask(
 | `PositionEnrichmentTask` | `db_handler` → `db_core` (positional) |
 | `PriceMonitorTask` | `db_handler` → `db_core` (positional), removed `db_core=` kwarg, added `price_resolver=` |
 
+Current `main.py` also passes `wallet_cache=` to `TradingWorker` and
+`PriceMonitorTask`, and builds `PositionEnrichmentTask` only when
+`TRADING_USE_LEGACY_EXIT_ENRICHMENT` is on (default `false`) and the frontier
+runtime family supports legacy exit predictions.
+
 Pitfalls:
 
 - **`DbCore`, not `TradingDataAccess`.** The tasks receive `DbCore` directly
@@ -272,7 +277,8 @@ def __init__(
 ```
 
 **`executor.py` syntax error (pre-existing).** Deployment of the refactor
-uncovered and fixed malformed try/except indentation around line 705:
+uncovered and fixed malformed try/except indentation in `executor.py` (now
+the `helios/trading/executor/` package):
 `except Exception:` sat at the wrong indentation level, and
 `await asyncio.sleep(2)` was inside the except block instead of the while
 loop.
@@ -285,7 +291,7 @@ deployment step in this reference release.
 ```bash
 # Syntax check
 python -m py_compile helios/trading/main.py
-python -m py_compile helios/trading/executor.py
+python -m compileall -q helios/trading/executor/
 
 # Import smoke test
 python -c "

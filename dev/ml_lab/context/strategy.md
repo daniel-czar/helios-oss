@@ -16,7 +16,9 @@ These rules set the execution strategy boundaries for the ML lab workspace.
 - Favor narrow typed control-plane work before runtime work.
 - Validate schema, references, and DAG shape before bootstrap or training
   logic.
-- Defer manifests, fingerprints, materialization, executor logic, and sweep
-  execution until later phases.
+- Build manifests, fingerprints, materialization, executor logic, and sweep
+  execution only after the typed control plane validates. They now exist in
+  `dev/ml_lab/lib/` (`manifests.py`, `fingerprints.py`, `pipeline_executor.py`,
+  `sweeps.py`).
 - Keep reference pipelines ordinary checked-in specs, not a parallel recipe
   system.

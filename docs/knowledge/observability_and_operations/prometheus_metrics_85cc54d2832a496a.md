@@ -97,7 +97,7 @@ live series.
 | :-- | :-- | :-- |
 | Trading | `helios/trading/metrics.py`: `_interval_counters` plus Prometheus counters, error-label normalization, executor latency histograms (`executor_latency_seconds{op}`), and current-state gauges such as `realized_pnl_usd` and `portfolio_open_positions_count` | `helios/trading/http_server.py` |
 | Prediction | `helios/prediction/metrics.py`: `_interval_counters`, frontier, exit and error counters, latency histogram (`latency_seconds{kind}`) | `helios/prediction/http_server.py` |
-| RPC pipeline | Central per-method request latency in `helios/monitoring/metrics_rpc.py`, observed by `helios/providers/rpc_client.py`; orchestrator metrics in `helios/orchestrator/metrics.py` (snapshots_success/error, slot_lag, monitored_pools, cycle_duration_seconds) | `helios/orchestrator/http_server.py` |
+| RPC pipeline | Central per-method request latency in `helios/monitoring/metrics_rpc.py`, observed by `helios/providers/rpc_client.py`; pipeline metrics (snapshots_success/error, slot_lag, monitored_pools, cycle_duration_seconds) created by the stages in `helios/orchestrator/pipeline/stages/` and by `helios/orchestrator/pipeline/cycle_pipeline.py` | `helios/orchestrator/http_server.py` |
 
 Each `/metrics` route is a sync route that uses the shared enabled/disabled
 renderer. Instrument RPC latency centrally in `RpcClient._rpc` (already

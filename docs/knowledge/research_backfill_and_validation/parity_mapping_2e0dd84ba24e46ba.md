@@ -41,8 +41,8 @@ in @doc[7a386f83b9354995].
 | — *Discovery drain* | `DiscoveryStage.process` | **Parity.** Drains the queue, persists logs. |
 | — *Fetch pools* (`_get_monitored_pools`) | `PoolFetchStage.process` | **Parity.** Fetches from the DB, applies the quote filter. |
 | — *Sampling* (`_should_snapshot`) | `FilterStage` → `SamplingStrategy` | **Parity.** Split-list logic (Active/Ref vs Early/Late). |
-| — *Cycle index increment* | `CycleState.next()` | **Parity.** Monotonic increment; wrap logic preserved. |
-| — *Cycle index persist* | `CycleState.persist_if_needed()` | **Parity.** Checks the interval (10) and persists. |
+| — *Cycle index increment* | `CycleState.next()`, called from `OpsMetricsStage.process` | **Parity.** Monotonic increment; wrap logic preserved. |
+| — *Cycle index persist* | `CycleState.persist_if_needed()`, called from `OpsMetricsStage.process` | **Parity.** Checks the interval (10) and persists. |
 | **Data preparation** | | |
 | `_fetch_decimals_for_pools` | `DecimalsStage` | **Parity.** Fetches from the DB first. |
 | `_fill_missing_decimals` | `DecimalsCache.fill_missing` | **Refactored.** Batched RPC logic moved to the cache manager. |
@@ -55,16 +55,16 @@ in @doc[7a386f83b9354995].
 | — *Persist rows* | `PersistenceStage.process` | **Parity.** Calls DAL `store_pool_timeseries_batch` with context. |
 | — *Volume enrichment* | `PersistenceStage.process` | **Parity.** Merges volume data into the snapshot before persisting. |
 | — *Flush side-collectors* | `PersistenceStage.process` | **Parity.** Spawns async tasks for the Volume/Traders flush. |
-| `_update_canary_from_snapshot` | `CanaryStage.process` | **Parity.** Updates the oracle if the reference pool was snapshotted. |
+| `_update_canary_from_snapshot` | `MultiPoolOracleStage.process` | **Refactored.** A separate canary stage existed first and was removed; the multi-pool oracle stage now updates the canary. |
 | **Ops and metrics** | | |
 | — *Heartbeat / timestamps* | `OpsMetricsStage.process` | **Parity.** Updates the pipeline-state heartbeat and pool timestamps. |
 | — *Notifications* | `OpsMetricsStage.process` | **Parity.** Throttled Telegram alerts. |
-| — *Metric: h_cycle* | `CyclePipeline.execute` | **Parity.** Records `rpc_cycle_duration_seconds`. |
+| — *Metric: h_cycle* | `CyclePipeline.execute` | **Parity.** Records `helios_rpc_cycle_duration_seconds`. |
 | — *Metric: c_skipped_pools* | `FilterStage.process` | **Parity.** Increments the skipped-pools counter. |
 | — *Metric: c_snap_ok/err* | `PersistenceStage` / `SnapshotStage` | **Parity.** Increments success and error counters. |
 | **Background tasks** | | |
-| `_run_lifecycle_processor` | `RpcPipelineOrchestrator._run_lifecycle_processor` | **Retained.** No changes to lifecycle logic. |
-| `_execute_lifecycle_once` | `RpcPipelineOrchestrator._execute_lifecycle_once` | **Retained.** No changes. |
+| `_run_lifecycle_processor` | `RpcPipelineOrchestrator._run_lifecycle_processor` | **Retained.** |
+| `_execute_lifecycle_once` | `RpcPipelineOrchestrator._run_lifecycle_once` | **Renamed.** |
 | `_run_ops_guard_loop` | `RpcPipelineOrchestrator._run_ops_guard_loop` | **Retained.** No changes to the canary guard. |
 
 ## Metrics
@@ -75,13 +75,14 @@ The two legacy gauges are set in stages:
 - `g_monitored_pools` is set in `TxDrainStage` through a gauge named
   `monitored_pools`.
 
-Cycle and stage durations are available as `rpc_cycle_duration_seconds` and
-`rpc_stage_duration_seconds{stage}`.
+Cycle and stage durations are available as `helios_rpc_cycle_duration_seconds`
+and `helios_rpc_stage_duration_seconds{stage}`; the exporter adds the
+`helios_rpc_` prefix to the other names above too.
 
 ## Configuration and clean-up
 
-- The orchestrator uses the staged pipeline by default; activating it needs no
-  configuration change. The `USE_PIPELINE_ORCHESTRATOR` flag is reserved for
-  rollout control.
+- The orchestrator uses the staged pipeline; activating it needs no
+  configuration change. No `USE_PIPELINE_ORCHESTRATOR` flag exists in the
+  code.
 - The refactor was additive. A check for legacy files to prune, such as unused
   collector logic, found none: the collectors are reused.

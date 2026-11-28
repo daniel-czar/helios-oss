@@ -121,7 +121,8 @@ successor fit corpus only when
 dev/ml_lab/datasets/<dataset_id>/exports/<export_id>/train_eligibility/manifest.json
 ```
 
-exists with `status: train_eligible` and `approved_by: <maintainer>`. Without
+exists with `status: train_eligible` and `approved_by: danielczar` (the only
+value the manifest model accepts). Without
 that manifest, successor fitting stops; good metrics do not imply approval.
 
 ## Entry points

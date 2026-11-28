@@ -86,31 +86,36 @@ exits.**
 The price oracle returns an actual price or `None`:
 
 ```python
-def get_best_effort_sol_usd() -> Optional[float]:
+async def get_best_effort_sol_usd() -> Optional[Decimal]:
     # Returns actual price or None – no degraded fallbacks and no vendor dependency
-    canary = self.get_canary_with_confidence()
-    if not canary:
-        return None  # Signal "I don't know" clearly
+    # Source: in-memory canary (pipeline) or committee rows from the DB (trading)
+    quote = await self.get_best_effort_sol_usd_quote()
+    if quote is not None:
+        return quote.price
 
-    price, ts, confidence, pools_used = canary
-    if price is not None and confidence != "NONE":
-        return float(price)
-
-    return None  # Confidence too low or price missing
+    return None  # Signal "I don't know" clearly
 ```
+
+With `VALIDATION_HARNESS_MODE=true` (default false), it returns
+`SOL_USD_FALLBACK_DISPLAY` instead of `None`.
 
 Each service responds without special handling:
 
 - **Pipeline service.** Continues collecting all available data, logs the
   degraded state without halting, and keeps a heartbeat showing "alive but
   degraded". Collection is not decision-making.
-- **Prediction service.** Skips predictions while the price is `None`, since
-  it cannot compute features without the SOL price; they are queued for retry
-  when prices return.
-- **Trading service.** `trading:paused` prevents new entries. Existing
-  positions are held; they cannot execute without prices anyway. When prices
-  return, the service honours the original exit predictions: inaction over
-  wrong action.
+- **Prediction service.** Skips WSOL-quoted pools while the price is `None`,
+  since their `liquidity_usd` feature stays `NULL` without the SOL price;
+  they are queued for retry when prices return.
+- **Trading service.** Skips SOL-quoted BUYs (`SOL_PRICE_UNAVAILABLE`).
+  USDC- and USD1-quoted entries continue under the default
+  `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled`, every BUY is
+  rejected (`capital_snapshot_unavailable`). No component sets
+  `trading:paused` on a missing price; the worker still blocks new entries
+  while that key holds `"paused": true`, and treats a read or parse error as
+  paused. Existing positions are held: price-based exits wait for a price,
+  while the max-hold-time exit still fires. When prices return, the service
+  honours the original exit predictions: inaction over wrong action.
 
 ## Rejected: graduated fallbacks
 
@@ -125,13 +130,18 @@ It was rejected because each fallback degrades decision quality, stale
 prices in volatile crypto are meaningless, the chain creates false
 confidence in bad data, and it adds complexity without value.
 
-The one exception is a display-only fallback:
+The one exception is a display fallback constant, `SOL_USD_FALLBACK_DISPLAY`
+(default 200.0):
 
 ```python
 def get_sol_usd_display() -> float:
     # For UI/logs ONLY - never for trading decisions
     return get_best_effort_sol_usd() or SOL_USD_FALLBACK_DISPLAY
 ```
+
+The code also uses this constant when `lamports_to_usd` has no price (fee
+USD, live WSOL-leg `volume_usd`, the labeller's initial-liquidity check), for
+Jito tip sizing and for the estimated SELL FX rate.
 
 ## The canary's role
 
@@ -140,8 +150,9 @@ maintained by the RPC pipeline and `PriceOracle`. It is the **primary**
 SOL/USD source for live trading and plays three roles:
 
 1. **Committee-derived price.** It aggregates SOL/USD from a fixed committee
-   of deep Raydium SOL/USDC and SOL/USD1 pools via median and outlier
-   rejection, with USD1-peg validation.
+   of four deep SOL/USDC pools (Raydium V4, Raydium CLMM, Meteora DAMM v2,
+   Orca Whirlpool) and one Raydium CLMM WSOL/USD1 pool via median and outlier
+   rejection.
 2. **Confidence signal.** It exposes confidence levels
    (`HIGH`/`MEDIUM`/`LOW`/`NONE`) and per-pool inclusion metrics for
    observability and future risk controls.
@@ -150,8 +161,8 @@ SOL/USD source for live trading and plays three roles:
    are stale or deeply inconsistent.
 
 External SOL/USD prices from CoinGecko (or a similar vendor) serve only
-offline/backfill tooling and non-critical conversions; `get_best_effort_sol_usd()`
-no longer uses them on the live trading path. The historical divergence
+offline/backfill tooling; `get_best_effort_sol_usd()` no longer uses them on
+the live trading path. The historical divergence
 guard against CoinGecko is currently neutralised. The canary's job is to
 provide a venue-aligned on-chain SOL/USD price and to signal uncertainty
 clearly by returning `None` instead of degrading to stale or vendor-only

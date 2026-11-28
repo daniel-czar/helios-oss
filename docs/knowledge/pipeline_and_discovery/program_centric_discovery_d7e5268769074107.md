@@ -28,32 +28,34 @@ Raydium CLMM and Meteora DAMM v2. Decoders stay in a registry keyed by
 
 Per-AMM enable flags, with their defaults:
 
-- `ENABLE_DISCOVERY_RAYDIUM_V4=true`
+- `ENABLE_DISCOVERY_RAYDIUM_V4=false`
 - `ENABLE_DISCOVERY_RAYDIUM_CLMM=false`
 - `ENABLE_DISCOVERY_METEORA_DAMM_V2=false`
 
-Optional program overrides are `RAYDIUM_V4_PROGRAM`, `RAYDIUM_CLMM_PROGRAM`
-and `METEORA_DAMM_V2_PROGRAM`. The constants `RAYDIUM_V4_PROGRAM_DEFAULT`,
-`RAYDIUM_CLMM_PROGRAM_DEFAULT` and `METEORA_DAMM_V2_PROGRAM_DEFAULT` hold the
-canonical defaults.
+The code also has `ENABLE_DISCOVERY_RAYDIUM_CPMM`,
+`ENABLE_DISCOVERY_PUMPSWAP_AMM` and `ENABLE_DISCOVERY_ORCA_WHIRLPOOL`, all
+default false. The log-based Enhanced collector has its own flags,
+`ENABLE_ENHANCED_DISCOVERY_*`. Raydium V4, Raydium CPMM and PumpSwap default
+to true there; Raydium CLMM and Meteora DAMM v2 default to false.
+
+The program IDs are constants, with no env overrides:
+`RAYDIUM_V4_PROGRAM_DEFAULT`, `RAYDIUM_CLMM_PROGRAM_DEFAULT` and
+`METEORA_DAMM_V2_PROGRAM_DEFAULT` hold the canonical values.
 
 ## Behaviour
 
 - The orchestrator composes one merged program list, `programs`, from the
   enabled flags, and validates each ID as base58 before it subscribes.
 - When both are configured, it starts both collectors: Enhanced discovery for
-  Raydium v4 (log subscription, then transaction parse) and basic discovery
-  for the `programs` list (`programSubscribe`).
+  the programs in its registry (log subscription, then transaction parse) and
+  basic discovery for the `programs` list (`programSubscribe`).
 - At startup it logs the basic programs and the Enhanced status. It warns
-  when both Enhanced and basic V4 are enabled. The duplicate subscriptions
-  are tolerated but suboptimal: prefer Enhanced for Raydium V4 and basic for
-  the other AMMs.
-- **Legacy fallback.** When all per-AMM flags are disabled, the orchestrator
-  uses `RAYDIUM_PROGRAM_IDS` (parsed from `RAYDIUM_PROGRAM_IDS_RAW`). When any
-  per-AMM flag is set, `RAYDIUM_PROGRAM_IDS_RAW` is ignored for composing
-  `programs`; it is a deprecated path. If you used several Raydium programs
-  through it, enable them explicitly, for example
-  `ENABLE_DISCOVERY_RAYDIUM_V4=true` and `ENABLE_DISCOVERY_RAYDIUM_CLMM=true`.
+  when both Enhanced and basic discovery are enabled for the same program
+  (V4, CLMM, CPMM or PumpSwap). The duplicate subscriptions are tolerated but
+  suboptimal: prefer Enhanced for Raydium V4, CPMM and PumpSwap.
+- When all per-AMM basic flags are disabled (the default), `programs` is
+  empty and the orchestrator logs that basic discovery is disabled. There is
+  no fallback program list.
 
 ## Metrics
 
@@ -88,13 +90,15 @@ within targets.
 ## Code
 
 - Snapshot registry (program to decoder, metrics init):
-  `helios/orchestrator/pipeline/stages/snapshot_stage.py:45`,
-  `helios/orchestrator/pipeline/stages/snapshot_stage.py:90`
+  `helios/orchestrator/pipeline/stages/snapshot_stage.py`
+  (`SnapshotStage.__init__`, `_decoder_registry`)
 - Discovery metrics (events, gauge):
-  `helios/orchestrator/pipeline/stages/discovery_stage.py:32`,
-  `helios/orchestrator/pipeline/stages/discovery_stage.py:70`
+  `helios/orchestrator/pipeline/stages/discovery_stage.py`
+  (`DiscoveryStage.__init__`, `DiscoveryStage.process`)
 - Program composition and its helper:
-  `helios/orchestrator/rpc_pipeline_orchestrator.py:164`,
-  `helios/orchestrator/rpc_pipeline_orchestrator.py:279`
-- Meteora default constant: `helios/constants.py:218`
-- Config flags and overrides: `helios/config.py:80`, `helios/config.py:294`
+  `helios/orchestrator/rpc_pipeline_orchestrator.py`
+  (`RpcPipelineOrchestrator.__init__`, `._validate_and_append_program`)
+- Meteora default constant: `helios/constants.py`
+  (`METEORA_DAMM_V2_PROGRAM_DEFAULT`)
+- Config flags: `helios/config.py` (`ENABLE_DISCOVERY_*`,
+  `ENABLE_ENHANCED_DISCOVERY_*`)

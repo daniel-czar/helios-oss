@@ -34,7 +34,7 @@ was *computed*.
 | [Central SOL/USD Price Feed with Canary Guard](sol_usd_price_feed_4d7a9f2c6e3b1580.md) | `concept` | The multi-protocol committee, the divergence guard and the circuit breaker. |
 | [SOL/USD Fallback Philosophy](sol_usd_fallback_philosophy_1573a11808a84090.md) | `concept` | Why the feed returns `None` rather than a degraded fallback, and how each service fails safe. |
 | [Multi-Pool SOL/USD Oracle TL;DR](multi_pool_sol_usd_oracle_tldr_9f0e5b3a2c1d4e78.md) | `reference` | The short model of the five-pool oracle and its WSOL/USD1 lane, and what operators verify. |
-| [Raydium V4 Reserve Semantics](raydium_v4_reserve_semantics_831c3c440ae84aa6.md) | `reference` | Which swap fields come from `ray_log` and which from `postTokenBalances`. |
+| [Raydium V4 Reserve Semantics](raydium_v4_reserve_semantics_831c3c440ae84aa6.md) | `reference` | Which swap fields come from vault balance deltas, `ray_log` and `postTokenBalances`. |
 | [Reserve-Based Pricing for Volume](reserve_based_pricing_f361d96a95a74b96.md) | `reference` | How `VOLUME_PRICE_FROM_RESERVES` prices volume from post-swap reserves. |
 | [Mint-Aware Volume Leg & Quote Filter](mint_aware_volume_leg_f3a6c8579acf4067.md) | `reference` | Choosing a swap's volume leg by mint, not token order, and the quote-token allow-list. |
 

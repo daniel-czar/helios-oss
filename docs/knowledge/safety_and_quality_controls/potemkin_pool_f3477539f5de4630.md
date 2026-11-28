@@ -33,7 +33,7 @@ execution mechanics and timing.
 | Pattern | Alias | Core mechanism | Primary tell |
 | :-- | :-- | :-- | :-- |
 | **Potemkin Pool** | — | Same-block whale buys drain supply at inception | `same_block_coordination`, `supply_drain` |
-| **Staircase Scheme** | Pre-Load Pump | Pre-distribute tokens, then add liquidity post-launch | `post_inception_liquidity_add` |
+| **Staircase Scheme** | Pre-Load Pump | Pre-distribute tokens, then add liquidity post-launch | `post_inception_lp_add` |
 
 The patterns were observed mainly on Raydium V4 pools and may occur on other
 AMMs. They matter for ML training-data curation and Helios pool filtering.
@@ -205,6 +205,10 @@ with very low volatility despite volume.
 
 ## Detection heuristics
 
+None of the three heuristics below is built: `helios/labeller/__init__.py`
+declares them, but the labeller leaves their labels NULL until swap data
+(phase 2) and DEPOSIT capture (phase 3) exist (@doc[c8a9b2d4e6f74521]).
+
 ### Same-block coordination (Potemkin, primary)
 
 `same_block_coordination`: the Initialize2 transaction and one or more whale
@@ -232,7 +236,7 @@ the initial pool token balance. If the ratio > 0.90, flag.
 
 ### Post-inception liquidity add (Staircase, primary)
 
-`post_inception_liquidity_add`: large ADD (liquidity provision) transactions
+`post_inception_lp_add`: large ADD (liquidity provision) transactions
 after pool creation from non-exchange wallets; in the scheme these are the
 creator's wallets. The LP economics above make such adds irrational for
 anyone but the creator, and the scheme cannot work without them: they are its
@@ -243,10 +247,9 @@ tranches after launch, and no rational actor adds $50K LP to a memecoin 30
 minutes after launch.
 
 ```
-IF pool_age > STAIRCASE_MIN_POOL_AGE (default: 5 minutes)
-AND SUM(ADD transactions) > STAIRCASE_LP_THRESHOLD_USD (default: $10,000)
-AND ADD wallet NOT IN known_exchange_wallets
-THEN flag 'post_inception_liquidity_add'
+IF ADD time > pool creation + grace_period_seconds (120)
+AND any single ADD > single_add_threshold_usd ($5,000)
+THEN flag 'post_inception_lp_add'
 ```
 
 ### Detection matrix
@@ -255,7 +258,7 @@ THEN flag 'post_inception_liquidity_add'
 | :-- | :-- | :-- | :-- | :-- |
 | `same_block_coordination` | Coordination mechanism | Potemkin | Splitting across blocks | Very low |
 | `supply_drain` | Economic outcome | Potemkin | Cannot evade | Low |
-| `post_inception_liquidity_add` | Behavioral signal | Staircase | Cannot evade | Low |
+| `post_inception_lp_add` | Behavioral signal | Staircase | Cannot evade | Low |
 
 ## Pitfalls
 

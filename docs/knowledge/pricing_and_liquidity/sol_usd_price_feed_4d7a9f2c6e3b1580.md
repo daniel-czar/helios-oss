@@ -32,13 +32,15 @@ Helios prices SOL in USD with an in-house, multi-protocol on-chain oracle. A
 committee of five deep SOL/direct-USD pools across three protocols (Raydium,
 Meteora, Orca), four SOL/USDC pools plus one chosen WSOL/USD1 lane, produces a
 venue-aligned SOL/USD price. That price, the *canary*, is computed by
-`MultiPoolOracleStage`, stored in `PriceOracle`, and feeds the trading system.
+`MultiPoolOracleStage` and stored in the pipeline's `PriceOracle`. The trading
+service recomputes the same committee price in its own process from the
+committee pools' latest `pool_timeseries` rows.
 
 External vendor prices (CoinGecko or a similar source) are not part of the
 live decision path, and `get_best_effort_sol_usd()` does not consult them.
-They remain only for offline/backfill tooling and non-critical display and
-fee reporting. The historical divergence guard against external prices is
-effectively neutralised, but kept in code for potential future use.
+They remain only for offline/backfill tooling. The historical divergence
+guard against external prices is effectively neutralised, but kept in code
+for potential future use.
 
 This page covers the pipeline-owned price infrastructure, divergence
 detection, circuit-breaker mechanics and operational procedures. It does not
@@ -67,10 +69,10 @@ multi-pool oracle later made the on-chain committee the only live source.
 PriceOracle (helios/trading/price_oracle.py)
 ├── Canary store (in‑memory)
 │   └── Updated from MultiPoolOracleStage (5-pool multi-protocol committee)
-├── External cache (5‑min TTL; optional)
-│   └── CoinGecko API – used only for get_sol_usd_price()/backfill, never for live best‑effort path
+├── Shared committee path (trading service)
+│   └── Latest committee rows from pool_timeseries, recomputed with compute_sol_usd_oracle()
 └── Resolvers
-    ├── get_best_effort_sol_usd() → Optional[Decimal]  # multi‑pool canary only
+    ├── get_best_effort_sol_usd() → Optional[Decimal]  # canary (pipeline) or shared committee path (trading)
     ├── get_canary_with_confidence() → (price, ts, confidence, pools_used)
     └── get_sol_usd_display() → Decimal (UI only; may fall back to SOL_USD_FALLBACK_DISPLAY)
 ```
@@ -159,13 +161,21 @@ incorrect oracle output or a spurious pool exclusion, and misleading
 ### Fallback behaviour
 
 When the canary has no trustworthy price, the feed returns `None` rather
-than a degraded fallback. The key principle is *"Uncertainty should halt new
-actions, not force exits"*; see @doc[1573a11808a84090] for the complete
-fallback philosophy. By service:
+than a degraded fallback. In the pipeline, the last good canary stays in use
+until `SOL_USD_CANARY_TTL_SECONDS` (default 300) expires; the trading service
+drops committee rows older than `ORACLE_POOL_FRESHNESS_SECONDS` (default 60).
+The key principle is *"Uncertainty should halt new actions, not force
+exits"*; see @doc[1573a11808a84090] for the complete fallback philosophy. By
+service:
 
 - **Pipeline:** continues collecting data.
-- **Prediction:** skips, since it cannot compute features without a price.
-- **Trading:** pauses new entries and holds existing positions.
+- **Prediction:** skips WSOL-quoted pools, whose `liquidity_usd` stays `NULL`
+  without a price.
+- **Trading:** skips SOL-quoted BUYs (`SOL_PRICE_UNAVAILABLE`). USDC- and
+  USD1-quoted entries continue under the default
+  `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled`, every BUY is
+  rejected (`capital_snapshot_unavailable`). Price-based exits on WSOL-quoted
+  pools wait, and the max-hold-time exit still fires.
 
 During a Solana outage, committee snapshots go stale, the oracle can degrade
 toward lower confidence or `None`, and downstream consumers naturally stop
@@ -173,7 +183,7 @@ treating the oracle as fresh.
 
 ## Divergence guard
 
-The guard is an automated circuit breaker that can pause trading on
+The guard is an automated circuit breaker built to pause trading on
 sustained *divergence*, the percentage difference between the canary and
 external prices. It uses *hysteresis*, different thresholds for entering and
 leaving the pause state, to prevent flapping, and has a *shadow mode*, a dry
@@ -195,8 +205,8 @@ exist in config, for historical compatibility only (see Pitfalls).
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `ENABLE_SOL_USD_CANARY` | true | Master switch for feature |
-| `SOL_USD_FALLBACK_DISPLAY` | 200.0 | Display-only fallback |
+| `ENABLE_SOL_USD_CANARY` | true | Starts the ops loop that persists `sol_usd_oracle_*` state (needs a reference-pool row); the oracle stage runs regardless |
+| `SOL_USD_FALLBACK_DISPLAY` | 200.0 | Fallback price when the oracle has none: display, `lamports_to_usd`, Jito tips (see @doc[1573a11808a84090]) |
 | `ORACLE_POOL_FRESHNESS_SECONDS` | configured in `AppConfig` | Max age for committee pool snapshots |
 | `MAX_ORACLE_OUTLIER_DEVIATION` | configured in `AppConfig` | Max deviation from median when aggregating 3+ pools |
 | `MAX_ORACLE_POOL_DEVIATION` | configured in `AppConfig` | Max deviation between 2 pools when only two remain |

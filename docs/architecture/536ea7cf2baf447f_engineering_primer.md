@@ -55,10 +55,9 @@ The technical approach rests on three pillars:
 
 ## How the system hangs together
 
-1. The **data pipeline** (the Helius RPC pipeline, or the legacy Solscan
-   pipeline) discovers pools, decodes on-chain state, maintains time series
-   and labels, and produces a venue-aligned SOL/USD price through a
-   five-pool, multi-protocol oracle.
+1. The **data pipeline** (the Helius RPC pipeline) discovers pools, decodes
+   on-chain state, maintains time series and labels, and produces a
+   venue-aligned SOL/USD price through a five-pool, multi-protocol oracle.
 2. The **prediction service** reads from Postgres, builds features and
    writes BUY/EXIT predictions to `predictions_outbox`.
 3. The **trading service** consumes predictions, runs safety and risk checks,
@@ -170,14 +169,13 @@ A schema change in one usually needs thought in the other.
 
 ### Legacy Solscan pipeline
 
-`helios.continuous_runner` (`PIPELINE_PROVIDER=solscan`) runs pull-based
-discovery and collection against Solscan Pro, with a tiered lifecycle
-(`ACTIVE`, `EARLY_COOLDOWN`, `LATE_COOLDOWN`) that sets how often pools are
-monitored. It produced the initial dataset and model training, and it stays
-as a fallback; some legacy config keys and tables still assume it exists. In
-Dec 2025 the default pipeline provider changed from `solscan` to `helius`.
-Treat it as maintenance and compatibility only, and add new features
-elsewhere.
+`helios.continuous_runner` (`PIPELINE_PROVIDER=solscan`) ran pull-based
+discovery and collection against Solscan Pro. It produced the initial dataset
+and model training. In Dec 2025 the default pipeline provider changed from
+`solscan` to `helius`. The runner is no longer in the code: `helios/config.py`
+treats Solscan as unsupported, and `helios.orchestrator.rpc_main` exits unless
+`PIPELINE_PROVIDER=helius`. Compatibility traces remain, such as
+`DataSource.LEGACY_SOLSCAN` and queries on `collection_method='solscan'` rows.
 
 ## Prediction service
 
@@ -254,9 +252,9 @@ while risk and PnL stay in USD.
 
 `TokenSafetyChecker` runs the pre-trade token checks. It reads mint account
 fields (freeze authority, mint authority, Token-2022 extensions) and
-empirical honeypot signals from swap history. External providers (TokenSniffer,
-RugCheck) are optional fallbacks, configured via `TOKENSNIFFER_ENABLED` and
-`RUGCHECK_ENABLED`.
+empirical honeypot signals from swap history. These in-house checks replace
+the earlier external providers (TokenSniffer, RugCheck).
+`SECURITY_CHECK_ENABLED` (default true) is the master switch.
 
 ### Live decision contract
 
@@ -336,10 +334,10 @@ is the current reference.
   modes, such as an RPC outage or oracle problems.
 - **Observability.** Every major component exposes Prometheus metrics: the
   RPC pipeline (WS state, RPC latencies, cycle durations, snapshot
-  success/skip/error counts), prediction (counts and latencies per model and
-  phase) and trading (decision counts, execution outcomes, Jito path usage,
-  error breakdown). Control signals such as reaper candidates, labeller
-  labels and oracle confidence show in logs and metrics. `helios-dashboard`
+  success/skip/error counts), prediction (counts and latencies per phase,
+  frontier or exit) and trading (decision counts, execution outcomes, Jito
+  path usage, error breakdown). Control signals such as reaper candidates,
+  labeller labels and oracle confidence show in logs and metrics. `helios-dashboard`
   gives the quick view and Grafana the deep one; the overview's
   [Observability section](da3349d4a7994708_architecture_overview.md#observability)
   has the details.
@@ -358,7 +356,7 @@ is the current reference.
 | Five-pool multi-protocol oracle | New pricing logic should respect the oracle as the SOL/USD source of truth; avoid inline vendor calls in business logic. |
 | Direct AMM builders and Jupiter | Single-pool swaps should trend toward the direct path; Jupiter stays for multi-hop routing. A new AMM usually needs a decoder and a direct swap builder, wired into the registry. |
 | Two-phase reservation, mark-then-execute | Any new trading flow (partial exits, stop-loss variants) must integrate with reservations and avoid long-running transactions. |
-| In-house security first | The default is `TokenSafetyChecker`; external providers are optional. Build new security logic on the in-house primitives. |
+| In-house security first | `TokenSafetyChecker` is the only token-security path. Build new security logic on the in-house primitives. |
 | Labeller plus reaper | A new pool-risk heuristic usually means a new label type and updated kill principles, not inline "if suspicious: skip" logic. |
 
 ## Before you start a change

@@ -15,7 +15,6 @@ tags: [prediction, model, decision-funnel, xgb, frontier, exit, feature]
 projects: [project_helios]
 code_paths:
   - helios/prediction/
-  - models/
 ---
 
 # Prediction & Models

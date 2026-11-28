@@ -48,8 +48,8 @@ The current posture and blockers are tracked in
 | Artifact | Shape or serving contract | Examples and regressions |
 | :-- | :-- | :-- |
 | Funnel manifest | `helios/prediction/funnel/manifest.py` | `tests/prediction/funnel/test_manifest.py`, `tests/prediction/funnel/test_activation.py` |
-| Model stage | `helios/prediction/funnel/models.py` | `tests/prediction/funnel/test_models.py` |
-| Sidecar package | `helios/prediction/funnel/sidecars.py` | `tests/prediction/funnel/test_sidecars.py` |
+| Model stage | `helios/prediction/funnel/models.py` | `tests/prediction/funnel/test_funnel_models.py` |
+| Sidecar package | `helios/prediction/funnel/sidecars.py` | `tests/prediction/funnel/test_activation.py` |
 
 The ML Lab sidecar/package source patterns are in
 `dev/ml_lab/specs/sidecar_recipes/`, `dev/ml_lab/specs/semantic_contracts/`
