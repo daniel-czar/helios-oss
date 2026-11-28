@@ -16,30 +16,34 @@ tags:
 
 # Contributing to Helios
 
-Helios is a reference release of a suspended research system, not a maintained
-product. Issues and pull requests are welcome, but review is best-effort and
-there is no committed roadmap or response time.
+Helios is published as a reference release of a suspended trading system.
+Issues and pull requests are welcome. Review is best-effort, and there is no
+committed roadmap or response time.
 
-## Before opening an issue
+## Before you open an issue
 
-- Use GitHub's private vulnerability-reporting flow for security findings. If
-  it is unavailable, open only a content-free issue requesting a private
-  contact route; do not post credentials, wallet material, vulnerability
-  details, or proof-of-concept material publicly.
-- Read "Running the services" in the repository README. The public migrations are
-  incremental production history, not a clean-database bootstrap, and the
-  trained models and research data are deliberately withheld.
-- For questions about the negative research verdict, distinguish structural
-  classification results from the absence of a deployable profitable policy.
+- **Security findings** go through GitHub's private vulnerability reporting;
+  see [`SECURITY.md`](SECURITY.md). If that route is unavailable, open a
+  content-free issue that asks for a private contact. Never post credentials,
+  wallet material, vulnerability details or proof-of-concept material in
+  public.
+- **Running Helios:** read "Running the services" in the
+  [README](README.md#running-the-services). The public migrations are
+  incremental production history and expect an existing base schema. The
+  trained models and research data are withheld.
+- **The research verdict:** start from the README's
+  [Research result](README.md#research-result). It separates the structural
+  classification results, which worked, from the deployable profitable policy,
+  which the research did not find.
 
 ## Pull requests
 
-Keep changes narrow and explain:
+Keep each change narrow. In the description, say:
 
-- what behavior or documentation changes;
-- why the change belongs in a reference architecture;
-- what should remain unchanged; and
-- which checks were run.
+1. what behaviour or documentation changes;
+2. why the change belongs in a reference architecture;
+3. what stays unchanged;
+4. which checks you ran.
 
 For Python changes, run:
 
@@ -50,4 +54,4 @@ pytest -q
 ```
 
 Never add real credentials, wallet keys, private datasets, trained models,
-research registries, or row-level manual-review material.
+research registries or row-level manual-review material.
