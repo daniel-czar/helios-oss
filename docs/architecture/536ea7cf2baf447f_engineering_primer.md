@@ -58,7 +58,7 @@ The technical approach rests on three pillars:
 1. The **data pipeline** (the Helius RPC pipeline, or the legacy Solscan
    pipeline) discovers pools, decodes on-chain state, maintains time series
    and labels, and produces a venue-aligned SOL/USD price through a
-   four-pool, multi-protocol oracle.
+   five-pool, multi-protocol oracle.
 2. The **prediction service** reads from Postgres, builds features and
    writes BUY/EXIT predictions to `predictions_outbox`.
 3. The **trading service** consumes predictions, runs safety and risk checks,
@@ -135,8 +135,11 @@ M cycles. `ENABLE_PER_STATUS_SAMPLING`, `SAMPLE_EARLY_EVERY_N`,
 
 ### SOL/USD oracle
 
-A committee of four SOL/USDC pools, all marked `is_reference_pool=true` in
-`pools`: Raydium V4, Raydium CLMM, Meteora DAMM v2 and Orca Whirlpool.
+A committee of five pools, all marked `is_reference_pool=true` in `pools`:
+four SOL/USDC pools (Raydium V4, Raydium CLMM, Meteora DAMM v2, Orca
+Whirlpool) and one WSOL/USD1 pool (Raydium CLMM). The committee is defined
+in `ORACLE_COMMITTEE_POOL_EXPECTATIONS` in
+`helios/pricing/sol_usd_committee.py`.
 
 `MultiPoolOracleStage` computes a price per pool from reserves, aggregates
 them by median with outlier rejection, and emits a SOL/USD price with a
@@ -352,7 +355,7 @@ is the current reference.
 | Postgres as message bus | A new cross-service integration usually adds or extends a table, wired through DAL classes, instead of a message queue. |
 | Prediction outbox as decision contract | Changing live strategy often means changing what is written to or enforced from `predictions_outbox` (`buy_prediction_set`, `entry_liquidity_usd`, optional `exit_bucket`), not only model code. |
 | Staged RPC pipeline | New pipeline behaviour usually belongs in a dedicated stage or state manager, not in ad-hoc logic in one monolithic loop. |
-| Four-pool multi-protocol oracle | New pricing logic should respect the oracle as the SOL/USD source of truth; avoid inline vendor calls in business logic. |
+| Five-pool multi-protocol oracle | New pricing logic should respect the oracle as the SOL/USD source of truth; avoid inline vendor calls in business logic. |
 | Direct AMM builders and Jupiter | Single-pool swaps should trend toward the direct path; Jupiter stays for multi-hop routing. A new AMM usually needs a decoder and a direct swap builder, wired into the registry. |
 | Two-phase reservation, mark-then-execute | Any new trading flow (partial exits, stop-loss variants) must integrate with reservations and avoid long-running transactions. |
 | In-house security first | The default is `TokenSafetyChecker`; external providers are optional. Build new security logic on the in-house primitives. |
