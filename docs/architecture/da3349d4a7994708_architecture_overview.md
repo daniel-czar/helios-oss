@@ -1,13 +1,11 @@
 ---
 id: da3349d4a7994708
-alias: shoot orphan october large mango buzz
+alias: "surface olympic inside execute nerve lottery"
 kind: architecture
 title: "Architecture Overview: Project Helios"
 created: 2025-11-12
-updated: 2026-05-11
-version: "2.10.0"
-status: pre-production
-summary: "Current Helios runtime architecture, suspended trading posture, decision_funnel_v1 scaffold, post-v0.10.0 capability wave, Model Observatory, and ML Lab semantic-sidecar research control plane."
+updated: 2026-11-28
+summary: "Helios runtime architecture as of its 2026 suspension: three services on PostgreSQL, the decision_funnel_v1 scaffold, Render deployment, observability, the Model Observatory and the ML Lab research control plane."
 links:
   - rel: see_also
     id: cb98a884e28b374d
@@ -23,274 +21,371 @@ links:
     note: "Model Observatory local runbook"
 ---
 
-# Architecture Overview: Project Helios
+# Architecture overview: Project Helios
 
-## 1. Introduction
+Helios is a pre-production Solana trading system. Three services (data
+pipeline, prediction and trading) share one PostgreSQL database, which is
+both their durable storage and their transactional message bus. This page
+describes the runtime as of the system's suspension in 2026: what each
+service does, how the services connect, how they were deployed and observed,
+and where the offline ML Lab fits.
 
-Project Helios is a pre-production Solana trading system. The current runtime posture is intentionally suspended for trading while the prediction architecture moves from the old XGB lane to the `decision_funnel_v1` scaffold.
+To learn how to work in the code, read the
+[engineering primer](536ea7cf2baf447f_engineering_primer.md).
 
-- data collection and enrichment from the Helius/RPC pipeline
-- prediction service health and verifier checks may continue
-- live trading decisions are not currently active
-- `decision_funnel_v1` is the intended next production architecture scaffold, not an activated production model stack
+## Status at suspension
 
-The current decision-funnel scaffold preserves these boundaries:
+Trading was intentionally suspended while the prediction architecture moved
+from the old XGB lane to the `decision_funnel_v1` scaffold.
 
-- exact singleton `[1]` remains the live buy signal for any future activation
-- durable `[0]` rows are audit-only by default
-- retryable no-decision paths do not write terminal outbox rows
-- route-specific exit metadata can be carried only as validated resolved metadata
+- Data collection and enrichment from the Helius/RPC pipeline could continue.
+- The prediction service could still run for service health, startup,
+  schema, metrics and verifier checks.
+- No live trading decisions were active.
+- `decision_funnel_v1` was the intended next production architecture: a
+  scaffold, not an activated production model stack.
 
-Production activation remains blocked on promoted decision-funnel manifest/model/sidecar artifacts, `model_registry` / `MODEL_DIR` verifier proof, final A/B/C scoring and thresholds, final tie-break policy, final route-specific exit values, and deployment/runbook proof.
+Activation remained blocked on promoted decision-funnel manifest, model and
+sidecar artifacts; `model_registry` / `MODEL_DIR` verifier proof; final A/B/C
+scoring and thresholds; the final tie-break policy; final route-specific exit
+values; and deployment and runbook proof.
 
-The XGB pages remain useful lineage for the previous promotion lane. The old deployed XGB artifacts are inactive and expected to be superseded; they should not be read as currently making live trading decisions.
+The XGB pages remain useful lineage for the previous promotion lane. The old
+deployed XGB artifacts are inactive, were expected to be superseded, and made
+no live trading decisions at suspension.
 
-Operator note: observability is intentionally split between `helios-dashboard` for fast, glanceable mobile/browser checks and Grafana for deeper dashboarding, history, and alert-oriented investigation.
+The decision-funnel scaffold keeps these boundaries:
 
-## 2. System Overview
+- exact singleton `[1]` remains the live buy signal for any future
+  activation;
+- durable `[0]` rows are audit-only by default;
+- retryable no-decision paths write no terminal outbox rows;
+- route-specific exit metadata is carried only as validated, resolved
+  metadata.
 
-Helios is a three-service system with PostgreSQL as both durable storage and a transactional message bus.
+## Services
 
-### 2.1 Core Services
+```mermaid
+flowchart TB
+    grafana["Grafana"] --> prom["Prometheus"]
+    dashboard["helios-dashboard"] --> prom
+    prom -. "scrape" .-> pipeline["Data pipeline"]
+    prom -. "scrape" .-> prediction["Prediction"]
+    prom -. "scrape" .-> trading["Trading"]
+    pipeline --> pg[("PostgreSQL")]
+    prediction <--> pg
+    trading <--> pg
+```
 
-- Data Pipeline Service
-  - canonical entrypoint: `helios.orchestrator.rpc_main`
-  - runtime engine: `helios.orchestrator.rpc_pipeline_orchestrator`
-  - responsibilities:
-    - discover pools
-    - collect 15-second pool snapshots
-    - maintain windowed metrics and lifecycle state
-    - maintain the internal SOL/USD oracle
-- Prediction Service
-  - entrypoint: `helios.prediction.main`
-  - responsibilities:
-    - build features for frontier predictions
-    - preflight the configured runtime family
-    - run the `decision_funnel_v1` scaffold through the existing prediction facade when explicitly configured
-    - write terminal BUY/no-buy outputs into `predictions_outbox`
-    - keep retryable decision-funnel no-decision state out of terminal outbox rows
-- Trading Service
-  - entrypoint: `helios.trading.main`
-  - responsibilities:
-    - claim predictions with `SKIP LOCKED`
-    - enforce bankroll, security, liquidity, and scam-gate predicate gates
-    - execute buys and exits
-    - manage position lifecycle and reconciliation
-  - direct-swap surface: `SWAP_PROVIDER=direct` is the production hot path through `helios/trading/direct_swap/builders/` (Raydium V4, Raydium CPMM, Meteora DAMM v2, Pumpswap with cashback support per ADR-167); Jupiter remains the maintenance/fallback path
-  - scam-gate predicate layer (ADR-165): `helios/scam_gate/` runs `scam_gate_predicates_v1` (blacklisted creator, supply outside pool, same-slot whale, same-slot coordinated). `SCAM_GATE_ENABLED=false` is the serving default; async evidence writing is always on.
-  - frontier runtime family: the prediction service supports `legacy_prediction_set`, `frozen_t2_binary`, and the new `decision_funnel_v1` scaffold. The old XGB family remains compatibility/lineage, not proof of active trading.
-  - multi-level RPC failover (ADR-168): trading-side RPC, wallet-cache, startup signature verification, and shared SOL/USD oracle bootstrap all use per-read failover across configured endpoints with bounded retry budgets
+| Service | Entry point | Responsibilities |
+| :-- | :-- | :-- |
+| Data pipeline | `helios.orchestrator.rpc_main` (runtime engine: `helios.orchestrator.rpc_pipeline_orchestrator`) | Discover pools; collect 15-second pool snapshots; maintain windowed metrics and lifecycle state; maintain the internal SOL/USD oracle |
+| Prediction | `helios.prediction.main` | Build features for frontier predictions; preflight the configured runtime family; run the `decision_funnel_v1` scaffold through the existing prediction facade when explicitly configured; write terminal BUY/no-buy outputs to `predictions_outbox`; keep retryable decision-funnel no-decision state out of terminal outbox rows |
+| Trading | `helios.trading.main` | Claim predictions with `SKIP LOCKED`; enforce bankroll, security, liquidity and scam-gate predicate gates; execute buys and exits; manage position lifecycle and reconciliation |
 
-### 2.2 Communication Model
+Further detail on the trading and prediction surfaces:
 
-- PostgreSQL remains the integration point between services.
-- Prediction communicates to trading through `predictions_outbox`.
-- No external message queue is required for the current service shape or the decision-funnel scaffold.
-- Observability is intentionally separate from business flow:
-  - metrics and health endpoints should degrade safely if Prometheus or Grafana are unavailable
-  - `METRICS_ENABLED=false` disables live metric registration, updates, and exposition without changing business/runtime paths
-  - observability must not block the primary service loops
+- **Direct swaps.** `SWAP_PROVIDER=direct` is the production hot path,
+  through `helios/trading/direct_swap/builders/` (Raydium V4, Raydium CPMM,
+  Meteora DAMM v2, and Pumpswap with cashback support per ADR-167). Jupiter
+  remains the maintenance and fallback path.
+- **Scam gate (ADR-165).** `helios/scam_gate/` runs `scam_gate_predicates_v1`:
+  blacklisted creator, supply outside pool, same-slot whale, same-slot
+  coordinated. `SCAM_GATE_ENABLED=false` is the serving default; async
+  evidence writing is always on.
+- **Runtime families.** The prediction service supports
+  `legacy_prediction_set`, `frozen_t2_binary` and the new
+  `decision_funnel_v1` scaffold. The old XGB family remains for
+  compatibility and lineage and is no proof of active trading.
+- **RPC failover (ADR-168).** Trading-side RPC, the wallet cache, startup
+  signature verification and the shared SOL/USD oracle bootstrap all fail
+  over per read across configured endpoints, with bounded retry budgets.
 
-## 3. End-to-End Runtime Flow
+## How the services communicate
 
-1. The RPC pipeline discovers and tracks pools, enriches them, and persists snapshots plus derived windows.
-2. The prediction service may run health and verifier paths while trading is suspended. Under explicit `decision_funnel_v1` activation, it verifies the manifest and emits terminal funnel outcomes into `predictions_outbox`.
-3. Trading is currently suspended. When re-enabled, it claims only trading-claimable predictions, evaluates the scam-gate predicate layer (ADR-165; default-off serving but always-on evidence writing), rejects anything outside the live singleton-buy boundary, and executes approved trades.
-4. Direct-swap execution routes through the AMM-specific builder under `helios/trading/direct_swap/builders/`; Pumpswap pools support the cashback claim path per ADR-167.
+- PostgreSQL is the integration point between services.
+- Prediction hands work to trading through `predictions_outbox`.
+- No external message queue is needed, for the current service shape or for
+  the decision-funnel scaffold.
+- Observability is separate from business flow. Metrics and health endpoints
+  should degrade safely when Prometheus or Grafana are unavailable, and
+  observability must not block the primary service loops. `METRICS_ENABLED=false` disables
+  live metric registration, updates and exposition without changing business
+  or runtime paths.
+
+## Runtime flow
+
+1. The RPC pipeline discovers and tracks pools, enriches them, and persists
+   snapshots and derived windows.
+2. While trading is suspended, the prediction service may run its health and
+   verifier paths. Under explicit `decision_funnel_v1` activation, it verifies
+   the manifest and writes terminal funnel outcomes to `predictions_outbox`.
+3. When trading is re-enabled, it claims only trading-claimable predictions,
+   evaluates the scam-gate predicate layer (ADR-165; serving off by default,
+   evidence writing always on), rejects anything outside the live
+   singleton-buy boundary, and executes approved trades.
+4. Direct-swap execution routes through the AMM-specific builder under
+   `helios/trading/direct_swap/builders/`. Pumpswap pools support the
+   cashback claim path per ADR-167.
 5. Position monitoring drives direct `4x + 6h timeout` exits.
 
-The legacy Solscan runner remains in-repo as fallback and lineage material, but the Helius/RPC path is the default operational route.
+The legacy Solscan runner remains in the repository as fallback and lineage
+material. The Helius/RPC path is the default operational route.
 
-## 4. Deployment View
+## Deployment
 
-Render remains the target platform for the current tracked deployment shape.
+> **In this distribution:** `deploy/` is not included. This section records how the private deployment ran; its commands cannot run from this checkout as written.
 
-### 4.1 Runtime Topology
+Render was the target platform for the tracked deployment shape.
 
-- `helios-pipeline`
-  - Render private service
-  - start command: `python -m helios.orchestrator.rpc_main`
-  - metrics port: `9002`
-- `helios-prediction`
-  - Render private service
-  - start command: `python -m helios.prediction.main`
-  - metrics port: `9001`
-  - may run for health/runtime checks while trading is suspended
-- `helios-trading`
-  - Render private service
-  - start command: `python -m helios.trading.main`
-  - metrics port: `9000`
-  - trading activation remains intentionally blocked until the deployment/runbook proof is complete
-- `helios-prometheus`
-  - Render private service
-  - repo-owned scrape config under `deploy/observability/prometheus/`
-  - persistent disk-backed TSDB under `/var/data`
-- `helios-grafana`
-  - Render web service
-  - repo-owned provisioning under `deploy/observability/grafana/`
-  - operator-facing dashboards and baseline alerts
-- `helios-dashboard`
-  - Render web service
-  - repo-owned Rust crate and Docker packaging under `deploy/observability/dashboard/`
-  - lightweight companion surface for fast service-health, pipeline, trading, and connectivity checks
+| Render service | Type | Start command or contents | Metrics port |
+| :-- | :-- | :-- | :-- |
+| `helios-pipeline` | private service | `python -m helios.orchestrator.rpc_main` | `9002` |
+| `helios-prediction` | private service | `python -m helios.prediction.main`; may run for health and runtime checks while trading is suspended | `9001` |
+| `helios-trading` | private service | `python -m helios.trading.main`; activation stays blocked until the deployment and runbook proof is complete | `9000` |
+| `helios-prometheus` | private service | repo-owned scrape config under `deploy/observability/prometheus/`; persistent disk-backed TSDB under `/var/data` | — |
+| `helios-grafana` | web service | repo-owned provisioning under `deploy/observability/grafana/`; operator dashboards and baseline alerts | — |
+| `helios-dashboard` | web service | repo-owned Rust crate and Docker packaging under `deploy/observability/dashboard/`; a lightweight companion for fast service-health, pipeline, trading and connectivity checks | — |
 
-### 4.2 Local Smoke Topology
+### Local smoke topology
 
-- `deploy/docker-compose.yml` is the phase-1 observability smoke stack.
-- the default compose file contains only `helios-prometheus` and `helios-grafana`
-- the default smoke path intentionally excludes `postgres`, `migrations`, and Helios app services, so it does not consume `DATABASE_URL` or optional app env for business services
-- `helios-dashboard` is validated separately via its own crate tests and repo-root Docker build; it is intentionally not part of the default compose smoke
-- `deploy/docker-compose.helios-stack.yml` plus `--profile helios-stack` is the separate opt-in local Helios runtime path
-- It mirrors the Render discovery hostnames with Compose network aliases.
-- The local smoke stack is meant to validate:
-  - Prometheus config rendering
-  - Grafana datasource/dashboard/alert provisioning
-  - dashboard loading without manual datasource edits
+- `deploy/docker-compose.yml` is the phase-1 observability smoke stack. The
+  default compose file contains only `helios-prometheus` and
+  `helios-grafana`. It deliberately leaves out `postgres`, `migrations` and
+  the Helios app services, so it consumes neither `DATABASE_URL` nor optional
+  app env for business services.
+- `helios-dashboard` is validated separately, through its own crate tests and
+  a repo-root Docker build. It is deliberately left out of the default
+  compose smoke.
+- `deploy/docker-compose.helios-stack.yml` plus `--profile helios-stack` is
+  the separate, opt-in local Helios runtime path. It mirrors the Render
+  discovery hostnames with Compose network aliases.
+- The smoke stack is meant to validate Prometheus config rendering; Grafana datasource,
+  dashboard and alert provisioning; and dashboard loading without manual
+  datasource edits.
 
-## 5. Observability and Operations
+## Observability
 
-### 5.1 Metrics Surface
+Observability is split on purpose: `helios-dashboard` gives fast,
+glanceable checks from a phone or browser, and Grafana holds the deeper
+dashboards, history and alert-oriented investigation.
 
-Each long-running service exposes Prometheus metrics via a small FastAPI metrics server.
+### Metrics
 
-`METRICS_ENABLED=true` is the normal live posture. `METRICS_ENABLED=false` keeps live-service metrics listeners bound, returns the disabled exposition body `# metrics disabled\n`, skips live registry generation, and routes metric writes through no-op primitives. Historical backfill has no HTTP exporter, but its `backfill` metrics namespace now uses the same enabled/disabled factory seam.
+Each long-running service exposes Prometheus metrics through a small FastAPI
+metrics server.
 
-- RPC pipeline metrics include:
-  - `helios_rpc_cycle_duration_seconds`
-  - `helios_rpc_snapshots_success_total`
-  - `helios_rpc_snapshot_errors_total{reason}`
-  - `helios_rpc_slot_lag`
-  - `helios_rpc_monitored_pools`
-  - supporting stage and RPC/WebSocket metrics
-- Prediction metrics include:
-  - `helios_prediction_frontier_predictions_total`
-  - `helios_prediction_exit_predictions_total`
-  - `helios_prediction_errors_total{type}`
-  - `helios_prediction_latency_seconds{kind}`
-- Trading metrics include:
-  - `helios_trading_buys_executed_total`
-  - `helios_trading_sells_executed_total`
-  - `helios_trading_executor_errors_total{type}`
-  - `helios_trading_critical_errors_total{type}`
-  - bankroll, inventory, and liquidity-gate gauges/counters
+`METRICS_ENABLED=true` is the normal live posture. With
+`METRICS_ENABLED=false`, live-service metrics listeners stay bound and return
+the disabled exposition body `# metrics disabled\n`, live registry
+generation is skipped, and metric writes go through no-op primitives.
+Historical backfill has no HTTP exporter, but its `backfill` metrics
+namespace uses the same enabled/disabled factory seam.
 
-### 5.2 Health Semantics
+| Service | Metrics |
+| :-- | :-- |
+| RPC pipeline | `helios_rpc_cycle_duration_seconds`, `helios_rpc_snapshots_success_total`, `helios_rpc_snapshot_errors_total{reason}`, `helios_rpc_slot_lag`, `helios_rpc_monitored_pools`, plus supporting stage and RPC/WebSocket metrics |
+| Prediction | `helios_prediction_frontier_predictions_total`, `helios_prediction_exit_predictions_total`, `helios_prediction_errors_total{type}`, `helios_prediction_latency_seconds{kind}` |
+| Trading | `helios_trading_buys_executed_total`, `helios_trading_sells_executed_total`, `helios_trading_executor_errors_total{type}`, `helios_trading_critical_errors_total{type}`, plus bankroll, inventory and liquidity-gate gauges and counters |
 
-The phase-1 `/health` endpoints are intentionally minimal and cheap.
+### Health endpoints
 
-- Before the metrics HTTP server finishes its own setup, `/health` returns `503` with:
-  - `status: starting`
-  - `reason: metrics_http_server_not_initialized`
-- After setup, `/health` returns `200` with:
-  - `service`
-  - `initialized`
-  - `metrics_enabled`
-  - `metrics_port`
-- These endpoints are not deep dependency probes. They do not attempt to orchestrate DB, RPC, or worker-loop readiness.
+The phase-1 `/health` endpoints are deliberately minimal and cheap.
 
-### 5.3 Operator Surfaces
+| When | HTTP status | Body |
+| :-- | :-- | :-- |
+| Before the metrics HTTP server finishes its own setup | `503` | `status: starting`, `reason: metrics_http_server_not_initialized` |
+| After setup | `200` | `service`, `initialized`, `metrics_enabled`, `metrics_port` |
 
-Phase 1 keeps the operator surfaces intentionally split between deep-dive and glanceable views:
+They are shallow checks: they do not probe or orchestrate DB, RPC or
+worker-loop readiness.
 
-- Grafana:
-  - dashboard: `Helios Overview`
-    - target availability
-    - pipeline cycles and snapshots
-    - RPC cycle duration, slot lag, and monitored pools
-  - dashboard: `Helios Service Activity`
-    - prediction activity and errors
-    - trading activity and errors
-- Lightweight dashboard:
-  - service: `helios-dashboard`
-  - Basic-auth Axum proxy over private Prometheus
-  - curated metrics for service health, pipeline activity, trading posture, and connectivity
-  - self-hosted IBM Plex Mono assets with a single responsive HTML page for phone/browser use
-- alert rules:
-  - scrape target down
-  - RPC pipeline stalled
-- alert routing:
-  - one placeholder/default receiver only
-  - no sophisticated routing tree in phase 1
+### Operator surfaces
 
-For operator procedure and verification steps, use [Phase 1 Observability Stack Runbook](../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md).
+- **Grafana.** Dashboard `Helios Overview`: target availability; pipeline
+  cycles and snapshots; RPC cycle duration, slot lag and monitored pools.
+  Dashboard `Helios Service Activity`: prediction activity and errors;
+  trading activity and errors.
+- **helios-dashboard.** A Basic-auth Axum proxy over private Prometheus,
+  with curated metrics for service health, pipeline activity, trading
+  posture and connectivity. It serves self-hosted IBM Plex Mono assets and a
+  single responsive HTML page for phone or browser use.
+- **Alerts.** Rules: scrape target down; RPC pipeline stalled. Routing: one
+  placeholder/default receiver, with no routing tree in phase 1.
 
-### 5.4 Local Model Observatory
+For the operator procedure and verification steps, see the
+[Phase 1 Observability Stack Runbook](../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md).
 
-The Model Observatory is a local research/inspection surface for ML lab artifacts, not a deployed production service.
+### Model Observatory
 
-- service code: `deploy/observability/observatory/`
-- frontend: static vanilla JS served by the same FastAPI app
-- data source: read-only filesystem access to `dev/ml_lab` run, prediction, label, and feature-frame artifacts
-- local URL: `http://127.0.0.1:8710/`
-- start command: `.venv/bin/python -m uvicorn deploy.observability.observatory.app:app --host 127.0.0.1 --port 8710`
-- primary views: scorecard, confusion matrix, conformal metrics, threshold economics/PnL estimation, pool drill-down, and run comparison
+The Model Observatory is a local research and inspection surface for ML Lab
+artifacts, not a deployed production service. Its code also lives under
+`deploy/`.
 
-For startup and smoke checks, use [Model Observatory Local Runbook](../runbooks/e08668c62ddb1bd5_model_observatory_local_runbook.md).
+- Service code: `deploy/observability/observatory/`
+- Frontend: static vanilla JS served by the same FastAPI app
+- Data source: read-only filesystem access to `dev/ml_lab` run, prediction,
+  label and feature-frame artifacts
+- Local URL: `http://127.0.0.1:8710/`
+- Start command:
+  `.venv/bin/python -m uvicorn deploy.observability.observatory.app:app --host 127.0.0.1 --port 8710`
+- Views: scorecard, confusion matrix, conformal metrics, threshold economics
+  and PnL estimation, pool drill-down, run comparison
 
-## 6. ML Lab Research Plane
+For startup and smoke checks, see the
+[Model Observatory Local Runbook](../runbooks/e08668c62ddb1bd5_model_observatory_local_runbook.md).
 
-`dev/ml_lab/` is the offline research, training, and evaluation control plane. It is a peer of the runtime services in scope but is **not** imported by them; the seam between them is frozen artifacts, registry entries, metadata sidecars, replay contracts, label views, target matrices, package evidence, and model bundles.
+## ML Lab research plane
 
-- **Position in the system:** runtime services consume `model_registry` entries and replay contracts that ML Lab produces; ML Lab reads runtime artifacts (windows, timeseries, pool labels) read-only via the prod-dense source bundle. There is no live network or shared state.
-- **Library and entry-point surface:**
-  - `dev/ml_lab/lib/` holds the research library: pipeline executor, stages, sweeps, ensembles, calibration/conformal, relational/FAISS retrieval, labeling, target builders, evaluators, comparison, sidecar materialization, sidecar package validation, and temporal split proof.
-  - `dev/ml_lab/scripts/` exposes the canonical CLI seams: `freeze_dataset`, `export_prod_dense_15s`, `validate_dense_activity_contract`, `materialize_dense_grid`, `materialize_target_matrix`, `import_label_source`, `materialize_label_view`, `build_review_queue`, `make_pool_splits`, `build_feature_frame`, `materialize_sidecar`, `validate_sidecar_package`, `run_pipeline`, `run_sweep`, `compare_runs`, `validate_specs`.
-  - `dev/ml_lab/specs/`, `spec_sources/`, and `registry/` hold the immutable declarative inputs (datasets, target recipes, label sources, label views, splits, features, pipelines, sweeps, ensembles, decisions, evaluators, replay contracts, filtered universes, sidecar recipes, semantic contracts, decision stacks).
-- **Pipeline executor:** composable DAG with `PredictionStageSpec`, `EnsembleStageSpec`, `DecisionStageSpec`, `StageEvaluatorSpec`, and `PipelineEvaluatorSpec`. Artifact reuse is keyed by semantic fingerprint; manifests record preprocessing provenance, source-data fingerprints, and partition-safety metadata for audit.
-- **Parametrization surface (selected):**
-  - training policies: `full_fit | oof_kfold` with group_key, n_splits, stratify_field, optional final_refit
-  - sample weighting: `none | balanced_binary | column_value | balanced_binary_x_column_value`
-  - ensemble policies: `weighted_score | rank_average | vote (with quorum)`
-  - calibration: Platt with split-safe slices
-  - conformal: split-conformal sets with `alpha` selector and `ceil((n+1)(1−α))/n` quantile
-  - FAISS: backend (`flat | ivf`), distance metric (`l2 | cosine`), input scaling, k, self_exclusion
-  - KMeans: n_clusters, init, n_init, max_iter, scaling
-  - decision boundaries: `threshold | top_k | budget | rule (deferred)`
-  - evaluator metrics: AP, ROC-AUC, log_loss, top-k precision (auto-scaled `k = ceil(√n)`), F1, confusion
-- **Dataset bundles:** `LocalBackfillSourceBundleSpec` (membership oracle + raw windows/timeseries) for the historical path; `ProdDbDense15sSourceBundleSpec` for read-only prod DB pulls. Prod-dense exports mandate closed `volume_windows_15s` for activity and `pool_timeseries` as as-of state, with `pt_*_snapshot` audit-column renaming. Source-contract validation runs separately from materialization.
-- **Labeling abstraction:** target matrices materialized from windows + pool timeseries (with 15s aliasing); imported CSV/TXT label sources tracked by SHA-256; label views combining them with parquet-shape validation at write time. `manual_override_sources` fails closed until implemented.
-- **Replay contracts and filtered universes:** `specs/replay_contracts/` are no-training source-artifact replay controls (not promotion evidence). `specs/filtered_universes/` defines immutable tradeable-universe siblings with explicit denominator and fingerprint disclosure.
-- **Semantic sidecar packages:** `specs/sidecar_recipes/`, `specs/semantic_contracts/`, and `specs/decision_stacks/` separate mechanical sidecar replayability from semantic permission and funnel routing. `materialize_sidecar.py` creates sidecar state/frame manifests; `validate_sidecar_package.py` proves lifecycle, target-blind audits, fit/score disjointness, route evidence, terminal reasons, and denominator reconciliation before feature-frame consumption.
-- **Split evidence:** seeded splits remain `seeded_holdout`; temporal claims require `chronological_cut` manifests with `temporal_holdout` evidence from frozen raw `pool_metadata.created_time`, fixed UTC boundaries, fail-closed timestamp handling, and target-free assignment proof.
-- **Inspection surface:** the Local Model Observatory in §5.4 reads ML Lab outputs (run manifests, predictions, labels, feature frames) for visual review, threshold economics, and run comparison.
+`dev/ml_lab/` is the offline research, training and evaluation control
+plane. It is a peer of the runtime services in scope, but they never import
+it. The seam between them is frozen artifacts, registry entries, metadata
+sidecars, replay contracts, label views, target matrices, package evidence
+and model bundles.
 
-For working rules and the canonical command chain, see [ML Lab README](../../dev/ml_lab/README.md), [ML Lab Context](../../dev/ml_lab/CONTEXT.md), and [ML Lab Research Control Plane](../knowledge/research_backfill_and_validation/ml-lab-control-plane_4e56fe4b26e51c70.md).
+Runtime services consume the `model_registry` entries and replay contracts
+that ML Lab produces. ML Lab reads runtime artifacts (windows, timeseries,
+pool labels) read-only through the prod-dense source bundle. There is no live
+network or shared state between them.
 
-## 7. Configuration Highlights
+### Layout
+
+- `dev/ml_lab/lib/` — the research library: pipeline executor, stages,
+  sweeps, ensembles, calibration/conformal, relational/FAISS retrieval,
+  labeling, target builders, evaluators, comparison, sidecar
+  materialization, sidecar package validation and temporal split proof.
+- `dev/ml_lab/scripts/` — the canonical CLI seams: `freeze_dataset`,
+  `export_prod_dense_15s`, `validate_dense_activity_contract`,
+  `materialize_dense_grid`, `materialize_target_matrix`,
+  `import_label_source`, `materialize_label_view`, `build_review_queue`,
+  `make_pool_splits`, `build_feature_frame`, `materialize_sidecar`,
+  `validate_sidecar_package`, `run_pipeline`, `run_sweep`, `compare_runs`,
+  `validate_specs`.
+- `dev/ml_lab/specs/`, `spec_sources/` and `registry/` — the immutable
+  declarative inputs: datasets, target recipes, label sources, label views,
+  splits, features, pipelines, sweeps, ensembles, decisions, evaluators,
+  replay contracts, filtered universes, sidecar recipes, semantic contracts
+  and decision stacks. `registry/` is not included in this distribution.
+
+### Components
+
+- **Pipeline executor.** A composable DAG built from `PredictionStageSpec`,
+  `EnsembleStageSpec`, `DecisionStageSpec`, `StageEvaluatorSpec` and
+  `PipelineEvaluatorSpec`. Artifact reuse is keyed by semantic fingerprint,
+  so unchanged upstream stages skip recomputation. Manifests record
+  preprocessing provenance, source-data fingerprints and partition-safety
+  metadata for audit.
+- **Training policies.** `full_fit | oof_kfold` with `group_key`,
+  `n_splits`, `stratify_field` and an optional `final_refit`. Sample
+  weighting: `none | balanced_binary | column_value | balanced_binary_x_column_value`.
+- **Sweeps and research families.** `run_sweep.py` runs a `base_pipeline`
+  against a list of `variants` (each with arbitrary override keys), with an
+  optional `comparison_baseline` against a named benchmark or an explicit
+  run_id. Research families bind cutoff_minutes, target recipes, split
+  profiles, feature profiles (with aggregation windows) and label views; the
+  cutoff is templated through the `{cutoff}` token.
+- **Ensembles.** `weighted_score` (normalized weight dict), `rank_average`,
+  or `vote` (with an optional `minimum_votes` quorum). Heads must be
+  compatible (same row set); ensemble inputs are explicit `HeadRef`
+  (`stage_id` + `head_id`) lists.
+- **Calibration and conformal.** Platt calibration with split-safe slices;
+  degenerate single-class slices fall back to a constant calibrator.
+  Split-conformal sets with an `alpha` selector and the
+  `ceil((n+1)(1−α))/n` quantile rule; output flows through `aux_payload`
+  JSON merged into predictions.
+- **Relational / FAISS retrieval.** Fit-time-only neighbour features. FAISS:
+  backend (`flat | ivf`), distance metric (`l2 | cosine`), input scaling
+  (`none | zscore`), k, `self_exclusion`. KMeans: n_clusters, init, n_init,
+  max_iter, scaling. Fitted state is immutable and tagged with
+  `relational_state_fingerprint`; sidecars persist per transform.
+- **Decision boundaries.** `threshold | top_k | budget | rule (deferred)`.
+- **Evaluation.** AP, ROC-AUC, log_loss, top-k precision (auto-scaled
+  `k = ceil(√n)`), F1, confusion. `compare.py` benchmarks against named
+  registry entries or explicit run_ids; reports embed dataset-prevalence
+  notes so that an enriched dataset is never read as live prevalence.
+- **Dataset bundles.** `LocalBackfillSourceBundleSpec` (membership oracle
+  plus raw windows/timeseries) for the historical backfill path;
+  `ProdDbDense15sSourceBundleSpec` for read-only prod DB pulls. Prod-dense
+  exports mandate closed `volume_windows_15s` for activity and
+  `pool_timeseries` as as-of state, with `pt_*_snapshot` audit-column
+  renaming. Source-contract validation runs separately from materialization.
+- **Labeling.** Target matrices are materialized from windows plus pool
+  timeseries (with 15s aliasing); imported CSV/TXT label sources are tracked
+  by SHA-256; label views combine them, with parquet-shape validation at
+  write time. `manual_override_sources` fails closed until implemented.
+- **Target recipes.** The `r_realizable_custom` family, parameterized by
+  cutoff, persistence rule, price columns and liquidity thresholds, written
+  to export-scoped target matrices.
+- **Replay contracts and filtered universes.** `specs/replay_contracts/` are
+  no-training source-artifact replay controls; they are no promotion
+  evidence. `specs/filtered_universes/` defines immutable tradeable-universe
+  siblings with explicit denominator and fingerprint disclosure.
+- **Semantic sidecar packages.** `specs/sidecar_recipes/`,
+  `specs/semantic_contracts/` and `specs/decision_stacks/` separate
+  mechanical sidecar replayability from semantic permission and funnel
+  routing. Recipes declare algorithm, input and output mechanics; sidecar
+  state and frame manifests bind the learned-state lifecycle and target-blind
+  materialization; semantic contracts declare component role,
+  packageability, feature-time class and decision power; decision stacks
+  declare routing, terminal reason columns and denominator reconciliation.
+  `materialize_sidecar.py` creates sidecar state and frame manifests;
+  `validate_sidecar_package.py` proves lifecycle, target-blind audits,
+  fit/score disjointness, route evidence, terminal reasons and denominator
+  reconciliation before feature-frame consumption. A sidecar can feed feature
+  frames only after this validation proves the mechanical and semantic
+  package.
+- **Split evidence.** Seeded splits remain `seeded_holdout`. Temporal claims
+  require `chronological_cut` manifests with `temporal_holdout` evidence from
+  frozen raw `pool_metadata.created_time`, fixed UTC boundaries, fail-closed
+  timestamp handling and target-free assignment proof.
+- **Inspection.** The [Model Observatory](#model-observatory) reads ML Lab
+  outputs (run manifests, predictions, labels, feature frames) for visual
+  review, threshold economics and run comparison.
+
+For working rules and the canonical command chain, see the
+[ML Lab README](../../dev/ml_lab/README.md),
+[ML Lab Context](../../dev/ml_lab/CONTEXT.md) and
+[ML Lab Research Control Plane](../knowledge/research_backfill_and_validation/ml-lab-control-plane_4e56fe4b26e51c70.md).
+
+## Configuration
 
 All runtime configuration flows through `helios/config.py`.
 
-Key observability-related settings:
+### Observability
 
-- `METRICS_ENABLED`: true for normal live Prometheus registration/exposition; false for no-op metric registration/updates plus disabled `/metrics` exposition where an HTTP metrics server exists.
-- `METRICS_HTTP_HOST`
-- `METRICS_HTTP_PORT`
-- `TRADING_METRICS_HTTP_PORT`
-- `PREDICTION_METRICS_HTTP_PORT`
-- `RPC_METRICS_HTTP_PORT`
+| Setting | Meaning |
+| :-- | :-- |
+| `METRICS_ENABLED` | `true` for normal live Prometheus registration and exposition; `false` for no-op metric registration and updates, plus disabled `/metrics` exposition where an HTTP metrics server exists |
+| `METRICS_HTTP_HOST`, `METRICS_HTTP_PORT` | shared metrics server host and default port |
+| `TRADING_METRICS_HTTP_PORT`, `PREDICTION_METRICS_HTTP_PORT`, `RPC_METRICS_HTTP_PORT` | optional per-service port overrides |
 
-Key live-path settings:
+### Live path
 
-- `PIPELINE_PROVIDER=helius`
-- `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1` selects the new scaffold when an activation pass explicitly configures it; legacy `legacy_prediction_set` and `frozen_t2_binary` remain supported compatibility/staged families
-- `PREDICTION_FUNNEL_ARTIFACT_NAME=decision_funnel_v1_manifest`
-- `FRONTIER_USE_FAISS=false` remains true for legacy XGB lineage, but `decision_funnel_v1` uses manifest/model/sidecar verification instead of FAISS
-- `FRONTIER_RUNTIME_METADATA_PATH` — JSON metadata sidecar for the Frozen T2 family (`model_id`, `cutoff_minutes`, `feature_cols`, named production thresholds, `production_max_hold_minutes`)
-- `ENABLE_EXIT_MODEL_PREDICTIONS=false` for `decision_funnel_v1`
-- `TRADING_USE_LEGACY_EXIT_ENRICHMENT=false`
-- `S1_TARGET_MULTIPLE=4.0` and `S1_MAX_HOLD_HOURS=6` remain legacy XGB defaults, not final decision-funnel route-exit values
-- `SWAP_PROVIDER=direct` (production hot path; Jupiter is fallback per ADR-163)
+| Setting | Meaning |
+| :-- | :-- |
+| `PIPELINE_PROVIDER=helius` | the Helius/RPC pipeline |
+| `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1` | selects the new scaffold when an activation pass explicitly configures it; `legacy_prediction_set` and `frozen_t2_binary` remain supported compatibility and staged families |
+| `PREDICTION_FUNNEL_ARTIFACT_NAME=decision_funnel_v1_manifest` | the funnel manifest artifact |
+| `FRONTIER_USE_FAISS=false` | remains the setting for the legacy XGB lineage; `decision_funnel_v1` uses manifest/model/sidecar verification instead of FAISS |
+| `FRONTIER_RUNTIME_METADATA_PATH` | JSON metadata sidecar for the Frozen T2 family (`model_id`, `cutoff_minutes`, `feature_cols`, named production thresholds, `production_max_hold_minutes`) |
+| `ENABLE_EXIT_MODEL_PREDICTIONS=false` | for `decision_funnel_v1` |
+| `TRADING_USE_LEGACY_EXIT_ENRICHMENT=false` | |
+| `S1_TARGET_MULTIPLE=4.0`, `S1_MAX_HOLD_HOURS=6` | legacy XGB defaults; the final decision-funnel route-exit values are still open |
+| `SWAP_PROVIDER=direct` | the production hot path; Jupiter is the fallback per ADR-163 |
 
-Scam-gate (ADR-165) settings:
+### Scam gate (ADR-165)
 
-- `SCAM_GATE_ENABLED=false` — serving default; flip to `true` only after the active blacklist version has been validated on live evidence
-- `SCAM_GATE_ACTIVE_BLACKLIST_VERSION` — the blacklist version the serving layer consumes
-- `SCAM_GATE_ENABLE_BLACKLIST_CREATOR`, `SCAM_GATE_ENABLE_SUPPLY_OUTSIDE_POOL`, `SCAM_GATE_ENABLE_SAME_SLOT_WHALE`, `SCAM_GATE_ENABLE_SAME_SLOT_COORDINATED` — per-rule kill switches
-- `SCAM_GATE_SUPPLY_HARD_BLOCK_RATIO`, `SCAM_GATE_SUPPLY_EVIDENCE_RATIO`, `SCAM_GATE_SAME_SLOT_WINDOW_SLOTS`, `SCAM_GATE_SAME_SLOT_WHALE_USD`, `SCAM_GATE_SAME_SLOT_COORDINATED_MIN_WALLETS`, `SCAM_GATE_SAME_SLOT_COORDINATED_TOTAL_USD`, `SCAM_GATE_SAME_SLOT_COORDINATED_EPSILON` — per-rule thresholds shared between serving and async-evidence paths
+| Setting | Meaning |
+| :-- | :-- |
+| `SCAM_GATE_ENABLED=false` | the serving default; set `true` only after the active blacklist version has been validated on live evidence |
+| `SCAM_GATE_ACTIVE_BLACKLIST_VERSION` | the blacklist version the serving layer consumes |
+| `SCAM_GATE_ENABLE_BLACKLIST_CREATOR`, `SCAM_GATE_ENABLE_SUPPLY_OUTSIDE_POOL`, `SCAM_GATE_ENABLE_SAME_SLOT_WHALE`, `SCAM_GATE_ENABLE_SAME_SLOT_COORDINATED` | per-rule kill switches |
+| `SCAM_GATE_SUPPLY_HARD_BLOCK_RATIO`, `SCAM_GATE_SUPPLY_EVIDENCE_RATIO`, `SCAM_GATE_SAME_SLOT_WINDOW_SLOTS`, `SCAM_GATE_SAME_SLOT_WHALE_USD`, `SCAM_GATE_SAME_SLOT_COORDINATED_MIN_WALLETS`, `SCAM_GATE_SAME_SLOT_COORDINATED_TOTAL_USD`, `SCAM_GATE_SAME_SLOT_COORDINATED_EPSILON` | per-rule thresholds, shared between the serving and async-evidence paths |
 
-## 8. References
+## References
 
 - [Project Helios README](../../README.md)
+- [Engineering Primer](536ea7cf2baf447f_engineering_primer.md)
 - [Decision Funnel V1 Current Posture](../knowledge/prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md)
 - [Render Tiny-Live Deployment Plan](../runbooks/8512427664be4b3c_render_tiny_live_deployment_plan.md)
 - [Phase 1 Observability Stack Runbook](../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md)
