@@ -3,7 +3,7 @@ id: 770238d37c60468d
 kind: kb
 title: "Swap-Level Persistence Gates — RPC Pipeline Architecture and Enablement Protocol"
 created: 2026-04-27
-updated: 2026-08-03
+updated: 2026-11-28
 domain: technical
 subsystem: trading_and_execution
 doc_role: reference
@@ -17,23 +17,15 @@ code_paths:
   - helios/orchestrator/pipeline/stages/
 ---
 
-# Swap-Level Persistence Gates — RPC Pipeline Architecture and Enablement Protocol
+# Swap-level persistence gates
 
-## TL;DR
+By default the live RPC pipeline persists no per-swap and no per-trader-window
+data for the fresh PumpSwap cohort. This is by design: three independent gates
+control the write paths, and all three are closed by default. A fourth table,
+`pool_traders`, stays empty whatever the flags say, because its writer,
+`store_pool_traders()`, has no live callers.
 
-The live RPC pipeline does **not** persist per-swap or per-trader-window data
-for the fresh PumpSwap cohort by default. This is by design — three independent
-gates control the relevant write paths, and all three are currently closed:
-
-1. **`PERSIST_INDIVIDUAL_SWAPS`** — env-driven, default `False`. Controls whether `swap_transactions` writes are attempted at all.
-2. **Per-pool `swaps:persist_enabled:<pool_id>`** — `pipeline_state` row, default absent (= disabled). Even with the env on, swap rows only land for pools that are explicitly opted in.
-3. **`PERSIST_TRADER_WINDOWS`** — currently **hardcoded** to `False` in `helios/config.py:353-355`, not env-driven. The `unique_traders_windows` table is unwritable until the hardcode is undone.
-
-A fourth piece (`pool_traders` table) is **dead code** — `store_pool_traders()` in `helios/database/pipeline.py:1267` exists but has no live callers; only tests reference it. The table will remain empty regardless of any flag.
-
----
-
-## What the Live Pipeline Currently Writes
+## What the live pipeline writes
 
 For a representative fresh RPC PumpSwap pool:
 
@@ -45,120 +37,156 @@ For a representative fresh RPC PumpSwap pool:
 | `unique_traders_windows` | **0** | gated (hardcoded False) |
 | `pool_traders` | **0** | dead DAL function, no callers |
 
-Rows already present in `swap_transactions` may come from a private historical
-ML-lab backfill cohort rather than the live RPC path. Exact production counts
-and cohort dates are not published in this reference release.
+Rows already in `swap_transactions` may come from a private historical ML-lab
+backfill cohort rather than the live RPC path. This reference release does not
+publish exact production counts or cohort dates.
 
----
+## The gates
 
-## The Three Persistence Paths
+| Gate | Where | Default | Effect |
+| :-- | :-- | :-- | :-- |
+| `PERSIST_INDIVIDUAL_SWAPS` | env, `helios/config.py:280-282` | `False` | whether `swap_transactions` writes are attempted at all |
+| `swaps:persist_enabled:<pool_id>` | `pipeline_state` row, checked at `helios/collectors/volume_collector.py:663-699` with a 60s cache | absent (= disabled) | even with the env flag on, swap rows land only for pools opted in with a truthy value |
+| `PERSIST_TRADER_WINDOWS` | **hardcoded** in `helios/config.py:353-355`, not env-driven | `False` | `unique_traders_windows` cannot be written until the hardcode is undone |
 
-### Path 1 — `swap_transactions` (per-swap rows)
+### `swap_transactions` (per-swap rows)
 
-**Writer:** `helios/collectors/volume_collector.py:576-654` → `pipeline.store_swap_transactions(...)` → `helios/database/pipeline.py:1553` (`INSERT INTO swap_transactions`).
+Writer: `helios/collectors/volume_collector.py:576-654` →
+`pipeline.store_swap_transactions(...)` → `helios/database/pipeline.py:1553`
+(`INSERT INTO swap_transactions`).
 
-**Schema (post-2026-01-07):** composite key on `(signature, pool_id, slot, timestamp, instruction_index, inner_instruction_index)`. Includes `trader_wallet`, `volume_usd`, `price_per_token`, vault reserve snapshots, fee data, direction, instruction type. This is what the research notebook needs.
+The post-2026-01-07 schema has a composite key on
+`(signature, pool_id, slot, timestamp, instruction_index, inner_instruction_index)`
+and holds `trader_wallet`, `volume_usd`, `price_per_token`, vault reserve
+snapshots, fee data, direction and instruction type: the fields the research
+notebook needs. The env flag and the per-pool row both gate it.
 
-**Gates:**
-1. `PERSIST_INDIVIDUAL_SWAPS=true` (env, `helios/config.py:280-282`).
-2. Per-pool `pipeline_state` row keyed `swaps:persist_enabled:<pool_id>` with truthy value, checked at `helios/collectors/volume_collector.py:663-699` with 60s cache.
+### `unique_traders_windows` (15s trader-window rows)
 
-### Path 2 — `unique_traders_windows` (15s trader-window rows)
+Writer: `helios/orchestrator/pipeline/stages/persistence_stage.py:147` →
+`helios/collectors/unique_trader_collector.py:379`
+(`INSERT INTO unique_traders_windows`).
 
-**Writer:** `helios/orchestrator/pipeline/stages/persistence_stage.py:147` → `helios/collectors/unique_trader_collector.py:379` (`INSERT INTO unique_traders_windows`).
+Only `PERSIST_TRADER_WINDOWS=true` gates it; there is **no per-pool gate**.
+Enabling it needs a code change; see [The asymmetry](#the-asymmetry).
 
-**Gate:** `PERSIST_TRADER_WINDOWS=true` only. **No per-pool gate.** Currently impossible to enable without code change — see [The Asymmetry](#the-asymmetry).
+### `pool_traders` (cumulative per-pool, per-trader history)
 
-### Path 3 — `pool_traders` (cumulative per-pool-per-trader history)
+Writer: the `store_pool_traders` DAL function at
+`helios/database/pipeline.py:1267`. It has no gate; grep finds zero live
+callers, and only test files reference it.
 
-**Writer:** `helios/database/pipeline.py:1267` (`store_pool_traders` DAL function).
+## Why the per-pool gate exists
 
-**Gate:** none — function is just never called. Grep confirms zero live callers; only test files reference it.
-
----
-
-## Why the Per-Pool Gate Exists
-
-The per-pool gate (`swaps:persist_enabled:<pool_id>`) was introduced alongside
-the composite-key schema migration. The docstring at
-`helios/collectors/volume_collector.py:668-669` states the rationale verbatim:
+The per-pool gate arrived with the composite-key schema migration. The
+docstring at `helios/collectors/volume_collector.py:668-669` gives the
+rationale:
 
 > This is a safety gate so enabling `PERSIST_INDIVIDUAL_SWAPS=true` doesn't accidentally enable high-volume writes for every monitored pool.
 
-**The design reasoning**: the pipeline tracks thousands of pools simultaneously. A global `PERSIST_INDIVIDUAL_SWAPS=true` without a per-pool layer would write swap rows for every pool, including high-volume established Raydium V4 pairs. That would balloon `swap_transactions` rapidly and most of those rows would be irrelevant to whatever workflow needed swap-level data. The per-pool allowlist makes "env on" mean "the code path is live" while requiring an explicit opt-in per pool.
+In operation the pipeline tracked thousands of pools at once. A global flag
+without a per-pool layer would write swap rows for every pool, including
+high-volume established Raydium V4 pairs. `swap_transactions` would grow fast, and most of
+those rows would be irrelevant to the workflow that needed swap-level data.
+With the per-pool allowlist, "env on" means only that the code path is live;
+each pool still needs an explicit opt-in.
 
-For the fresh PumpSwap cohort use case, this is **exactly the right shape** — flip the env on globally, then seed gate rows for the cohort you care about.
+For the fresh PumpSwap cohort this is the right shape: turn the env flag on
+globally, then seed gate rows for the cohort you care about.
 
----
+## The asymmetry
 
-## The Asymmetry
+`swap_transactions` has a per-pool gate; `unique_traders_windows` does not.
 
-**`swap_transactions` has a per-pool gate. `unique_traders_windows` does not.**
+- Enabling `PERSIST_INDIVIDUAL_SWAPS` can be targeted: one gate row per pool,
+  writes only for those pools.
+- Enabling `PERSIST_TRADER_WINDOWS`, once the hardcode is removed, would be
+  **global**: every pool with `ENABLE_UNIQUE_TRADERS=true` (default `True`)
+  writes a 15s window row every cycle.
 
-This means:
-- Enabling `PERSIST_INDIVIDUAL_SWAPS` is targetable: gate row per pool, write only for those pools.
-- Enabling `PERSIST_TRADER_WINDOWS` (once the hardcode is removed) would be **global**: every pool with `ENABLE_UNIQUE_TRADERS=true` (default `True`) writes a 15s window row every cycle.
+An actively traded pool produces 4 rows per minute, about 5,760 rows per day,
+so N monitored pools produce `5760 × N` rows per day. At realistic monitoring
+scale this dwarfs the growth of `swap_transactions`, which is bounded by
+actual swap events and limited to opted-in pools.
 
-**Volume implication**: a pool with active trading produces 4 rows/minute = ~5,760 rows/day. Across N monitored pools that's `5760 × N` rows/day. At realistic monitoring scale this dwarfs `swap_transactions` growth (which is bounded by actual swap events, and only for opted-in pools).
+## Enabling swap-level persistence
 
-**Decision needed before enablement**: do we want trader windows to mirror the swap path (add a per-pool gate) or do we accept global writes for the trader case?
+There are three paths, depending on the data you need.
 
----
+### Path A — per-swap rows only
 
-## Enablement Protocol (When Ready)
+The recommended starting point for the notebook.
 
-Two paths depending on what data is needed.
-
-### Path A — Just per-swap rows (recommended starting point for the notebook)
-
-1. Confirm `PERSIST_INDIVIDUAL_SWAPS=false` is the current env state (no surprise enablement elsewhere).
+1. Confirm that the current env state is `PERSIST_INDIVIDUAL_SWAPS=false`, so
+   nothing else has enabled it unexpectedly.
 2. Add `PERSIST_INDIVIDUAL_SWAPS=true` to the private deployment inventory
    under the pipeline service environment variables, after the discovery
    flags.
-3. Decide cohort policy:
-   - **Manual-seed**: write a one-off script that inserts `pipeline_state` rows for known fresh PumpSwap pools (`UPSERT INTO pipeline_state (key, value) VALUES ('swaps:persist_enabled:<pool_id>', 'true')` per pool).
-   - **Auto-seed**: add a worker hook that inserts the gate row when a pool meets the cohort definition (e.g., `program_id = pAMMBay... AND lifecycle_stage = 'EARLY' AND created_at > '2026-04-24'`).
-4. Commit + push. Render auto-deploys (`autoDeployTrigger: commit`). Cycle restarts. Forward-only — existing fresh pools already created won't backfill.
-5. Verify: query `swap_transactions` for one of the seeded pools after ~30s.
+3. Choose a cohort policy:
+   - **Manual seed:** a one-off script inserts `pipeline_state` rows for known
+     fresh PumpSwap pools
+     (`UPSERT INTO pipeline_state (key, value) VALUES ('swaps:persist_enabled:<pool_id>', 'true')`
+     per pool).
+   - **Auto seed:** a worker hook inserts the gate row when a pool meets the
+     cohort definition (for example
+     `program_id = pAMMBay... AND lifecycle_stage = 'EARLY' AND created_at > '2026-04-24'`).
+4. Commit and push. Render auto-deploys (`autoDeployTrigger: commit`) and the
+   cycle restarts. Persistence is forward-only: fresh pools created before the
+   switch are not backfilled.
+5. Verify: query `swap_transactions` for one of the seeded pools after about
+   30 seconds.
 
-### Path B — Per-swap + trader windows
+### Path B — per-swap rows and trader windows
 
-Path A plus:
-1. Decide on the asymmetry: add a per-pool gate to `unique_traders_windows` writes, or accept global enablement.
-2. Modify `helios/config.py:353-355` to read `PERSIST_TRADER_WINDOWS` from env (one-line change).
-3. (If adding per-pool gate) modify `helios/orchestrator/pipeline/stages/persistence_stage.py:147` to check a `traders:persist_enabled:<pool_id>` key analogous to the swap path.
+Path A, plus:
+
+1. Settle the asymmetry: add a per-pool gate to `unique_traders_windows`
+   writes, or accept global enablement.
+2. Change `helios/config.py:353-355` to read `PERSIST_TRADER_WINDOWS` from the
+   environment (a one-line change).
+3. If you add a per-pool gate, change
+   `helios/orchestrator/pipeline/stages/persistence_stage.py:147` to check a
+   `traders:persist_enabled:<pool_id>` key, analogous to the swap path.
 4. Add `PERSIST_TRADER_WINDOWS=true` to the private deployment inventory.
-5. Tests: confirm `tests/collectors/test_unique_trader_comprehensive.py`, `tests/orchestrator/pipeline/stages/test_persistence_stage.py`, `tests/integration/test_cycle_pipeline_stage_composition.py` still pass — the hardcoded `False` may be load-bearing in some assertions.
+5. Confirm that `tests/collectors/test_unique_trader_comprehensive.py`,
+   `tests/orchestrator/pipeline/stages/test_persistence_stage.py` and
+   `tests/integration/test_cycle_pipeline_stage_composition.py` still pass;
+   some assertions may depend on the hardcoded `False`.
 
-### Path C — Per-swap + trader windows + cumulative pool_traders
+### Path C — per-swap rows, trader windows and cumulative `pool_traders`
 
-Path B plus:
-1. Wire `store_pool_traders` into a live writer. Most natural call site is alongside `unique_traders_windows` writes in PersistenceStage. Schema: append-mode upsert keyed on `(pool_address, trader_address)` with `first_seen` immutable, `last_seen` updated.
-2. Decide whether this needs its own gate.
+Path B, plus:
 
----
+1. Wire `store_pool_traders` into a live writer. The most natural call site is
+   next to the `unique_traders_windows` writes in PersistenceStage. Schema:
+   append-mode upsert keyed on `(pool_address, trader_address)`, with
+   `first_seen` immutable and `last_seen` updated.
+2. Decide whether it needs its own gate.
 
-## Open Design Questions
+## Open design questions
 
-These are the questions worth thinking through before flipping anything:
+Settle these before changing any flag:
 
-1. **Cohort definition for the swap gate.** Is "fresh post-2026-04-24 PumpSwap" a one-off research need, or a recurring pattern? If recurring, formalize as a worker that auto-seeds based on a query rather than a one-off script.
-2. **Trader window asymmetry.** Add a per-pool gate, or accept the global volume? At current monitoring scale, global writes to `unique_traders_windows` may be acceptable if the table has appropriate retention. Without retention, this becomes a long-term cost.
-3. **`pool_traders` purpose.** Is the cumulative per-pool-per-trader history actually wanted, or has the use case been subsumed by `swap_transactions` queries? If unwanted, delete the dead DAL function rather than wiring it up.
-4. **Backfill strategy for already-existing fresh pools.** The forward-only nature means pools created before flag-flip won't have swap history. If history matters, separate backfill effort needed.
-5. **Retention policy.** Once swap rows start flowing for live pools, what is
-   the retention window? Historical backfill rows already make the table
-   material in size, so live growth compounds.
+1. **Cohort definition for the swap gate.** Is "fresh post-2026-04-24
+   PumpSwap" a one-off research need or a recurring pattern? If recurring,
+   formalise it as a worker that auto-seeds from a query rather than a one-off
+   script.
+2. **Trader-window asymmetry.** Should trader windows mirror the swap path
+   with a per-pool gate, or should global writes be accepted? At the
+   monitoring scale before suspension, global writes to
+   `unique_traders_windows` may be acceptable if the table has suitable
+   retention; without retention they become a long-term cost.
+3. **Purpose of `pool_traders`.** Is cumulative per-pool, per-trader history
+   wanted, or do `swap_transactions` queries already cover the use case? If it
+   is unwanted, delete the dead DAL function rather than wiring it up.
+4. **Backfill for existing fresh pools.** Persistence is forward-only, so pools
+   created before the switch have no swap history. If that history matters,
+   it needs a separate backfill effort.
+5. **Retention policy.** Once swap rows flow for live pools, what is the
+   retention window? Historical backfill rows already make the table material
+   in size, so live growth compounds.
 
----
+## References
 
-## Source Citations
-
-- Per-swap writer: `helios/collectors/volume_collector.py:576-654`
-- Per-pool gate logic: `helios/collectors/volume_collector.py:663-699`
 - Composite-key migration: `helios/database/migrations/`
-- Swap env flag: `helios/config.py:280-282`
-- Trader windows env flag (hardcoded): `helios/config.py:353-355`
-- Trader windows writer: `helios/orchestrator/pipeline/stages/persistence_stage.py:147`, `helios/collectors/unique_trader_collector.py:379`
-- Dead DAL function: `helios/database/pipeline.py:1267` (`store_pool_traders`)
 - Deployment config: private pipeline-service environment block

@@ -3,7 +3,7 @@ id: cec36d1001334399
 kind: kb
 title: "In-House Token Security Checks — Solana-Native Detection Architecture"
 created: 2025-12-10
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: safety_and_quality_controls
 doc_role: concept
@@ -21,108 +21,51 @@ links:
 anchors:
   - id: 7a8b9c0d1e2f3a4b
     key: solana-honeypot
-    heading: "3.1 Why EVM Honeypots Don't Exist on Solana"
+    heading: "Why EVM honeypots do not exist on Solana"
   - id: 5c6d7e8f9a0b1c2d
     key: detection-vectors
-    heading: "4. Detection Vectors"
+    heading: "Detection vectors"
 ---
 
-# Knowledge Base – In-House Token Security Checks
+# In-house token security checks
 
-## 0. Overview
+Before Helios buys a token, `TokenSafetyChecker` runs Solana-native safety
+checks in place of external providers (TokenSniffer, RugCheck). The checks
+reuse RPC data Helios already fetches and its swap history to detect freeze
+authority, Token-2022 transfer hooks and empirical honeypots, at zero marginal
+cost.
 
-**Summary:**  
-This KB documents Helios's in-house token security checking system, which replaces external providers (TokenSniffer, RugCheck) with native Solana-aware detection. The system leverages existing RPC data and swap transaction history to detect freeze authority abuse, Token-2022 transfer hooks, and empirical honeypot patterns — at zero marginal cost and with superior Solana-specific coverage.
+They cover contract-level checks (mint authority, freeze authority, Token-2022
+extensions) and empirical honeypot detection. Behavioral scams such as the
+Potemkin Pool and the Staircase Scheme are covered in @doc[f3477539f5de4630].
+Out of scope: wallet and holder forensics, on-chain transaction simulation,
+and EVM or cross-chain security analysis.
 
-**Scope:**  
-Covers contract-level security checks (mint authority, freeze authority, Token-2022 extensions) and empirical honeypot detection. Does NOT cover behavioral scam detection (Potemkin Pool, Staircase Scheme) — see @doc[f3477539f5de4630] for those patterns.
+## Why the external providers were replaced
 
-**Non-goals:**  
-- Wallet/holder forensics
-- On-chain transaction simulation
-- EVM/cross-chain security analysis
-
----
-
-## 1. Definitions & Terminology
-
-### Solana Token Programs
-- **SPL Token Program** — The standard, shared, immutable token program (`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`). All standard Solana tokens use this single program for transfers, minting, and burning.
-- **Token-2022 Program** — Extended token program (`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`) with optional extensions including transfer hooks, transfer fees, and metadata pointers.
-
-### Authority Types
-- **Mint Authority** — The pubkey authorized to mint (create) new tokens. If set, supply can be inflated. If null, supply is fixed.
-- **Freeze Authority** — The pubkey authorized to freeze individual token accounts. A frozen account cannot transfer tokens. If set, the authority holder can prevent any holder from selling.
-
-### Token-2022 Extensions
-- **TransferHook** — An extension that invokes a custom program on every token transfer. This program can reject, modify, or log transfers — the only mechanism on Solana that allows custom transfer logic.
-- **TransferFee** — An extension that deducts a fee on every transfer (not a security concern, but affects economics).
-
-### Detection Terms
-- **Empirical Honeypot** — A pool showing buying activity but zero sells over an observation window, suggesting holders cannot sell (regardless of mechanism).
-- **Contract-Level Check** — Security analysis based on on-chain account data (authorities, extensions) rather than behavioral patterns.
-
----
-
-## 2. Background & Context
-
-### The External Provider Problem
-
-Helios originally integrated external security providers (TokenSniffer, RugCheck) for pre-trade scam detection. Manual validation of ~170 pools revealed critical limitations:
+Helios first used TokenSniffer and RugCheck for pre-trade scam detection.
+Manual validation of ~170 pools showed these limits:
 
 | Issue | Impact |
-|-------|--------|
-| **EVM-centric analysis** | Providers are designed for Ethereum/BSC where custom token contracts are common. Their checks map poorly to Solana's shared program architecture. |
-| **Missed sophisticated scams** | Behavioral manipulation (Potemkin Pool, Staircase Scheme) passed external checks while our internal labeller caught them. |
-| **False positives** | Known good tokens flagged as risky based on heuristics that don't apply to Solana. |
-| **Redundant data** | Contract-level checks (mint/freeze authority) are trivially extractable from RPC data we already fetch. |
-| **Cost inefficiency** | $0.01-0.02 per API call for checks we can do better ourselves. |
+| :-- | :-- |
+| EVM-centric analysis | The providers are designed for Ethereum and BSC, where custom token contracts are common; their checks map poorly to Solana's shared program architecture. |
+| Missed sophisticated scams | Behavioral manipulation (Potemkin Pool, Staircase Scheme) passed the external checks; the internal labeller caught it. |
+| False positives | Known good tokens were flagged as risky by heuristics that do not apply to Solana. |
+| Redundant data | Contract-level checks (mint and freeze authority) are trivial to extract from RPC data Helios already fetches. |
+| Cost | $0.01-0.02 per API call for checks Helios can do better itself. |
 
-### The Solana Security Landscape
+Because the providers miss the hard (behavioral) scams, their contract checks
+are trivial to replicate, and Solana's attack surface is narrower and well
+defined, Helios replaced them entirely. Keeping them as a backup was
+rejected: they check nothing Helios cannot check from its own data, their
+behavioral analysis is EVM-focused and misses Solana patterns, and they would
+add cost, latency and dependency risk for no benefit.
 
-Understanding why Solana's security model differs from EVM is crucial:
+## Why EVM honeypots do not exist on Solana
 
-**EVM (Ethereum/BSC):**
-```
-Token Contract (custom code per token)
-    └── transfer() function
-        └── Can include ANY logic:
-            - Blacklists
-            - Hidden fees
-            - Sell restrictions
-            - Owner-only whitelists
-```
-
-**Solana (SPL Token):**
-```
-SPL Token Program (shared, immutable)
-    └── transfer instruction
-        └── SAME logic for ALL tokens:
-            - Check account ownership
-            - Check frozen status
-            - Update balances
-            └── NO custom logic possible
-```
-
-This architectural difference means EVM-style honeypots — where a `transfer()` function reverts on sells — are **impossible** on standard SPL tokens.
-
-### Decision: Build In-House
-
-Given that:
-1. External providers miss the hard scams (behavioral)
-2. External providers' contract checks are trivial to replicate
-3. We already fetch the data needed for contract checks
-4. Solana's attack surface is narrower and well-defined
-
-We replaced external providers entirely with in-house detection.
-
----
-
-## 3. Core Concepts & Model
-
-### 3.1 Why EVM Honeypots Don't Exist on Solana
-
-On EVM chains, each token deploys its own contract with a custom `transfer()` function. Malicious developers can insert arbitrary logic:
+On EVM chains each token deploys its own contract with a custom `transfer()`
+function, which can carry any logic: blacklists, hidden fees, sell
+restrictions, owner-only whitelists. For example:
 
 ```solidity
 // EVM honeypot example
@@ -132,7 +75,10 @@ function transfer(address to, uint256 amount) public {
 }
 ```
 
-On Solana, **there is no per-token transfer function**. All SPL tokens use the same Transfer instruction in the shared Token Program:
+On Solana there is no per-token transfer function. Every standard token uses
+the same Transfer instruction in the shared, immutable SPL Token Program,
+which applies the same logic to all tokens: check account ownership, check
+frozen status, update balances. No custom logic is possible:
 
 ```rust
 // Simplified SPL Token transfer (shared by ALL tokens)
@@ -144,83 +90,68 @@ pub fn process_transfer(accounts: &[AccountInfo], amount: u64) -> ProgramResult 
 }
 ```
 
-Token creators cannot modify this code. They can only configure the token's metadata and authorities at creation time.
+Token creators cannot modify this code; they can only configure the token's
+metadata and authorities at creation time. An EVM-style honeypot, where
+`transfer()` reverts on sells, is therefore impossible on a standard SPL
+token.
 
-### 3.2 Solana's Actual Attack Surface
+## The Solana attack surface
 
-Given the shared program model, only three vectors can block a sell:
+All standard Solana tokens use the SPL Token Program
+(`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`) for transfers, minting and
+burning. The Token-2022 Program
+(`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`) extends it with optional
+extensions, including transfer hooks, metadata pointers and transfer fees. A
+transfer fee is deducted on every transfer; it affects economics and is not a
+security concern.
+
+With this shared program model, only three vectors can block a sell. There is
+no equivalent of EVM's hidden logic in a transfer function.
 
 | Vector | Mechanism | Prevalence | Detection |
-|--------|-----------|------------|-----------|
-| **Freeze Authority** | Authority holder freezes buyer's token account | Rare (obvious red flag) | Check `freezeAuthority` field |
-| **Token-2022 TransferHook** | Custom program invoked on every transfer can reject | ~5% of memecoins | Check for TransferHook extension |
-| **AMM Manipulation** | Rogue AMM program rejects sells | 0% (we only use known AMMs) | N/A |
+| :-- | :-- | :-- | :-- |
+| Freeze authority | The authority holder freezes the buyer's token account | Rare (obvious red flag) | Check `freezeAuthority` field |
+| Token-2022 TransferHook | A custom program invoked on every transfer can reject it | ~5% of memecoins | Check for TransferHook extension |
+| AMM manipulation | A rogue AMM program rejects sells | 0% (Helios uses only known AMMs) | N/A |
 
-That's it. There's no equivalent to EVM's "hidden logic in transfer function."
+## Two layers
 
-### 3.3 The Two-Layer Security Model
+Helios security runs in two complementary layers. A token must pass both to
+be tradeable.
 
-Helios security operates in two complementary layers:
+| Layer | Component | Checks | Catches |
+| :-- | :-- | :-- | :-- |
+| 1. Behavioral detection | Pool Labeller | Potemkin Pool (same-block coordination), Staircase Scheme (post-inception LP adds), volume manipulation patterns, trader clustering anomalies | Economically sophisticated manipulation where the contract looks clean, found by transaction analysis |
+| 2. Contract-level detection | `TokenSafetyChecker` (this page) | Freeze authority presence, Token-2022 transfer hooks, empirical honeypot (no sells observed) | Technically enforced restrictions, from on-chain data (mint-account authorities and extensions, swap history), whatever the behavioral pattern |
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│           LAYER 1: Behavioral Detection                     │
-│              (Pool Labeller — existing)                     │
-│                                                             │
-│  • Potemkin Pool (same-block coordination)                  │
-│  • Staircase Scheme (post-inception LP adds)                │
-│  • Volume manipulation patterns                             │
-│  • Trader clustering anomalies                              │
-│                                                             │
-│  ➜ Catches SOPHISTICATED scams via transaction analysis     │
-└─────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────┐
-│           LAYER 2: Contract-Level Detection                 │
-│              (TokenSafetyChecker — this system)             │
-│                                                             │
-│  • Freeze authority presence                                │
-│  • Token-2022 transfer hooks                                │
-│  • Empirical honeypot (no sells observed)                   │
-│                                                             │
-│  ➜ Catches MECHANISM-BASED blocks via on-chain data         │
-└─────────────────────────────────────────────────────────────┘
-```
+## Detection vectors
 
-Layer 1 (behavioral) catches economically sophisticated manipulation where contracts look clean.  
-Layer 2 (contract) catches technically enforced restrictions regardless of behavioral patterns.
+| Check | Data source | Verdict |
+| :-- | :-- | :-- |
+| Freeze authority | Mint account `freezeAuthority` field | Block the trade if present |
+| Token-2022 TransferHook | Mint account program and `extensions` array | Block the trade if Token-2022 and the TransferHook extension is present |
+| Mint authority | Mint account `mintAuthority` field | Log a warning; do not block |
+| Empirical honeypot | `swap_transactions` table (direction column: 1=sell, 2=buy) | Block the trade if 10+ buys and 0 sells in 30 min |
 
-A token must pass BOTH layers to be tradeable.
+The mint-account fields come from DecimalsCache, which has already fetched the
+mint account to resolve decimals.
 
----
+### Freeze authority
 
-## 4. Detection Vectors
-
-### 4.1 Freeze Authority Check
-
-**What it detects:** Tokens where the creator retains the ability to freeze any holder's token account, preventing them from transferring or selling.
-
-**Data source:** Mint account `freezeAuthority` field (via DecimalsCache, already fetched for decimals resolution).
-
-**Logic:**
 ```python
 has_freeze_authority = parsed.get("freezeAuthority") is not None
 ```
 
-**Verdict:** If present → **BLOCK TRADE**
+Freeze authority is the pubkey allowed to freeze individual token accounts,
+and a frozen account cannot transfer tokens. It is an unambiguous risk: the
+authority holder can freeze any buyer's token account at any time, which
+makes the tokens permanently untransferable and so unsellable. Legitimate
+memecoins renounce it (set it to null) because traders know to check.
+False-positive risk is very low: a memecoin has no legitimate reason to keep
+freeze authority.
 
-**Rationale:** Freeze authority is an unambiguous risk. The authority holder can freeze your specific token account at any time, making your tokens permanently untransferable. Legitimate memecoins renounce this authority (set to null) because traders know to check.
+### Token-2022 TransferHook
 
-**False positive risk:** Very low. No legitimate reason to retain freeze authority on a memecoin.
-
-### 4.2 Token-2022 TransferHook Check
-
-**What it detects:** Token-2022 tokens with the TransferHook extension, which invokes a custom program on every transfer.
-
-**Data source:** Mint account `extensions` array (via DecimalsCache).
-
-**Logic:**
 ```python
 is_token_2022 = program == "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 if is_token_2022:
@@ -229,38 +160,35 @@ if is_token_2022:
             has_transfer_hook = True
 ```
 
-**Verdict:** If Token-2022 AND has TransferHook → **BLOCK TRADE**
+TransferHook invokes a custom program on every token transfer, which can
+reject, modify or log the transfer. It is the only mechanism on Solana that
+allows custom transfer logic. It has legitimate uses (compliance, royalties),
+but it also enables honeypot behavior. Given the memecoin context and risk
+profile, Helios blocks every hook rather than attempt to analyze the hook
+program. False-positive risk is low for memecoins, where Token-2022 with
+hooks is rare and suspicious.
 
-**Rationale:** TransferHook is the ONLY way to get custom transfer logic on Solana. While it has legitimate uses (compliance, royalties), it also enables honeypot behavior. Given the memecoin context and risk profile, we block rather than attempt to analyze the hook program.
+Token-2022 without a TransferHook is safe: the program itself is not the
+risk, only the hook extension. If Token-2022 adoption grows, specific hook
+programs may need analysis; for memecoin trading the block-all-hooks stance
+stands.
 
-**False positive risk:** Low for memecoins. Token-2022 with hooks is rare (~5% prevalence) and suspicious in the memecoin context.
+### Mint authority (warning only)
 
-**Note:** Token-2022 WITHOUT TransferHook is safe — the program itself isn't the risk, only the hook extension.
-
-### 4.3 Mint Authority Check (Warning Only)
-
-**What it detects:** Tokens where the creator retains the ability to mint new tokens, inflating supply.
-
-**Data source:** Mint account `mintAuthority` field (via DecimalsCache).
-
-**Logic:**
 ```python
 has_mint_authority = parsed.get("mintAuthority") is not None
 ```
 
-**Verdict:** If present → **LOG WARNING** (do not block)
+Mint authority is the pubkey allowed to mint new tokens; if it is null,
+supply is fixed. It allows supply inflation (dilution risk) but does not
+prevent selling. The checks aim at "can't sell" scenarios, so a mintable
+token is logged, not blocked: it is risky for long-term holding but tradeable
+for short-term momentum plays. Many legitimate tokens also keep mint
+authority for future utility, staking rewards or governance decisions, so
+blocking would create excessive false positives.
 
-**Rationale:** Mint authority enables supply inflation (dilution risk) but does NOT prevent selling. Since our goal is detecting "can't sell" scenarios, mint authority is a softer risk. We log for awareness but don't block trades.
+### Empirical honeypot
 
-**Why not block:** Many legitimate tokens retain mint authority for future utility, staking rewards, or governance decisions. Blocking would create excessive false positives.
-
-### 4.4 Empirical Honeypot Detection
-
-**What it detects:** Pools showing active buying but zero successful sells, regardless of the underlying mechanism.
-
-**Data source:** `swap_transactions` table (direction column: 1=sell, 2=buy).
-
-**Logic:**
 ```python
 # Count sells in last 30 minutes
 sell_count = SELECT COUNT(*) FROM swap_transactions 
@@ -276,19 +204,22 @@ if sell_count == 0:
     is_suspicious = buy_count >= 10  # Configurable threshold
 ```
 
-**Verdict:** If 10+ buys AND 0 sells in 30 min → **BLOCK TRADE**
+An empirical honeypot is a pool that shows buying but zero sells over an
+observation window, which suggests holders cannot sell. The check is a
+mechanism-agnostic catch-all. If a pool has significant buying but literally
+zero sells over 30 minutes, something is preventing sells, whether freeze
+authority, a transfer hook the contract checks missed, an unknown mechanism
+or extreme market dynamics. It therefore still fires on a novel attack vector
+that no check was coded for. False-positive risk is low: the 10-buy minimum
+and the 30-minute window flag only pools with a genuine activity imbalance,
+not merely illiquid pools.
 
-**Rationale:** This is a catch-all that works regardless of HOW selling is blocked. If a pool has significant buy activity but literally zero sells over 30 minutes, something is preventing sells — whether it's freeze authority, a transfer hook we missed, an unknown mechanism, or extreme market dynamics.
+An attacker can partly evade it by including some controlled sells to avoid
+the zero-sells flag. That raises their operational complexity, a sell/buy
+ratio check can be added if needed, and behavioral detection (layer 1)
+catches most sophisticated attacks anyway.
 
-**False positive risk:** Low. The threshold (10 buys, 30 min window) ensures we only flag pools with genuine activity imbalance, not just illiquid pools.
-
-**Why this works:** Empirical detection is mechanism-agnostic. Even if a novel attack vector emerges that we haven't explicitly coded for, zero sells with active buys is inherently suspicious.
-
----
-
-## 5. Implementation Details
-
-### 5.1 Data Flow
+## Data flow
 
 ```
 Trading Signal (BUY)
@@ -310,21 +241,20 @@ Trading Signal (BUY)
                             └─► Count sells vs buys in window
 ```
 
-### 5.2 Performance Characteristics
-
 | Operation | Latency | Cost |
-|-----------|---------|------|
+| :-- | :-- | :-- |
 | Contract safety check | <1ms | Zero (cache hit) |
 | Empirical honeypot check | <5ms | Zero (DB query) |
 | **Total** | **<10ms** | **Zero** |
 | External provider (old) | 150-500ms | $0.01-0.02 |
 
-The new system is 15-50x faster and infinitely cheaper.
+The in-house checks are 15-50x faster than the external providers and cost
+nothing per call.
 
-### 5.3 Configuration Flags
+## Configuration
 
 | Flag | Default | Effect |
-|------|---------|--------|
+| :-- | :-- | :-- |
 | `SECURITY_CHECK_ENABLED` | `true` | Master enable for all security checks |
 | `BLOCK_ON_FREEZE_AUTHORITY` | `true` | Block if freeze authority present |
 | `BLOCK_ON_TRANSFER_HOOK` | `true` | Block if Token-2022 has transfer hook |
@@ -333,7 +263,80 @@ The new system is 15-50x faster and infinitely cheaper.
 | `EMPIRICAL_MIN_BUYS` | `10` | Minimum buys before flagging zero-sells |
 | `EMPIRICAL_WINDOW_MINUTES` | `30` | Lookback window for sell count |
 
-### 5.4 Module Structure
+## Examples
+
+| Case | Observed | Result |
+| :-- | :-- | :-- |
+| Clean token, at T+15m when the Frontier model signals BUY | `freezeAuthority` null, `mintAuthority` null, program `TokenkegQ...` (standard SPL); 47 sells and 89 buys in the last 30 min | `safe=True`; the trade proceeds |
+| Freeze authority (token `SKETCHY`) | `freezeAuthority` set | `safe=False`, `block_reasons=["freeze_authority_present"]`; the trade is skipped |
+| Token-2022 with TransferHook | Token-2022 program; extensions `[{"extension": "transferHook", "hookProgramId": "..."}]` | `safe=False`, `block_reasons=["token2022_transfer_hook"]`; the trade is skipped |
+| Token-2022 for metadata only | Token-2022 program; extensions `[{"extension": "metadataPointer", ...}]`; 23 sells, 41 buys | `safe=True`; Token-2022 alone does not block |
+| Empirical honeypot (pool `MNO345`) | Clean contract; 0 sells and 47 buys in the last 30 min | `safe=False`, `block_reasons=["empirical_honeypot_no_sells"]`; the trade is skipped |
+| Mint authority (pool `PQR678`) | `mintAuthority` set, otherwise clean; 12 sells, 28 buys | `safe=True`; the trade proceeds with a logged warning |
+
+Log lines for the freeze-authority, empirical-honeypot and mint-authority
+cases:
+
+```
+WARNING - Trade blocked for SKETCHY: freeze_authority_present
+WARNING - Potential honeypot: MNO345 has 47 buys but 0 sells in 30m window
+INFO - Token PQR678 has mint authority (warning only)
+```
+
+## Pitfalls
+
+- **DecimalsCache dependency.** The contract check relies on DecimalsCache
+  having fetched the mint account. This should always be true in normal
+  flow, because decimals are fetched during pool processing. Two edge cases
+  miss the cache: a trading signal for a new pool arrives before the
+  pipeline has processed it, or the cache has evicted the mint. In both
+  cases the check fails safe and blocks the trade. Cache misses are logged
+  as warnings; monitor their frequency.
+- **Token-2022 extension formats.** Depending on RPC provider and encoding,
+  extensions arrive in one of two formats:
+
+  ```python
+  # Format A: List of dicts with "extension" key
+  extensions = [{"extension": "transferHook", "hookProgramId": "..."}]
+
+  # Format B: List of extension names (less common)
+  extensions = ["transferHook", "metadataPointer"]
+  ```
+
+  The check recognizes only format A, as in the logic above. A list of names
+  (format B) would not be flagged; only the empirical check could then catch
+  the hook.
+- **Empirical check timing.** Too early, a pool may not have enough activity
+  to show an imbalance; too late, the damage is done if Helios has already
+  traded. The window is calibrated to the trading strategy: the Frontier
+  model fires at T+15m, when organic pools show both buy and sell activity,
+  so the 30-minute window with a 10-buy minimum has 15+ minutes of history
+  before Helios trades and covers the post-creation activity pattern. Tune it
+  with `EMPIRICAL_WINDOW_MINUTES`.
+- **Direction values.** `swap_transactions.direction` is integer-coded.
+  Confusing the values is a common mistake; always verify against the
+  schema.
+
+  | Value | Meaning | Context |
+  | :-- | :-- | :-- |
+  | 1 | BASE_TO_QUOTE | Sell (user sells base token for quote) |
+  | 2 | QUOTE_TO_BASE | Buy (user buys base token with quote) |
+
+## What the checks do not catch
+
+Besides behavioral manipulation, which layer 1 handles:
+
+- Rug pulls by liquidity removal: not a "can't sell" scenario; a different
+  risk category.
+- Extreme slippage: an economic issue, not a security block.
+- Permanent delegate and other Token-2022 extensions besides TransferHook are
+  not checked. A permanent delegate could transfer a holder's tokens without
+  consent, but it is rare and obvious in the extensions list; a check can be
+  added if prevalence increases.
+- Novel attack vectors: the empirical check is the catch-all, but unknown
+  unknowns exist.
+
+## Code
 
 ```
 helios/security/
@@ -351,203 +354,20 @@ helios/security/
     └── security_analyzer.py   # Deleted
 ```
 
----
-
-## 6. Examples & Use Cases
-
-### Example A: Clean Token (All Checks Pass)
-
-**Scenario:** Pool `ABC123` with token `XYZ` reaches T+15m, Frontier model signals BUY.
-
-**Check sequence:**
-1. `freezeAuthority`: null ✓
-2. `mintAuthority`: null ✓ (no warning needed)
-3. Program: `TokenkegQ...` (standard SPL) ✓
-4. Swap transactions: 47 sells, 89 buys in last 30 min ✓
-
-**Result:** `safe=True`, trade proceeds.
-
-### Example B: Freeze Authority Present
-
-**Scenario:** Pool `DEF456` with token `SKETCHY`.
-
-**Check sequence:**
-1. `freezeAuthority`: `<freeze-authority-address>` ✗
-
-**Result:** `safe=False`, `block_reasons=["freeze_authority_present"]`, trade skipped.
-
-**Log output:**
-```
-WARNING - Trade blocked for SKETCHY: freeze_authority_present
-```
-
-### Example C: Token-2022 with TransferHook
-
-**Scenario:** Pool `GHI789` with token `HOOK2022`.
-
-**Check sequence:**
-1. `freezeAuthority`: null ✓
-2. Program: `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` (Token-2022)
-3. Extensions: `[{"extension": "transferHook", "hookProgramId": "..."}]` ✗
-
-**Result:** `safe=False`, `block_reasons=["token2022_transfer_hook"]`, trade skipped.
-
-### Example D: Token-2022 WITHOUT TransferHook (Safe)
-
-**Scenario:** Pool `JKL012` with token `SAFE2022` using Token-2022 for metadata only.
-
-**Check sequence:**
-1. `freezeAuthority`: null ✓
-2. Program: `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` (Token-2022)
-3. Extensions: `[{"extension": "metadataPointer", ...}]` ✓ (no transferHook)
-4. Swap transactions: 23 sells, 41 buys ✓
-
-**Result:** `safe=True`, trade proceeds. Token-2022 alone is not blocking.
-
-### Example E: Empirical Honeypot
-
-**Scenario:** Pool `MNO345` with token `TRAPPED`. Contract looks clean but nobody can sell.
-
-**Check sequence:**
-1. `freezeAuthority`: null ✓
-2. `mintAuthority`: null ✓
-3. Program: standard SPL ✓
-4. Swap transactions: 0 sells, 47 buys in last 30 min ✗
-
-**Result:** `safe=False`, `block_reasons=["empirical_honeypot_no_sells"]`, trade skipped.
-
-**Log output:**
-```
-WARNING - Potential honeypot: MNO345 has 47 buys but 0 sells in 30m window
-```
-
-### Example F: Mint Authority (Warning Only)
-
-**Scenario:** Pool `PQR678` with token `INFLATABLE`. Has mint authority but otherwise clean.
-
-**Check sequence:**
-1. `freezeAuthority`: null ✓
-2. `mintAuthority`: `9yZ...` (present) — log warning
-3. Program: standard SPL ✓
-4. Swap transactions: 12 sells, 28 buys ✓
-
-**Result:** `safe=True`, trade proceeds with logged warning.
-
-**Log output:**
-```
-INFO - Token PQR678 has mint authority (warning only)
-```
-
----
-
-## 7. Pitfalls & Gotchas
-
-### DecimalsCache Dependency
-
-The contract safety check relies entirely on DecimalsCache having fetched the mint account. This should always be true in normal flow (decimals are fetched during pool processing), but edge cases exist:
-
-- **New pool before decimals fetch:** If trading signal arrives before pipeline processes the pool, cache may miss. System fails safe (blocks trade).
-- **Cache eviction:** If DecimalsCache has TTL-based eviction and mint was evicted, check fails safe.
-
-**Mitigation:** Log warnings on cache miss; monitor for frequency.
-
-### Token-2022 Extension Parsing
-
-Token-2022 extensions can be returned in different formats depending on RPC provider and encoding:
-
-```python
-# Format A: List of dicts with "extension" key
-extensions = [{"extension": "transferHook", "hookProgramId": "..."}]
-
-# Format B: List of extension names (less common)
-extensions = ["transferHook", "metadataPointer"]
-```
-
-**Implementation handles both:**
-```python
-for ext in extensions:
-    if isinstance(ext, dict) and ext.get("extension") == "transferHook":
-        has_transfer_hook = True
-    elif isinstance(ext, str) and ext == "transferHook":
-        has_transfer_hook = True
-```
-
-### Empirical Check Timing
-
-The empirical honeypot check has a timing dependency:
-
-- **Too early:** Pool may not have enough activity to detect imbalance
-- **Too late:** Damage already done if we traded earlier
-
-**Current approach:** 30-minute window with 10-buy minimum ensures sufficient data while catching problems before we trade (since Frontier model fires at T+15m, we have 15+ minutes of history).
-
-### Direction Column Values
-
-The `swap_transactions.direction` column uses integer encoding:
-
-| Value | Meaning | Context |
-|-------|---------|---------|
-| 1 | BASE_TO_QUOTE | Sell (user sells base token for quote) |
-| 2 | QUOTE_TO_BASE | Buy (user buys base token with quote) |
-
-**Common mistake:** Confusing direction values. Always verify against schema.
-
-### What This System Does NOT Catch
-
-- **Behavioral manipulation** (Potemkin Pool, Staircase) — handled by Pool Labeller
-- **Rug pulls via liquidity removal** — not a "can't sell" scenario; different risk category
-- **Extreme slippage** — economic issue, not security block
-- **Novel attack vectors** — empirical check is catch-all, but unknown unknowns exist
-
----
-
-## 8. FAQ
-
-**Q: Why not keep external providers as a backup?**  
-A: They provide no unique value. Everything they check (authorities, basic flags) we can check ourselves from data we already have. Their behavioral analysis is EVM-focused and misses Solana patterns. Keeping them adds cost, latency, and dependency risk for zero benefit.
-
-**Q: What if Token-2022 adoption increases?**  
-A: The TransferHook detection handles this. Token-2022 itself isn't dangerous — only the TransferHook extension enables custom transfer logic. As Token-2022 adoption grows, we may need to analyze specific hook programs, but the current "block all hooks" stance is appropriate for memecoin trading.
-
-**Q: Could a sophisticated attacker evade empirical detection?**  
-A: Partially. They could include some controlled "sell" transactions to avoid the zero-sells flag. However:
-1. This increases their operational complexity
-2. We can enhance with sell/buy ratio analysis if needed
-3. Behavioral detection (Layer 1) catches most sophisticated attacks anyway
-
-**Q: Why is mint authority warning-only?**  
-A: Mint authority enables supply inflation (dilution) but doesn't prevent selling. Our primary goal is avoiding "can't exit" scenarios. A mintable token is risky for long-term holding but tradeable for short-term momentum plays. We log for awareness without blocking.
-
-**Q: What about permanent delegate or other Token-2022 extensions?**  
-A: Currently not explicitly checked. Permanent delegate could allow the delegate to transfer your tokens without consent, but it's rare and obvious in the extensions list. Can be added if prevalence increases.
-
-**Q: How do we know the empirical check window (30 min) is right?**  
-A: It's calibrated to our trading strategy:
-- Frontier model fires at T+15m
-- By T+15m, organic pools have buy AND sell activity
-- 30-min window ensures we see post-creation activity pattern
-- Can tune via `EMPIRICAL_WINDOW_MINUTES` config
-
----
-
-## 9. References
-
-### Internal Documentation
-- Spec: not distributed — "In-House Security Checks: Replace External Providers"
-- Analysis: not distributed — "Security Provider Architecture: External vs Internal"
-- KB: @doc[f3477539f5de4630] — "Coordinated Launch Pattern Detection (Potemkin Pool)"
-
-### Solana Programs
-- SPL Token Program: `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`
-- Token-2022 Program: `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`
-
-### Token Schema Evidence
-- `token_schema_discovery_report.md` — Empirical validation of mint account layout
-- Mint account fields: `mintAuthority`, `freezeAuthority`, `supply`, `decimals`, `isInitialized`
-- Token-2022 extensions: `transferHook`, `transferFee`, `metadataPointer`, etc.
-
-### Code Locations
 - Implementation: `helios/security/token_safety_checker.py`
 - Integration: `helios/trading/worker.py` (TradingWorker pre-trade check)
 - Data source: `helios/orchestrator/caches/decimals_cache.py`
-- Swap data: `swap_transactions` table (`direction`, `pool_address`, `created_at`)
+- Swap data: `swap_transactions` table (`direction`, `pool_address`,
+  `created_at`)
+
+## References
+
+- Specification "In-House Security Checks: Replace External Providers" and
+  analysis "Security Provider Architecture: External vs Internal" (not
+  distributed).
+- Coordinated launch patterns: @doc[f3477539f5de4630] — "Coordinated Launch
+  Pattern Detection (Potemkin Pool)".
+- Mint account layout, validated empirically in
+  `token_schema_discovery_report.md`: fields `mintAuthority`,
+  `freezeAuthority`, `supply`, `decimals`, `isInitialized`. Token-2022
+  extensions include `transferHook`, `transferFee`, `metadataPointer`.

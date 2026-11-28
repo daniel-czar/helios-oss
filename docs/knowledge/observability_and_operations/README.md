@@ -3,7 +3,7 @@ id: 55aa45813e024e95
 kind: index
 title: "Observability & Operations"
 created: 2026-05-04
-updated: 2026-05-11
+updated: 2026-11-28
 domain: technical
 subsystem: observability_and_operations
 doc_role: index
@@ -19,39 +19,44 @@ code_paths:
 
 # Observability & Operations
 
-## Charter
+This lane explains how Helios is observed and operated: the Prometheus metrics
+surface (naming, register, gaps), Grafana boards, the lightweight
+`helios-dashboard` operator surface, deployment topology, service health
+contracts and operational parity checks. It explains *how* the surfaces work
+and *how to read* them; the runbooks say how to use them.
 
-This lane explains how the system is observed and operated. It covers the Prometheus metrics surface (naming, register, gaps), Grafana boards, the lightweight `helios-dashboard` operator surface, deployment topology, service health contracts, and operational parity checks. The *runbooks* themselves remain in `docs/runbooks/`; this lane explains *how* the observability surfaces work and *how to read* them.
+## Pages
 
-## Near-MECE seams
+| Page | Role | What it answers |
+| :-- | :-- | :-- |
+| [Prometheus Metrics in Helios — Patterns and Wiring](prometheus_metrics_85cc54d2832a496a.md) | `concept` | Metric naming and wiring patterns; truthful METRICS_ENABLED semantics. |
+| [Operator Console Textual TUI Primer](operator_console_textual_tui_cfbba66c6a9bfc68.md) | `concept` | The read-only terminal operator console, and why Textual is its chassis, not its cockpit. |
+| [Prometheus Metrics Register and Gap Snapshot](prometheus_metrics_register_928f0c0d66da12ab.md) | `reference` | A source-backed inventory of the metrics Helios exposes: honesty gaps, guardrail risks, useful missing coverage. |
+| [RPC Operational Parity](rpc_ops_parity_4900c3562ab14ff5.md) | `reference` | The RPC pipeline's heartbeat, collection timestamps and notifications; rollout expectations. |
+| [ENABLE_PIPELINE_WRITE_META](enable_pipeline_write_meta_c69a5fd2bd214574.md) | `reference` | Provenance versus write cost for the pipeline_write_meta side-table. |
 
-- **Looks adjacent but lives elsewhere — operational procedures:** how to actually do a thing in prod → see [`docs/runbooks/`](../../runbooks/). This lane explains the surfaces; runbooks tell you how to use them.
-- **Looks adjacent but lives elsewhere — write-path provenance metadata:** the schema-level provenance side → see [`data_and_contracts/`](../data_and_contracts/README.md). The metric/dashboard side is here.
+## Lives elsewhere
 
-## Current pages
-
-- `concept`: [Prometheus Metrics in Helios — Patterns and Wiring](prometheus_metrics_85cc54d2832a496a.md) — metrics naming and wiring patterns; truthful METRICS_ENABLED semantics.
-- `concept`: [Operator Console Textual TUI Primer](operator_console_textual_tui_cfbba66c6a9bfc68.md) — terminal-native operator surface; Textual layout/tables/event routing.
-- `reference`: [Prometheus Metrics Register and Gap Snapshot](prometheus_metrics_register_928f0c0d66da12ab.md) — source-backed inventory of Helios Prometheus exposition, honesty gaps, guardrail risks, useful missing coverage.
-- `reference`: [RPC Operational Parity](rpc_ops_parity_4900c3562ab14ff5.md) — heartbeat, timestamps, notifications; rollout expectations.
-- `reference`: [ENABLE_PIPELINE_WRITE_META](enable_pipeline_write_meta_c69a5fd2bd214574.md) — provenance-vs-performance trade-offs for the pipeline_write_meta side-table.
+| Topic | Where |
+| :-- | :-- |
+| How to actually do a thing in production | [`docs/runbooks/`](../../runbooks/) |
+| The schema side of write-path provenance metadata | [`data_and_contracts/`](../data_and_contracts/README.md). The metric and dashboard side is here. |
 
 ## Related runbooks
 
 - [Phase 1 Observability Stack Runbook](../../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md)
 - [Creator Funding Disabled Deploy Baseline Runbook](../../runbooks/c1a4c8e05d732a56_creator_funding_disabled_deploy_runbook.md)
 
-## Code paths
+## Code
 
 - `helios/monitoring/` — metrics emission, health endpoints
 - `deploy/observability/prometheus/` — Prometheus scrape config
 - `deploy/observability/grafana/` — Grafana board definitions
 - `deploy/observability/dashboard/` — lightweight `helios-dashboard`
 
-## Historical / superseded
-
-- *(none currently)*
+The `deploy/` tree is not included in this distribution.
 
 ## Known gaps
 
-- A consolidated "service health contracts" page (what each service guarantees, what failure modes are visible where) does not yet exist.
+- No consolidated page on service health contracts: what each service
+  guarantees, and where each failure mode is visible.

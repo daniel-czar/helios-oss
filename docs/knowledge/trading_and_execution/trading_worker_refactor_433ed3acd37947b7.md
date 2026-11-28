@@ -3,7 +3,7 @@ id: 433ed3acd37947b7
 kind: kb
 title: "Trading Worker Refactor — Modular Three-Phase Architecture"
 created: 2025-11-28
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: trading_and_execution
 doc_role: concept
@@ -21,123 +21,54 @@ links:
 anchors:
   - id: a1b2c3d4e5f60001
     key: architecture
-    heading: "3. Architectural Overview"
+    heading: "Architecture"
   - id: a1b2c3d4e5f60002
     key: module-structure
-    heading: "4. Module Structure"
+    heading: "Module layout"
   - id: a1b2c3d4e5f60003
     key: wiring
-    heading: "6. Integration & Wiring (main.py)"
+    heading: "Wiring in main.py"
 ---
 
-# Knowledge Base — Trading Worker Refactor
+# Trading worker refactor
 
-## 0. Executive Summary
+The refactor split the monolithic `helios/trading/worker.py` (~1,700 LOC) into
+a lean orchestrator (~200 LOC) and specialised components, each with a single
+responsibility. It kept the crash-safe three-phase transaction pattern and
+left behaviour and the database schema unchanged. An independent regression
+review validated the behavioural contracts described below.
 
-The monolithic `helios/trading/worker.py` (~1,700 LOC) has been decomposed into
-a lean orchestrator (~200 LOC) with specialized components following the
-Single Responsibility Principle. The refactor preserves the crash-safe
-Three-Phase Transaction pattern while improving maintainability, testability,
-and code clarity. An independent regression review validated the behavioral
-contracts summarized below.
+At the refactor, the outcomes were:
 
-**Key outcomes:**
-- ~88% reduction in orchestrator LOC (1,700 → 200)
-- 10 new focused modules with clear boundaries
-- Centralized slippage retry logic (previously duplicated)
-- Fixed latent `price_resolver` initialization bug in PriceMonitorTask
-- Improved logging context (position IDs in retry logs)
+- ~88% fewer orchestrator lines (1,700 → 200);
+- 10 new focused modules with clear boundaries;
+- one slippage retry implementation in place of two duplicates;
+- a fix for a latent `price_resolver` initialisation bug in `PriceMonitorTask`;
+- position IDs in the retry logs, where they had been missing.
 
----
+## Why
 
-## 1. Motivation & Background
+The original `worker.py` had grown into a "god object". It held three-phase
+orchestration, security screening, slippage retry (duplicated in the BUY and
+SELL paths), crash recovery and the reaper, global pause management, and the
+background tasks for enrichment and price monitoring. That made it hard to
+navigate, to test in isolation and to change safely.
 
-### 1.1 Problem Statement
+Design goals:
 
-The original `worker.py` had grown into a "god object" containing:
-- Three-phase transaction orchestration
-- Security screening logic
-- Slippage retry mechanics (duplicated in BUY and SELL paths)
-- Crash recovery and reaper functionality
-- Global pause management
-- Background tasks (enrichment, price monitoring)
+1. **Single responsibility:** each module handles one concern.
+2. **Behavioural parity:** production semantics are preserved exactly.
+3. **Type safety:** structured data flow through TypedDict contracts.
+4. **Testability:** components are injectable and mockable in isolation.
+5. **No schema changes:** a pure code refactor; the database is unchanged.
 
-This made the file difficult to navigate, test in isolation, and modify safely.
+Non-goals: performance optimisation (deferred; a parallel Phase 2 was left as
+future work) and any new feature or behaviour change.
 
-### 1.2 Design Goals
+## Architecture
 
-1. **Single Responsibility:** Each module handles one concern
-2. **Behavioral Parity:** Exact preservation of production semantics
-3. **Type Safety:** Structured data flow via TypedDict contracts
-4. **Testability:** Components injectable and mockable in isolation
-5. **No Schema Changes:** Pure code refactor; database unchanged
-
-### 1.3 Non-Goals
-
-- Performance optimization (deferred; parallel Phase 2 is future work)
-- New features or behavioral changes
-- Database schema modifications
-
----
-
-## 2. Definitions & Terminology
-
-| Term | Definition |
-|------|------------|
-| **Three-Phase Pattern** | Crash-safe execution: (1) Claim predictions atomically, (2) Execute trades outside transaction, (3) Reconcile results atomically |
-| **ProcessingResult** | TypedDict contract carrying Phase 2 outcomes to Phase 3 |
-| **SafetyGatekeeper** | Component managing global trading pause with FAIL-CLOSED semantics |
-| **TradeExecutionHandler** | Centralized slippage retry logic for BUY/SELL operations |
-| **EntryProcessor** | Phase 2 handler: decision, screening, reservation, execution |
-| **ReconciliationHandler** | Phase 3 handler: atomic result persistence and cleanup |
-| **RecoveryManager** | Crash recovery, on-chain verification, stale claim reaping |
-
----
-
-## 3. Architectural Overview
-
-### 3.1 Component Diagram
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      TradingWorker (Orchestrator)               │
-│  • Lifecycle management (run/stop/cleanup)                      │
-│  • Phase 1: Claim predictions atomically                        │
-│  • Delegates Phase 2 → EntryProcessor                           │
-│  • Delegates Phase 3 → ReconciliationHandler                    │
-│  • Periodic reaper → RecoveryManager                            │
-└─────────────────────────────────────────────────────────────────┘
-         │                    │                    │
-         ▼                    ▼                    ▼
-┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│ SafetyGatekeeper│  │  EntryProcessor │  │ Reconciliation  │
-│                 │  │                 │  │    Handler      │
-│ • Pause check   │  │ • ML decision   │  │                 │
-│ • FAIL-CLOSED   │  │ • Security      │  │ • Atomic commit │
-└─────────────────┘  │ • Reservation   │  │ • Position      │
-                     │ • Execution     │  │   creation      │
-                     └────────┬────────┘  │ • Refunds       │
-                              │           └────────┬────────┘
-                              ▼                    │
-                     ┌─────────────────┐           │
-                     │TradeExecution   │           │
-                     │    Handler      │◄──────────┘
-                     │                 │
-                     │ • Slippage      │
-                     │   retry loop    │
-                     │ • BUY/SELL      │
-                     └─────────────────┘
-```
-
-### 3.2 Data Flow
-
-1. **Phase 1 (Claim):** TradingWorker claims predictions via `SELECT ... FOR UPDATE SKIP LOCKED`, performs staleness check, returns `List[prediction]`
-2. **Phase 2 (Process):** EntryProcessor produces `ProcessingResult` for each prediction (decision → screen → reserve → execute)
-3. **Phase 3 (Reconcile):** ReconciliationHandler consumes `List[ProcessingResult]`, atomically creates positions, logs trades, refunds failures
-
-### 3.3 Three-Phase Pattern Preservation
-
-The refactor maintains the original pattern's safety guarantees:
+The worker runs each batch in three phases. Only the first and last hold
+database locks:
 
 | Phase | Lock Duration | Operations |
 |-------|---------------|------------|
@@ -145,9 +76,26 @@ The refactor maintains the original pattern's safety guarantees:
 | 2. Execute | None (no locks) | API calls, on-chain execution |
 | 3. Reconcile | <150ms | Position insert, trade log, claim clear |
 
----
+1. **Claim.** `TradingWorker` claims predictions with
+   `SELECT ... FOR UPDATE SKIP LOCKED`, checks staleness and returns
+   `List[prediction]`.
+2. **Execute.** `EntryProcessor` produces one `ProcessingResult` per
+   prediction: decision → screen → reserve → execute.
+3. **Reconcile.** `ReconciliationHandler` consumes `List[ProcessingResult]`
+   and atomically creates positions, logs trades and refunds failures.
 
-## 4. Module Structure
+| Component | Role |
+| :-- | :-- |
+| `TradingWorker` | Orchestrator: lifecycle (run/stop/cleanup), the Phase 1 claim, delegation of Phase 2 and Phase 3, and the periodic reaper through `RecoveryManager` |
+| `SafetyGatekeeper` | Global trading pause with FAIL-CLOSED semantics |
+| `EntryProcessor` | Phase 2: ML decision, security screening, reservation and execution through `TradeExecutionHandler` |
+| `TradeScreener` | Security checks |
+| `TradeExecutionHandler` | Centralised slippage retry loop for BUY and SELL |
+| `ReconciliationHandler` | Phase 3: atomic result persistence (commit, position creation, refunds) and cleanup |
+| `RecoveryManager` | Crash recovery, on-chain verification, stale claim reaping (the stale claim timeout is an intentional design choice) |
+| `ProcessingResult` | TypedDict contract that carries Phase 2 outcomes to Phase 3 |
+
+## Module layout
 
 ```
 helios/trading/
@@ -169,7 +117,8 @@ helios/trading/
     └── monitor.py         # PriceMonitorTask
 ```
 
-### 4.1 Module Responsibilities
+Paths below are relative to `helios/trading/`; sizes are as recorded at the
+refactor.
 
 | Module | Responsibility | LOC |
 |--------|----------------|-----|
@@ -184,11 +133,9 @@ helios/trading/
 | `tasks/enrichment.py` | Exit target enrichment | ~80 |
 | `tasks/monitor.py` | Position monitoring, sells | ~250 |
 
----
+## Design decisions
 
-## 5. Key Technical Decisions
-
-### 5.1 ProcessingResult Contract
+### The ProcessingResult contract
 
 ```python
 class ProcessingResult(TypedDict, total=False):
@@ -218,54 +165,51 @@ class ProcessingResult(TypedDict, total=False):
     critical_failure: bool
 ```
 
-**Rationale:** TypedDict provides type safety without runtime overhead. The `total=False` allows incremental population during Phase 2.
+A TypedDict gives type safety without runtime overhead, and `total=False` lets
+Phase 2 fill the result in incrementally.
 
-### 5.2 Centralized Slippage Retry
+### One slippage retry implementation
 
-Previously, slippage retry logic was duplicated in:
-- `TradingWorker._execute_buy_with_slippage_retry`
-- `PriceMonitorTask._execute_sell`
+Slippage retry used to be duplicated in
+`TradingWorker._execute_buy_with_slippage_retry` and
+`PriceMonitorTask._execute_sell`. `TradeExecutionHandler` now holds a single
+implementation for BUY and SELL, configured through the `SLIPPAGE_RETRY_*`
+settings, with consistent logging that carries context identifiers.
 
-Now unified in `TradeExecutionHandler`:
-- Single implementation for BUY and SELL
-- Configurable via `SLIPPAGE_RETRY_*` settings
-- Consistent logging with context identifiers
+### Fail-closed pause
 
-### 5.3 FAIL-CLOSED Pause Semantics
+`SafetyGatekeeper.is_trading_paused()` returns `True` (paused) on a database
+query failure, a JSON parse error or any unexpected exception, so any
+ambiguity halts entries. A missing key is the one exception: it defaults to
+unpaused.
 
-`SafetyGatekeeper.is_trading_paused()` returns `True` (paused) on:
-- Database query failure
-- JSON parse error
-- Missing key (default: unpaused)
-- Any unexpected exception
+The pause covers entries only; the monitor and enrichment tasks run without
+checking it.
 
-This ensures the system fails safe by halting entries on any ambiguity.
+### Skipped predictions are cleared via `clear_claims_and_mark_failed()`
 
-### 5.4 Skip vs Failed Semantics (Preserved)
+Predictions that are skipped (ML said do not buy, dry run, insufficient
+capital) are cleared via `clear_claims_and_mark_failed()`, which sets
+`predictions_outbox.skipped = TRUE`. This is existing production behaviour,
+not a bug:
 
-The peer review identified that "skipped" predictions (ML said don't buy, dry run, insufficient capital) are marked as "failed" for claim-clearing purposes. This is **existing production behavior**, not a bug:
-- The distinction exists at the decision level (`skip_reason` field)
-- Final status uses `clear_claims_and_mark_failed()` for all non-executed predictions
-- Future enhancement could add separate `skipped` status if needed
+- the distinction exists at decision level, in the `skip_reason` field;
+- the final status comes from `clear_claims_and_mark_failed()` for every
+  prediction that was not executed;
+- blocked pools stay distinguishable through the `blocked_reason` column.
 
----
+A separate `skipped` status is a possible enhancement; see
+[Follow-ups](#follow-ups-recorded-at-the-refactor).
 
-## 6. Integration & Wiring (main.py)
+### Components are built inside the worker
 
-### 6.1 Import Changes
+`TradingWorker` constructs `SafetyGatekeeper`, `TradeExecutionHandler`,
+`TradeScreener`, `EntryProcessor`, `ReconciliationHandler` and
+`RecoveryManager` itself, instead of receiving them from `main.py`.
+Injection from `main.py` was rejected to keep `main.py` changes small and the
+component wiring self-contained: the orchestrator owns its collaborators.
 
-```python
-# Before
-from helios.trading.worker import TradingWorker, PositionEnrichmentTask, PriceMonitorTask
-
-# After
-from helios.trading.worker import TradingWorker
-from helios.trading.tasks.enrichment import PositionEnrichmentTask
-from helios.trading.tasks.monitor import PriceMonitorTask
-from helios.pricing.price_resolver import PriceResolver
-```
-
-### 6.2 Component Construction
+## Wiring in main.py
 
 ```python
 # TradingWorker (unchanged signature)
@@ -296,38 +240,27 @@ price_monitor = PriceMonitorTask(
 )
 ```
 
-### 6.3 Signature Changes Summary
-
 | Component | Parameter Change |
 |-----------|------------------|
 | `PositionEnrichmentTask` | `db_handler` → `db_core` (positional) |
 | `PriceMonitorTask` | `db_handler` → `db_core` (positional), removed `db_core=` kwarg, added `price_resolver=` |
 
----
+Pitfalls:
 
-## 7. Peer Review Validation
+- **`DbCore`, not `TradingDataAccess`.** The tasks receive `DbCore` directly
+  and construct their own DAL instance internally. Do not pass
+  `TradingDataAccess` to the task constructors.
+- **`PriceResolver` is required.** `PriceMonitorTask` needs `price_resolver`
+  for canonical live pricing. Without it, exit evaluation fails closed
+  instead of falling back to token_timeseries.
 
-An independent regression review analyzed the refactored code. All findings
-were validated:
+## Bugs fixed by the refactor
 
-| Finding | Verdict | Rationale |
-|---------|---------|-----------|
-| Skip vs Failed semantics | Preserved | Existing production behavior |
-| Blocked pools marking | Preserved | `blocked_reason` column provides distinction |
-| Pause scope (entry-only) | Preserved | Monitor/enrichment tasks don't check pause |
-| Recovery timing | Design choice | Stale claim timeout is intentional |
-| Context IDs in logs | Improvement | Refactored code adds position IDs (was missing) |
-| `price_resolver` init | Bug fixed | Original had latent AttributeError |
+**`PriceMonitorTask` `price_resolver`.** `PriceMonitorTask.__init__` neither
+accepted nor initialised `price_resolver`, but `_get_cached_price` referenced
+`self.price_resolver` on the pool-centric live-price path: a latent
+AttributeError. The new signature accepts and stores it:
 
----
-
-## 8. Bug Fixes Included
-
-### 8.1 PriceMonitorTask price_resolver Initialization
-
-**Original bug:** `PriceMonitorTask.__init__` did not accept or initialize `price_resolver`, but `_get_cached_price` referenced `self.price_resolver` on the pool-centric live-price path.
-
-**Fix:** New signature properly accepts and stores `price_resolver`:
 ```python
 def __init__(
     self,
@@ -338,16 +271,13 @@ def __init__(
     self.price_resolver = price_resolver
 ```
 
-### 8.2 executor.py Syntax Error (Pre-existing)
+**`executor.py` syntax error (pre-existing).** Deployment of the refactor
+uncovered and fixed malformed try/except indentation around line 705:
+`except Exception:` sat at the wrong indentation level, and
+`await asyncio.sleep(2)` was inside the except block instead of the while
+loop.
 
-During deployment, a pre-existing syntax error in `executor.py` was discovered and fixed:
-- Malformed try/except indentation around line 705
-- `except Exception:` was at wrong indentation level
-- `await asyncio.sleep(2)` was inside except block instead of while loop
-
----
-
-## 9. Verification
+## Verify
 
 Use the checked-in module layout directly; there is no staging or backup-file
 deployment step in this reference release.
@@ -370,47 +300,23 @@ print('✓ All imports resolve')
 python -c "from helios.trading.main import TradingService; print('✓ OK')"
 ```
 
----
+Then run `pytest tests/trading/ -v` to check behavioural parity. If tests
+fail, treat the checked-in implementation and the regression suite as one
+unit: fix the failing behavioural contract rather than restoring an
+untracked backup.
 
-## 10. Pitfalls & Gotchas
+## Follow-ups recorded at the refactor
 
-1. **DbCore vs TradingDataAccess:** Tasks now receive `DbCore` directly and construct their own DAL instance internally. Don't pass `TradingDataAccess` to task constructors.
+1. **Parallel Phase 2:** process predictions concurrently with
+   `asyncio.gather` (Phase 2 was then sequential).
+2. **Separate skipped status:** a `clear_claims_and_mark_skipped()` DAL method
+   for semantic clarity.
+3. **Metrics per component:** component-level timing metrics for the processor
+   and reconciler.
+4. **Unit test coverage:** focused tests for each extracted component.
 
-2. **PriceResolver dependency:** `PriceMonitorTask` requires `price_resolver` for canonical live pricing. Forgetting this now fail-closes exit evaluation instead of falling back to token_timeseries.
+## References
 
-3. **Internal component construction:** `TradingWorker` internally constructs `SafetyGatekeeper`, `TradeExecutionHandler`, `TradeScreener`, `EntryProcessor`, `ReconciliationHandler`, and `RecoveryManager`. These are not injected from `main.py`.
-
-4. **Test suite:** Run `pytest tests/trading/ -v` to verify behavioral parity.
-
----
-
-## 11. Future Work
-
-1. **Parallel Phase 2:** Use `asyncio.gather` to process predictions concurrently (currently sequential)
-2. **Separate skipped status:** Add `clear_claims_and_mark_skipped()` DAL method for semantic clarity
-3. **Metrics per component:** Add component-level metrics for processor/reconciler timing
-4. **Unit test coverage:** Add focused tests for each extracted component
-
----
-
-## 12. FAQ
-
-**Q: Does this change database schemas?**
-A: No. This is a pure code refactor with no schema changes.
-
-**Q: Is behavior identical to the previous worker?**
-A: Yes. All behavioral contracts are preserved. The peer review validated this.
-
-**Q: Why not inject components from main.py?**
-A: To minimize main.py changes and keep component wiring self-contained. The orchestrator owns its collaborators.
-
-**Q: What if tests fail?**
-A: Treat the checked-in implementation and regression suite as one unit; fix
-the failing behavioral contract rather than restoring an untracked backup.
-
----
-
-## 13. References
-
-- Analogous refactor: KB `7a386f83b9354995` (RPC Orchestrator Pipeline)
+- Analogous refactor: KB `7a386f83b9354995`
+  ([RPC Orchestrator Pipeline](../pipeline_and_discovery/orchestrator_pipeline_7a386f83b9354995.md))
 - Code: `helios/trading/worker.py`, `helios/trading/main.py`, `helios/trading/{common,entry,recovery,tasks,schemas}/`

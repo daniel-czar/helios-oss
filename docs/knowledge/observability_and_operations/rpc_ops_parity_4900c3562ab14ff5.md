@@ -3,7 +3,7 @@ id: 4900c3562ab14ff5
 kind: kb
 title: "RPC Operational Parity — Heartbeat, Timestamps & Notifications"
 created: 2025-01-20
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: observability_and_operations
 doc_role: reference
@@ -25,76 +25,49 @@ links:
 anchors:
   - id: 4900c3562ab14ff5-CO
     key: concepts
-    heading: "3. Core Concepts & Model"
+    heading: "Core concepts"
   - id: 4900c3562ab14ff5-EX
     key: examples
-    heading: "5. Examples & Use Cases"
+    heading: "Examples"
   - id: 4900c3562ab14ff5-PG
     key: pitfalls
-    heading: "6. Pitfalls & Gotchas"
+    heading: "Pitfalls"
 ---
 
-# Knowledge Base – RPC Operational Parity Features
+# RPC operational parity
 
-## 0. Overview
+The RPC pipeline writes three operational signals that the legacy pipeline
+wrote as part of its synchronous flow: a persistent heartbeat for liveness
+monitoring, per-pool collection timestamps for freshness auditing, and
+throttled Telegram notifications for alerting. Together they give
+database-queryable operational state while respecting per-status sampling.
 
-**Summary:**  
-The RPC pipeline implements three operational parity features to match legacy observability: a persistent heartbeat for liveness monitoring, per-pool collection timestamps for freshness auditing, and throttled Telegram notifications for proactive alerting. These features work together to provide database-queryable operational state while respecting the per-status sampling optimization.
+The RPC pipeline, optimized for performance and sampling, at first omitted
+these signals, which left a monitoring blind spot. The Ops Phase of the RPC
+orchestrator restored them without giving up the RPC design. They matter
+because external monitoring tools alert on database state, the lifecycle
+processor needs accurate timestamps for its state transitions, operators
+need SQL-queryable audit trails, and push notifications reduce
+mean-time-to-detection for failures.
 
-**Scope:**  
-This KB covers the "Ops Phase" added to the RPC orchestrator, its interaction with sampling, configuration options, and common operational scenarios.
+This page covers the Ops Phase, its interaction with sampling, its
+configuration and common operational cases. How the lifecycle processor uses
+the timestamps, and the details of per-status sampling, are in
+@doc[5f8a3b7c2d9e6a4b] "RPC Lifecycle Processor" and @doc[669d4b2a3cd34443]
+"Per-Status Sampling & Split-List Pattern".
 
-**Non-goals:**  
-This KB does not cover the lifecycle processor's use of timestamps or the details of per-status sampling (see linked KBs).
+## Core concepts
 
----
+| Signal | What it records | When it updates |
+| :-- | :-- | :-- |
+| Heartbeat (global liveness) | Key `last_successful_run_timestamp` in the `pipeline_state` table: when the pipeline last completed a cycle successfully | Every 15 s cycle, regardless of activity. It proves the pipeline is running (processing WebSocket events) even with 0 snapshots, independent of data persistence |
+| Collection timestamp (pool freshness) | `pools.last_collection_ts`: when data was last persisted for that pool | Only for pools persisted in the cycle, so updates are sparse under per-status sampling |
+| Notification (push alerting) | A Telegram message with operational statistics | Throttled by cycle count, not time; fire-and-forget via `asyncio.create_task` |
 
-## 1. Definitions & Terminology
-
-- **Heartbeat** — A timestamp in `pipeline_state` table showing when the pipeline last completed a cycle successfully
-- **Collection Timestamp** — Pool-specific `last_collection_ts` showing when data was last persisted for that pool
-- **Ops Phase** — Post-persistence operations that update monitoring state without blocking the critical path
-- **Split-List Pattern** — Separation of monitored pools (WebSocket) from snapshot pools (HTTP RPC + DB write)
-- **Fire-and-Forget** — Async pattern where we dispatch a task without awaiting its completion
-
----
-
-## 2. Background & Context
-
-The legacy pipeline naturally wrote operational signals as part of its synchronous flow. The RPC pipeline, optimized for performance and sampling, initially omitted these signals, creating a monitoring blind spot. The Ops Phase was added to restore these capabilities while preserving the architectural benefits of the RPC design.
-
-**Why it matters:**
-- External monitoring tools rely on database state for alerting
-- The lifecycle processor needs accurate timestamps to make state transition decisions
-- Operators need SQL-queryable audit trails
-- Push notifications reduce mean-time-to-detection for failures
-
----
-
-## 3. Core Concepts & Model
-
-### The Three Pillars of Ops Parity
-
-```
-1. Heartbeat (Global Liveness)
-   └── Updates every 15s regardless of activity
-   └── Proves the pipeline is running even with 0 snapshots
-   └── Key: "last_successful_run_timestamp"
-
-2. Collection Timestamps (Pool Freshness)
-   └── Updates only for pools that were persisted
-   └── Respects per-status sampling (sparse updates)
-   └── Column: pools.last_collection_ts
-
-3. Notifications (Push Alerting)
-   └── Throttled by cycle count (not time)
-   └── Includes operational statistics
-   └── Fire-and-forget via asyncio.create_task
-```
-
-### Interaction with Sampling
-
-The critical design constraint: only pools in the `snapshots` list get timestamp updates.
+**Interaction with sampling.** The critical design constraint is that only
+pools in the `snapshots` list get timestamp updates. The pipeline follows the
+split-list pattern: monitored pools (WebSocket) are kept separate from
+snapshot pools (HTTP RPC + DB write).
 
 ```python
 # Conceptual flow
@@ -108,22 +81,29 @@ pools_to_snapshot = apply_sampling()   # e.g., 150 pools (sampled)
 # Timestamp updates: pools_to_snapshot (only 150) ← KEY POINT
 ```
 
-### Non-Blocking Execution Model
+**Non-blocking execution.** The Ops Phase runs post-persistence operations
+that update monitoring state outside the critical path:
 
-All ops features run outside the critical path:
-- Database writes use `asyncio.to_thread` (thread pool)
-- Notifications use `asyncio.create_task` (fire-and-forget)
-- Failures are logged but never propagate
+- database writes use `asyncio.to_thread` (thread pool), which protects the
+  event loop from blocking I/O;
+- notifications use `asyncio.create_task`: the task is dispatched and never
+  awaited;
+- defensive try/except: failures are logged but never propagate, so an ops
+  failure never crashes the pipeline and the cycle continues normally.
 
----
+The overhead is minimal: database writes are batched and threaded, typically
+<50ms total per cycle.
 
-## 4. How It Works (Mechanics)
+## How it works
 
-### Execution Flow (every 15-second cycle)
+Every 15-second cycle:
 
-1. **Main Cycle Completes** - Snapshots persisted to database
-2. **Ops Phase Begins** - After persistence, before metric flushes
-3. **Heartbeat Write**
+1. The main cycle persists snapshots to the database.
+2. The Ops Phase begins, after persistence and before metric flushes. The
+   post-persist placement ensures that only successfully written data is
+   timestamped.
+3. Heartbeat write:
+
    ```python
    now = datetime.now(timezone.utc)
    await asyncio.to_thread(
@@ -134,7 +114,9 @@ All ops features run outside the critical path:
    )
    ```
 
-4. **Collection Timestamps**
+4. Collection timestamps, written from the snapshot list only and stamped
+   with blockchain slot time:
+
    ```python
    if snapshots:  # Only if we persisted something
        addrs = list({s.get("pool_address") for s in snapshots if s.get("pool_address")})
@@ -145,7 +127,8 @@ All ops features run outside the critical path:
        )
    ```
 
-5. **Notification Check** (throttled)
+5. Notification check, throttled:
+
    ```python
    if ENABLE_NOTIFICATIONS and (cycle_index % NOTIFICATION_INTERVAL == 0):
        asyncio.create_task(send_telegram_notification(msg, config))
@@ -161,135 +144,39 @@ TELEGRAM_BOT_TOKEN=...           # Required when notifications enabled
 TELEGRAM_CHAT_ID=...             # Required when notifications enabled
 ```
 
----
+Configuration is loaded at startup, so changing the notification interval
+needs a restart; polling for changes would be a future enhancement.
 
-## 5. Examples & Use Cases
+## Examples
 
-### Example A: High Activity Period
-**Scenario:** 100 ACTIVE pools, 200 EARLY, 300 LATE
-**Behavior:**
-- Cycle snapshots: 100 + 50 + 15 = 165 pools
-- Heartbeat: Updates to current time
-- Timestamps: 165 pools get `last_collection_ts = now`
-- Remaining 435 pools: timestamps unchanged
+| Case | Snapshots this cycle | Heartbeat | Collection timestamps |
+| :-- | :-- | :-- | :-- |
+| High activity: 100 ACTIVE, 200 EARLY, 300 LATE pools | 100 + 50 + 15 = 165 pools | Updated to the current time | The 165 persisted pools are updated; the remaining 435 pools are unchanged |
+| Low activity: all 600 pools in LATE_COOLDOWN | ~30 pools (5% sampling) | Still updated, proving liveness | Only those 30 pools; monitoring can query `WHERE last_collection_ts < NOW() - INTERVAL '1 hour'` |
+| Empty cycle: sampling skips all pools | 0 (empty list) | Updated anyway (critical) | No updates, since nothing was persisted; `helios_rpc_skipped_snapshots_total` increments |
 
-### Example B: Low Activity Period
-**Scenario:** All 600 pools in LATE_COOLDOWN status
-**Behavior:**
-- Cycle snapshots: ~30 pools (5% sampling)
-- Heartbeat: Still updates (proves liveness)
-- Timestamps: Only those 30 pools updated
-- Monitoring: Can query `WHERE last_collection_ts < NOW() - INTERVAL '1 hour'`
+**Dual-mode operation.** When the legacy and RPC pipelines run
+simultaneously, as during the migration, both write the same heartbeat key,
+and the last write wins. Sharing the key is intended during the migration:
+it represents "any pipeline success". Each pipeline updates the timestamps
+of its own processed pools, and notifications may arrive twice, once from
+each. These effects are acceptable during the migration.
 
-### Example C: Empty Cycle
-**Scenario:** Sampling skips all pools this cycle
-**Behavior:**
-- Snapshots: 0 (empty list)
-- Heartbeat: Updates anyway (critical!)
-- Timestamps: No updates (nothing persisted)
-- Metrics: `helios_rpc_skipped_snapshots_total` increments
+## Pitfalls
 
-### Example D: Dual-Mode Operation
-**Scenario:** Both legacy and RPC running simultaneously
-**Behavior:**
-- Heartbeat: Last-write-wins (both update same key)
-- Timestamps: Each updates its own processed pools
-- Notifications: May duplicate (one from each)
-- Resolution: Acceptable during migration
+- **Wrong pool list for timestamps.** Update `last_collection_ts` only for
+  the pools in the persisted `snapshots` list, never for every monitored pool
+  in `pools_allowed`. You cannot force all pools to update their timestamps:
+  that would violate sampling semantics and reintroduce the database load
+  sampling removed.
+- **Blocking the event loop.** A synchronous
+  `set_pipeline_state_value("last_successful_run_timestamp", ...)` call
+  blocks; run it through `asyncio.to_thread`.
+- **Awaiting fire-and-forget work.** `await asyncio.create_task(...)` waits
+  for the notification for no reason; call `asyncio.create_task(...)`
+  without `await`.
 
----
-
-## 6. Pitfalls & Gotchas
-
-### Critical Issues
-
-**❌ Using wrong pool list for timestamps:**
-```python
-# WRONG - Updates all monitored pools
-await db.update_pools_last_collection_ts(pools_allowed, now)
-
-# RIGHT - Only update persisted pools
-addrs = [s["pool_address"] for s in snapshots]
-await db.update_pools_last_collection_ts(addrs, now)
-```
-
-**❌ Blocking the event loop:**
-```python
-# WRONG - Synchronous call blocks
-self.db.set_pipeline_state_value("last_successful_run_timestamp", ...)
-
-# RIGHT - Thread pool execution
-await asyncio.to_thread(self.db.set_pipeline_state_value, ...)
-```
-
-**❌ Awaiting fire-and-forget operations:**
-```python
-# WRONG - Unnecessary waiting
-await asyncio.create_task(send_telegram_notification(...))
-
-# RIGHT - True fire-and-forget
-asyncio.create_task(send_telegram_notification(...))
-```
-
-### Common Issues
-
-**"Heartbeat not updating"**
-- Check for exceptions in ops phase
-- Verify database connectivity
-- Ensure cycle is reaching the post-persist Ops Phase
-
-**"Some pools show stale timestamps"**
-- This is correct behavior! Only sampled pools update
-- Check pool status: LATE pools update every ~5 minutes
-- Query: `SELECT pool_address, status, last_collection_ts FROM pools WHERE ...`
-
-**"Notifications not sending"**
-- Verify `ENABLE_NOTIFICATIONS=true`
-- Check Telegram bot token configured
-- Look for notification errors in logs
-
-**"Lifecycle processor transitioning active pools"**
-- Timestamps feed the lifecycle decision
-- If `last_collection_ts` is stale, pool appears abandoned
-- Solution: Ensure RPC updates timestamps for active pools
-
----
-
-## 7. FAQ
-
-**Q: Why does heartbeat update even with 0 snapshots?**  
-A: The pipeline is still running (WebSocket events processing). Heartbeat proves liveness independent of data persistence.
-
-**Q: Can I force all pools to update timestamps?**  
-A: No, this would violate sampling semantics and reintroduce the DB load we optimized away. Only persisted data gets timestamp updates.
-
-**Q: What happens if notification fails?**  
-A: Nothing. It's fire-and-forget with try/except wrapping. The cycle continues normally.
-
-**Q: How do I verify timestamps are updating correctly?**  
-A: Query the database:
-```sql
--- Show pools by last update time
-SELECT status, COUNT(*), MAX(last_collection_ts) 
-FROM pools 
-WHERE status != 'INACTIVE'
-GROUP BY status;
-```
-
-**Q: Can I change notification interval without restart?**  
-A: No, config is loaded at startup. Future enhancement could poll for changes.
-
-**Q: What's the performance impact?**  
-A: Minimal. DB writes are batched and threaded. Typically <50ms total overhead per cycle.
-
-**Q: Should legacy and RPC share the heartbeat key?**  
-A: Yes, during migration. The key represents "any pipeline success" which is the desired semantic.
-
----
-
-## 8. Configuration & Operations
-
-### Monitoring Queries
+## Monitoring queries
 
 ```sql
 -- Pipeline liveness check
@@ -314,53 +201,52 @@ WHERE status != 'INACTIVE'
 GROUP BY status;
 ```
 
-### Troubleshooting Checklist
+To verify that timestamps are updating correctly:
 
-1. ✓ Ops phase exceptions in logs?
-2. ✓ Database connection healthy?
-3. ✓ Correct config values set?
-4. ✓ Sampling working correctly upstream?
-5. ✓ Thread pool not exhausted?
-6. ✓ Telegram bot token valid?
+```sql
+-- Show pools by last update time
+SELECT status, COUNT(*), MAX(last_collection_ts) 
+FROM pools 
+WHERE status != 'INACTIVE'
+GROUP BY status;
+```
 
-### Emergency Disable
+## Troubleshooting
+
+| Symptom | Check |
+| :-- | :-- |
+| Heartbeat not updating | Exceptions from the Ops Phase in the logs; database connectivity; that the cycle reaches the post-persist Ops Phase |
+| Some pools show stale timestamps | This is correct behavior: only sampled pools update. Check the pool status; LATE pools update every ~5 minutes. Query: `SELECT pool_address, status, last_collection_ts FROM pools WHERE ...` |
+| Notifications not sending | `ENABLE_NOTIFICATIONS=true`; Telegram bot token configured and valid; notification errors in the logs |
+| Lifecycle processor transitioning active pools | Timestamps feed the lifecycle decision, and a stale `last_collection_ts` makes a pool look abandoned. Ensure the RPC pipeline updates timestamps for active pools |
+| Anything else | Correct config values set; sampling working upstream; thread pool not exhausted |
+
+### Emergency disable
 
 To disable notifications entirely:
+
 ```bash
 export ENABLE_NOTIFICATIONS=false
 ```
-Heartbeat and collection timestamp updates are core ops features by design. If you need an emergency kill switch for these too, wrap the Ops Phase in a feature flag as a follow‑up change.
 
----
+Heartbeat and collection timestamp updates are core ops features by design.
+If you need an emergency kill switch for them too, wrap the Ops Phase in a
+feature flag as a follow-up change.
 
-## 9. Implementation Details
+## Testing
 
-### Code Location
-- Implementation: `helios/orchestrator/rpc_pipeline_orchestrator.py` (post‑persist Ops Phase in `_run_cycle()`)
-- Database methods: `helios/database/database_handler.py`
-- Notification helper: `helios/monitoring/monitoring_utils.py:533`
+- Unit: mock the snapshots list with various sizes.
+- Integration: a full cycle with sampling enabled.
+- Edge: all pools skipped; verify the heartbeat still updates.
+- Failure: a database exception does not crash the cycle.
 
-### Key Design Decisions
-1. **Post-persist placement** - Ensures we only timestamp successfully written data
-2. **Thread pool for DB** - Protects event loop from blocking I/O
-3. **Create_task for notifications** - True async fire-and-forget
-4. **Defensive try/except** - Ops failures never crash pipeline
-5. **Snapshot list only** - Maintains sampling semantics
+## References
 
-### Testing Considerations
-- Unit test: Mock snapshots list with various sizes
-- Integration test: Full cycle with sampling enabled
-- Edge test: All pools skipped, verify heartbeat still updates
-- Failure test: DB exception doesn't crash cycle
-
----
-
-## 10. References
-
-- Implementation: not distributed "Retro: RPC Operational Parity"
-- Specification: not distributed "RPC Operational Parity & Observability"
-- Related: @doc[669d4b2a3cd34443] "Per-Status Sampling & Split-List Pattern"
-- Related: @doc[5f8a3b7c2d9e6a4b] "RPC Lifecycle Processor"
-- Code: `helios/orchestrator/rpc_pipeline_orchestrator.py` (Ops Phase in `_run_cycle()`)
-- DAL: `helios/database/pipeline.py:961,1100`
-
+- Not distributed: the specification "RPC Operational Parity &
+  Observability" and the implementation retro "Retro: RPC Operational
+  Parity".
+- Code: `helios/orchestrator/rpc_pipeline_orchestrator.py` (post‑persist Ops
+  Phase in `_run_cycle()`).
+- Database methods: `helios/database/database_handler.py`; DAL:
+  `helios/database/pipeline.py:961,1100`.
+- Notification helper: `helios/monitoring/monitoring_utils.py:533`.

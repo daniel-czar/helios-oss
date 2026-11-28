@@ -3,7 +3,7 @@ id: 7e01f9e795e849b4
 kind: kb
 title: "Direct AMM Swap Builders Architecture"
 created: 2025-11-29
-updated: 2026-08-03
+updated: 2026-11-28
 domain: technical
 subsystem: trading_and_execution
 doc_role: concept
@@ -18,89 +18,79 @@ review_after: 2026-08-04
 anchors:
   - id: 7e01f9e795e80001
     key: concepts
-    heading: "3. Core Concepts & Model"
+    heading: "Core model"
   - id: 7e01f9e795e80002
     key: mechanics
-    heading: "4. How It Works (Mechanics)"
+    heading: "How a swap runs"
   - id: 7e01f9e795e80003
     key: examples
-    heading: "5. Examples & Use Cases"
+    heading: "Example"
 ---
 
-# Knowledge Base – Direct AMM Swap Builders Architecture
+# Direct AMM swap builders
 
-## 0. Overview
+The direct swap module, `helios/trading/direct_swap/`, builds swap
+instructions for supported Solana AMMs (automated market makers: on-chain
+programs that swap tokens against liquidity pools using a formula) without
+Jupiter's aggregator API. With `SWAP_PROVIDER=direct`, the production-standard
+default, hot-path BUYs and SELLs bypass Jupiter. This makes instruction
+construction fully visible, saves 200-500ms of latency per trade, and removes
+external API dependencies from the critical trading path.
 
-**Summary (1–3 sentences):**  
-The Direct AMM Swap Builders module (`helios/trading/direct_swap/`) enables Project Helios to construct swap instructions directly for supported Solana AMMs without relying on Jupiter's aggregator API. This architecture provides full transparency, reduces latency by 200-500ms per trade, and eliminates external API dependencies in the critical trading path while maintaining compatibility with Jupiter as a fallback option.
+It supports Raydium V4, Raydium CPMM, Meteora DAMM v2 and PumpSwap.
 
-**Scope:**  
-This KB covers the architecture, implementation patterns, and operational characteristics of the direct swap module including builder registration, constant-product math, pool state management, and instruction construction for Raydium V4, Raydium CPMM, Meteora DAMM v2, and Pumpswap AMMs.
+## Background
 
-**Non-goals:**  
-- Multi-hop routing (remains Jupiter's domain)
-- Cross-program composability
-- Liquidity aggregation across multiple pools
-- Dynamic routing optimization
+Helios originally relied only on Jupiter's aggregator API for swap execution.
+Jupiter provided automatic routing across DEXes, slippage protection and
+compute-unit management, and a simple HTTP interface with quote and swap
+endpoints. The dependency also brought:
 
----
+- **Latency overhead:** 700-1200ms for the quote and swap API calls.
+- **Opacity:** instruction construction happened out of sight.
+- **External failure modes:** rate limits, circuit-breaker trips, API
+  downtime.
+- **Platform fees:** 0.2% on public endpoints.
 
-## 1. Definitions & Terminology
+For single-pool swaps, the direct builders construct instructions locally (no
+network calls), read pool state directly from RPC, and submit transactions
+directly to Solana or Jito. This brings swap construction in-house, in line
+with Helios's "proprietary data as alpha" philosophy.
 
-- **AMM (Automated Market Maker)** — On-chain program that enables token swaps using liquidity pools and mathematical formulas
-- **Builder** — AMM-specific class that constructs swap instruction data and account lists
-- **Discriminator** — Leading bytes in instruction data that identify the instruction type to the on-chain program
-- **Pool State** — Current reserves, vaults, mints, and configuration of a liquidity pool
-- **Slippage** — Maximum acceptable difference between expected and actual swap output (in basis points)
-- **Constant-Product Formula** — `x * y = k` AMM math where reserves maintain a constant product
-- **Serum** — Order book DEX that Raydium V4 integrates with for additional liquidity
-- **Vault** — SPL token account holding pool liquidity for one side of a pair
-- **ATA (Associated Token Account)** — User's token account derived from wallet and mint
-- **CPI (Cross-Program Invocation)** — When one program calls another (e.g., V4 calling Serum)
+Scope decisions:
 
----
+- **Four AMMs.** They cover >90% of new token liquidity. Supporting every AMM
+  that Jupiter supports was rejected: more AMMs bring diminishing returns and
+  a larger maintenance burden.
+- **Single-pool swaps only.** Multi-hop routing (for example Token A → USDC →
+  Token B) remains Jupiter's domain. Cross-program composability, liquidity
+  aggregation across pools and dynamic routing optimisation are also out of
+  scope.
+- **Jupiter as an explicit alternative.** `SWAP_PROVIDER=jupiter` selects the
+  Jupiter flow; the direct path never falls back to Jupiter on its own (see
+  [Error handling](#error-handling)).
 
-## 2. Background & Context
+## Supported AMMs
 
-Project Helios originally relied exclusively on Jupiter's aggregator API for swap execution, which provided:
-- Automatic routing across multiple DEXes
-- Slippage protection and compute unit management
-- Simple HTTP interface with quote/swap endpoints
+A builder is the AMM-specific class that constructs the swap instruction data
+and account list. `get_swap_builder(program_id)` maps each AMM program ID to
+exactly one builder:
 
-However, this dependency introduced:
-- **Latency overhead**: 700-1200ms for quote + swap API calls
-- **Opacity**: No visibility into instruction construction
-- **External failure modes**: Rate limits, circuit breaker trips, API downtime
-- **Platform fees**: 0.2% on public endpoints
+| AMM | Program ID | Builder | Compute units |
+| :-- | :-- | :-- | :-- |
+| Raydium V4 | `675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8` | `RaydiumV4Builder` | 400k (Serum CPI) |
+| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | `RaydiumCPMMBuilder` | 200k |
+| Meteora DAMM v2 | `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` | `MeteoraDAMMV2Builder` | 200k |
+| PumpSwap | `pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA` | `PumpswapBuilder` | 200k |
 
-The direct swap builders eliminate these issues for single-pool swaps by:
-- Constructing instructions locally (no network calls)
-- Reading pool state directly from RPC
-- Submitting transactions directly to Solana/Jito
-- Maintaining Jupiter compatibility as a fallback
+## Core model
 
-This aligns with Helios's "proprietary data as alpha" philosophy by bringing swap construction in-house.
+### Pool state
 
----
+`PoolState` gives one interface to the current reserves, vaults, mints and
+configuration of a pool, across all AMMs. A vault is the SPL token account
+that holds the pool's liquidity for one side of the pair.
 
-## 3. Core Concepts & Model
-
-### 3.1 Registry Pattern
-
-The module uses a registry pattern for AMM selection:
-```python
-program_id → SwapBuilder class → Instruction
-```
-
-Each AMM program ID maps to exactly one builder implementation:
-- `675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8` → `RaydiumV4Builder`
-- `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` → `RaydiumCPMMBuilder`
-- `cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG` → `MeteoraDAMMV2Builder`
-- `pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA` → `PumpswapBuilder`
-
-### 3.2 Pool State Abstraction
-
-The `PoolState` dataclass provides a unified interface across all AMMs:
 ```python
 @dataclass
 class PoolState:
@@ -118,9 +108,11 @@ class PoolState:
     extra: dict           # AMM-specific data (e.g., Serum accounts)
 ```
 
-### 3.3 Constant-Product Math
+### Constant-product math
 
-All supported AMMs use the constant-product formula with fees:
+All supported AMMs use the constant-product formula, `x * y = k` (the product
+of the reserves stays constant), with fees:
+
 ```python
 def calculate_swap_output(reserve_in, reserve_out, amount_in, fee_bps):
     # Apply fee to input
@@ -131,22 +123,10 @@ def calculate_swap_output(reserve_in, reserve_out, amount_in, fee_bps):
     return amount_out
 ```
 
-### 3.4 Slippage Strategy
+### Instruction layouts
 
-**Wide default tolerances** (strategic decision - verified correct in tests):
-- BUY: 8% production direct-entry base, with the global retry ceiling governing
-  entries and maintenance swaps.
-- SELL: 12% production direct-exit base, with a direct-sell rescue ceiling of
-  30% and 10 total attempts for the t=2min PumpSwap strategy.
-
-Rationale:
-- Jito MEV protection prevents sandwiching
-- Wide slippage absorbs fees, taxes, and staleness
-- Better to execute at worse price than fail
-
-### 3.5 Instruction Format
-
-Each AMM has a specific instruction layout:
+Each AMM has its own instruction layout. The discriminator, the leading bytes
+of the instruction data, tells the on-chain program which instruction it is.
 
 **Raydium V4** (17 bytes):
 ```
@@ -173,76 +153,76 @@ Each AMM has a specific instruction layout:
 [24]    track_volume (OptionBool encoded as bool)
 ```
 
-Helios uses PumpSwap `buy_exact_quote_in` for direct buys because the strategy
-spends a fixed quote budget and enforces a minimum base-token fill. The sell
-path continues to use PumpSwap `sell`.
+Direct PumpSwap buys use `buy_exact_quote_in` because the strategy spends a
+fixed quote budget and enforces a minimum base-token fill. Sells use PumpSwap
+`sell`.
 
-### 3.6 PumpSwap Cashback Lifecycle
+### Slippage
+
+Slippage is the maximum accepted difference between the expected and the
+actual swap output, in basis points. The tolerances are wide by strategic
+decision, verified correct in tests:
+
+- **BUY:** 8% production direct-entry base. The global retry ceiling governs
+  entries and maintenance swaps.
+- **SELL:** 12% production direct-exit base, with a direct-sell rescue
+  ceiling of 30% and 10 total attempts for the t=2min PumpSwap strategy.
+
+Jito MEV protection prevents sandwiching, so Helios prefers execution over
+precision: wide slippage absorbs fees, taxes, price movement and stale
+reserves, and executing at a worse price is better than failing. The settings
+are under [Configuration](#configuration).
+
+### PumpSwap cashback
 
 PumpSwap cashback support has two separate pieces:
 
-- Swap account wiring: cashback-enabled PumpSwap buys append the
-  `UserVolumeAccumulator` WSOL ATA as the first remaining account; sells append
-  that WSOL ATA followed by the `UserVolumeAccumulator` PDA.
-- Lifecycle setup: before a cashback-enabled PumpSwap swap, Helios checks
-  whether the trading wallet's Pump AMM `UserVolumeAccumulator` account exists.
-  If it is missing, Helios prepends `init_user_volume_accumulator`. Helios also
-  prepends an idempotent create-ATA instruction for the accumulator WSOL ATA.
+- **Swap account wiring.** Cashback-enabled PumpSwap buys append the
+  `UserVolumeAccumulator` WSOL ATA (associated token account, derived from
+  wallet and mint) as the first remaining account. Sells append that WSOL ATA
+  followed by the `UserVolumeAccumulator` PDA.
+- **Lifecycle setup.** Before a cashback-enabled PumpSwap swap, Helios checks
+  whether the trading wallet's Pump AMM `UserVolumeAccumulator` account
+  exists. If it is missing, Helios prepends `init_user_volume_accumulator`.
+  Helios also prepends an idempotent create-ATA instruction for the
+  accumulator WSOL ATA.
 
-This keeps non-cashback PumpSwap trades on the existing instruction shape while
-preventing first-wallet cashback buys or sells from failing because the
-accumulator lifecycle was never initialized.
+Non-cashback PumpSwap trades keep the existing instruction shape, and the
+first cashback buy or sell from a wallet cannot fail on an uninitialised
+accumulator.
 
-Claim support is exposed through the executor as `claim_pumpswap_cashback()`.
-The claim path reads the accumulator WSOL ATA balance first, skips the
-transaction below the configured minimum, creates the user's WSOL ATA
-idempotently, and sends PumpSwap `claim_cashback`.
+The executor exposes claims as `claim_pumpswap_cashback()`. The claim path
+reads the accumulator WSOL ATA balance first, skips the transaction below the
+configured minimum, creates the user's WSOL ATA idempotently, and sends
+PumpSwap `claim_cashback`.
 
-By default Helios leaves the user's WSOL ATA open after claim. Callers can
-request `unwrap_to_sol=True`, but Helios only closes the user's WSOL ATA when
-this claim created it. Existing user WSOL ATAs stay open so claim support
-cannot accidentally sweep unrelated WSOL back to native SOL.
+By default Helios leaves the user's WSOL ATA open after a claim. Callers can
+request `unwrap_to_sol=True`, but Helios closes the user's WSOL ATA only when
+this claim created it. Existing user WSOL ATAs stay open, so a claim cannot
+accidentally sweep unrelated WSOL back to native SOL.
 
----
+## How a swap runs
 
-## 4. How It Works (Mechanics)
+1. **The executor determines the swap parameters:** input and output mints,
+   the amount to swap, the pool address and the program ID.
+2. **The state fetcher retrieves the pool data.** It fetches the pool account
+   via RPC, parses it by program ID and fetches the vault balances. For V4 it
+   also resolves the Serum accounts (with a 24h cache).
+3. **The registry selects the builder:** `get_swap_builder(program_id)`
+   returns a builder instance.
+4. **The builder calculates the expected output.** It determines the swap
+   direction (base→quote or quote→base), applies the constant-product formula
+   with fees, and calculates the minimum acceptable output with slippage.
+5. **The builder constructs the instruction:** instruction data
+   (discriminator + amounts) and the accounts in the order the AMM requires.
+   It returns an `Instruction` object.
+6. **The executor submits the transaction.** It adds the compute budget and
+   priority fee, signs with the trading wallet, and submits via Jito/Helius or
+   standard RPC.
 
-### 4.1 Swap Execution Flow
+### Account ordering
 
-```
-1. Executor determines swap parameters:
-   - Input/output mints
-   - Amount to swap
-   - Pool address and program ID
-
-2. State Fetcher retrieves pool data:
-   - Fetches pool account via RPC
-   - Parses based on program ID
-   - Fetches vault balances
-   - For V4: resolves Serum accounts (with 24h cache)
-   
-3. Registry selects appropriate builder:
-   get_swap_builder(program_id) → Builder instance
-   
-4. Builder calculates expected output:
-   - Determines swap direction (base→quote or quote→base)
-   - Applies constant-product formula with fees
-   - Calculates minimum acceptable output with slippage
-   
-5. Builder constructs instruction:
-   - Creates instruction data (discriminator + amounts)
-   - Orders accounts per AMM requirements
-   - Returns Instruction object
-   
-6. Executor submits transaction:
-   - Adds compute budget and priority fee
-   - Signs with trading wallet
-   - Submits via Jito/Helius or standard RPC
-```
-
-### 4.2 Account Ordering (Critical)
-
-Each AMM requires specific account ordering. Example for Raydium V4:
+Each AMM requires a specific account order. Raydium V4:
 
 ```python
 accounts = [
@@ -267,17 +247,22 @@ accounts = [
 ]
 ```
 
-### 4.3 Serum Integration (V4 Only)
+### Serum accounts (V4 only)
 
-Raydium V4 uniquely requires Serum DEX accounts:
-1. Pool state contains Serum market address
-2. State fetcher reads market account to find orderbook/vault addresses
-3. Results cached for 24 hours (Serum structure rarely changes)
-4. V4 uses 400k compute units (vs 200k for others) due to Serum CPI
+Raydium V4 integrates with Serum, an order-book DEX, for additional
+liquidity, and is the only supported AMM that needs Serum DEX accounts:
 
-### 4.4 Error Handling
+1. The pool state contains the Serum market address.
+2. The state fetcher reads the market account to find the order-book and
+   vault addresses.
+3. The results are cached for 24 hours; the Serum structure rarely changes.
+4. V4 uses 400k compute units (against 200k for the others) because it makes
+   CPI calls (cross-program invocations) to Serum DEX.
 
-Layered error types for different failure modes:
+### Errors
+
+Each failure mode has its own error type:
+
 ```python
 DirectSwapError (base)
 ├── UnsupportedAMMError    # Unknown program ID
@@ -286,11 +271,88 @@ DirectSwapError (base)
 └── InvalidSwapParamsError # Bad input parameters
 ```
 
----
+## Executor integration
 
-## 5. Examples & Use Cases
+### Configuration
 
-### Example A: Simple USDC → Token Swap (Raydium CPMM)
+`JupiterExecutor` takes the direct path through configuration (search
+`helios/config.py` for `DIRECT_SWAP_`):
+
+```python
+# In .env or environment
+SWAP_PROVIDER=direct  # production-standard default; "jupiter" remains an explicit override
+SLIPPAGE_RETRY_ENABLED=true
+SLIPPAGE_RETRY_MAX_ATTEMPTS=2       # entry/maintenance retry count
+SLIPPAGE_RETRY_STEP_BPS=200        # shared retry increment
+SLIPPAGE_RETRY_CEILING_BPS=1000    # entry/maintenance ceiling
+DIRECT_SWAP_BUY_SLIPPAGE_BPS=800    # 8% entry base for fresh pools
+DIRECT_SWAP_SELL_SLIPPAGE_BPS=1200  # 12% exit base
+DIRECT_SWAP_SELL_SLIPPAGE_CEILING_BPS=3000  # 30% exit rescue cap
+DIRECT_SWAP_SELL_SLIPPAGE_RETRY_MAX_ATTEMPTS=9  # 10 total exit attempts
+```
+
+Direct sells have their own retry ceiling and retry count. The global
+`SLIPPAGE_RETRY_CEILING_BPS` remains suitable for entries and maintenance
+swaps, and `SLIPPAGE_RETRY_STEP_BPS` sets the step size for both the buy and
+the sell ladder. The sell-specific ceiling keeps the production exit ladder
+from silently stopping after one attempt when sell slippage starts above the
+global ceiling.
+
+### Routing
+
+The executor routes on `SWAP_PROVIDER`:
+
+```python
+# In JupiterExecutor.buy() and sell()
+if self.config.SWAP_PROVIDER == "direct":
+    if not program_id:
+        raise ConfigurationError("Direct swap requires program_id")
+    if not self._is_supported_direct_swap_amm(program_id):
+        raise UnsupportedAMMError(f"AMM {program_id} not supported")
+    
+    return await self._execute_direct_swap(...)
+else:
+    # Use existing Jupiter flow
+    return await self._execute_swap(...)
+```
+
+The program ID reaches the executor by two routes:
+
+- **BUY (entry):** the `predictions_outbox` query joins the `pools` table to
+  get `program_id`, which passes through `EntryProcessor` →
+  `ExecutionHandler` → `JupiterExecutor`.
+- **SELL (exit):** `open_positions` has `pool_address` but lacks
+  `program_id`, so `PriceMonitorTask` looks up `program_id` in the `pools`
+  table and passes both to `ExecutionHandler` → `JupiterExecutor`.
+
+### Error handling
+
+By design there is **no automatic fallback** to Jupiter; errors fail loudly:
+
+- `UnsupportedAMMError` fails the trade.
+- `PoolStateParseError` fails the trade.
+- Other errors fail with `ExecutorError`.
+
+Failures stay visible instead of silently degrading to Jupiter.
+
+### Jito tips
+
+The `attempt` parameter threads from `buy()`/`sell()` through the direct
+path to submission, so Jito tips escalate on retries (p50 → p50 → p75 → p95), as on the Jupiter path. See
+[Jito and Helius Sender integration](jito_helius_sender_integration_f8f8603743d84b21.md).
+
+### Metrics
+
+Direct swap metrics are recorded automatically:
+
+- `helios_direct_swap_attempts_total{amm_type, direction}`
+- `helios_direct_swap_success_total{amm_type, direction}`
+- `helios_direct_swap_failures_total{amm_type, direction, reason}`
+- `helios_direct_swap_latency_seconds{amm_type, phase}`
+
+## Example
+
+A USDC → token swap on Raydium CPMM:
 
 ```python
 # 1. Fetch pool state
@@ -324,189 +386,41 @@ instructions = builder.build_swap_instructions(
 )
 ```
 
-### Example B: High-Value Trade with Custom Slippage
+## Pitfalls
 
-```python
-# Trading 100 SOL with tighter slippage for large trade
-config.DIRECT_SWAP_SELL_SLIPPAGE_BPS = 500  # 5% instead of 15%
+- **Discriminator mismatches.** A wrong discriminator causes "invalid
+  instruction" errors. Always verify discriminators against mainnet
+  transactions before deployment. `test_discriminators.py` validates against
+  mainnet-verified values and checks the SHA256 derivation for Anchor
+  programs. If an AMM upgrades its program, its discriminators and account
+  layouts may change: re-verify against mainnet and update the builders.
+- **Account ordering.** Accounts in the wrong order cause program errors. Each
+  builder has the exact order; never modify it without testing.
+- **Stale reserves.** Reserves change between calculation and execution. Pool
+  state should ideally be <5 seconds old; the slippage tolerance absorbs the
+  rest.
+- **Missing Serum accounts (V4).** V4 swaps fail without Serum market data, so
+  the state fetcher must resolve and cache the Serum accounts.
+- **Token-2022 vs SPL Token.** Using the wrong token program for a Token-2022
+  asset fails; the pool state tracks the token program per vault.
+- **High-tax tokens.** Tokens with transfer taxes cause slippage failures. The
+  wide production slippage settings absorb them, and monitoring detects
+  chronic failures.
+- **Zero reserves.** A swap on an empty pool raises `ZeroReservesError`;
+  handle it gracefully.
+- **Changing a built instruction.** Instruction data and accounts are tightly
+  coupled; any change requires rebuilding the instruction.
 
-builder = get_swap_builder(RAYDIUM_V4_PROGRAM)
-# V4 requires Serum accounts in pool_state.extra
-pool_state = await state_fetcher.fetch_pool_state(...)
+## Testing
 
-expected_out = builder.calculate_output(
-    pool_state=pool_state,
-    input_mint=WSOL_MINT,
-    amount_in=100_000_000_000,  # 100 SOL
-)
+Unit tests use mock pool states. For integration testing, consider a mainnet
+fork or devnet pools. The discriminator validation tests use empirically
+verified constants from `discriminator_verification_*.json` files.
 
-# Apply custom slippage
-min_out = calculate_min_output(expected_out, slippage_bps=500)
-```
+## References
 
-### Example C: Fallback to Jupiter on Error
+### Code
 
-```python
-try:
-    # Try direct swap first
-    builder = get_swap_builder(program_id)
-    instructions = builder.build_swap_instructions(...)
-    tx = await build_and_send_transaction(instructions)
-except (UnsupportedAMMError, PoolStateParseError) as e:
-    # Fallback to Jupiter for unsupported AMMs or parse failures
-    logger.warning(f"Direct swap failed: {e}, falling back to Jupiter")
-    quote = await jupiter_client.get_quote(...)
-    tx = await jupiter_client.get_swap_transaction(quote)
-```
-
----
-
-## 6. Integration with JupiterExecutor
-
-### 6.1 Configuration
-
-The direct swap module is integrated into `JupiterExecutor` via configuration:
-```python
-# In .env or environment
-SWAP_PROVIDER=direct  # production-standard default; "jupiter" remains an explicit override
-SLIPPAGE_RETRY_ENABLED=true
-SLIPPAGE_RETRY_MAX_ATTEMPTS=2       # entry/maintenance retry count
-SLIPPAGE_RETRY_STEP_BPS=200        # shared retry increment
-SLIPPAGE_RETRY_CEILING_BPS=1000    # entry/maintenance ceiling
-DIRECT_SWAP_BUY_SLIPPAGE_BPS=800    # 8% entry base for fresh pools
-DIRECT_SWAP_SELL_SLIPPAGE_BPS=1200  # 12% exit base
-DIRECT_SWAP_SELL_SLIPPAGE_CEILING_BPS=3000  # 30% exit rescue cap
-DIRECT_SWAP_SELL_SLIPPAGE_RETRY_MAX_ATTEMPTS=9  # 10 total exit attempts
-```
-
-Direct sells intentionally support route-specific retry ceiling and retry-count
-overrides. The global `SLIPPAGE_RETRY_CEILING_BPS` remains suitable for entries
-and maintenance swaps, and `SLIPPAGE_RETRY_STEP_BPS` still controls the step
-size for both buy and sell ladders. The sell-specific ceiling prevents the
-production exit ladder from silently stopping after one attempt when sell
-slippage starts above the global ceiling.
-
-### 6.2 Routing Logic
-
-The executor routes based on `SWAP_PROVIDER` config:
-```python
-# In JupiterExecutor.buy() and sell()
-if self.config.SWAP_PROVIDER == "direct":
-    if not program_id:
-        raise ConfigurationError("Direct swap requires program_id")
-    if not self._is_supported_direct_swap_amm(program_id):
-        raise UnsupportedAMMError(f"AMM {program_id} not supported")
-    
-    return await self._execute_direct_swap(...)
-else:
-    # Use existing Jupiter flow
-    return await self._execute_swap(...)
-```
-
-### 6.3 Program ID Threading
-
-**BUY Path (Entry)**:
-1. `predictions_outbox` query JOINs with `pools` table to get `program_id`
-2. Passed through `EntryProcessor` → `ExecutionHandler` → `JupiterExecutor`
-
-**SELL Path (Exit)**:
-1. `open_positions` has `pool_address` but not `program_id`
-2. `PriceMonitorTask` looks up `program_id` from `pools` table
-3. Passes both to `ExecutionHandler` → `JupiterExecutor`
-
-### 6.4 Error Handling Strategy
-
-**NO automatic fallback** — Per design, errors fail loudly:
-- `UnsupportedAMMError` → Fails the trade
-- `PoolStateParseError` → Fails the trade
-- Other errors → Fail with `ExecutorError`
-
-This ensures issues are visible rather than silently degrading to Jupiter.
-
-### 6.5 Metrics Integration
-
-Direct swap metrics are automatically recorded:
-- `helios_direct_swap_attempts_total{amm_type, direction}`
-- `helios_direct_swap_success_total{amm_type, direction}`
-- `helios_direct_swap_failures_total{amm_type, direction, reason}`
-- `helios_direct_swap_latency_seconds{amm_type, phase}`
-
----
-
-## 7. Pitfalls & Gotchas
-
-### 7.1 Discriminator Mismatches
-**Problem**: Using wrong discriminator causes "invalid instruction" errors  
-**Solution**: Always verify discriminators against mainnet transactions before deployment  
-**Mitigation**: Comprehensive discriminator tests added (`test_discriminators.py`) that validate against mainnet-verified values and check SHA256 derivation for Anchor programs
-
-### 6.2 Account Ordering
-**Problem**: Accounts in wrong order cause program errors  
-**Solution**: Each builder has exact account ordering; never modify without testing
-
-### 6.3 Stale Reserves
-**Problem**: Pool reserves change between calculation and execution  
-**Solution**: Wide slippage tolerances (10-15%) absorb staleness
-
-### 6.4 Missing Serum Accounts (V4)
-**Problem**: V4 swaps fail without Serum market data  
-**Solution**: State fetcher must resolve and cache Serum accounts
-
-### 6.5 Token-2022 vs SPL Token
-**Problem**: Using wrong token program for Token-2022 assets  
-**Solution**: Pool state tracks token program per vault
-
-### 6.6 High-Tax Tokens
-**Problem**: Tokens with transfer taxes cause slippage failures  
-**Solution**: Wide slippage defaults; monitoring detects chronic failures
-
-### 6.7 Zero Reserves
-**Problem**: Attempting swap on empty pool  
-**Solution**: `ZeroReservesError` raised; handle gracefully
-
----
-
-## 7. FAQ
-
-**Q: Why not support all AMMs that Jupiter supports?**  
-A: We target the 4 AMMs covering >90% of new token liquidity. Supporting more AMMs has diminishing returns and increases maintenance burden.
-
-**Q: How do we handle multi-hop swaps (e.g., Token A → USDC → Token B)?**  
-A: Multi-hop remains Jupiter's domain. Direct swaps are for single-pool trades only.
-
-**Q: What happens if an AMM upgrades its program?**  
-A: Discriminators and account layouts may change. We must re-verify against mainnet and update builders accordingly.
-
-**Q: Why such wide slippage defaults (10-15%)?**  
-A: Strategic decision - Jito protects from MEV, so we prefer execution over precision. Wide slippage absorbs fees, taxes, and price movement.
-
-**Q: How does Jito tip escalation work with direct swaps?**  
-A: As of 2025-11-29, the `attempt` parameter threads through from buy()/sell() to _execute_direct_swap() to _send_and_confirm_transaction(). This enables tip escalation on retries: p50 → p50 → p75 → p95, matching Jupiter path behavior.
-
-**Q: How fresh does pool state need to be?**  
-A: Ideally <5 seconds old. Staleness is absorbed by slippage tolerance.
-
-**Q: Can we modify instruction data after building?**  
-A: No - instruction data and accounts are tightly coupled. Any modification requires rebuilding.
-
-**Q: Why does V4 need 400k compute units while others need 200k?**  
-A: V4 makes CPI calls to Serum DEX, which consumes additional compute.
-
-**Q: How do we test without mainnet access?**  
-A: Unit tests use mock pool states. For integration testing, consider mainnet fork or devnet pools. Discriminator validation tests use empirically verified constants from `discriminator_verification_*.json` files.
-
----
-
-## 8. References
-
-### Internal Documentation
-- Spec: not distributed - Direct AMM Swap Builders specification
-- Implementation Plan: not distributed - Phased implementation guide
-- Retrospective: not distributed - Implementation results and metrics (updated 2025-11-29 with test addendum)
-- Discriminator Verification: not distributed - Mainnet validation process
-- Code Evidence: not distributed - Existing decoder analysis
-
-### Code Locations
 - Module: `helios/trading/direct_swap/`
 - Tests: `tests/trading/direct_swap/` (61 tests including comprehensive discriminator validation)
   - `test_math.py` - 20 tests for constant-product AMM math
@@ -518,7 +432,15 @@ A: Unit tests use mock pool states. For integration testing, consider mainnet fo
 - Config: `helios/config.py` (search for `DIRECT_SWAP_`)
 - Evidence: private discriminator-verification captures (not distributed)
 
-### External References
+### Design documents (not distributed)
+
+The specification, the phased implementation plan, the retrospective with
+implementation results and metrics (updated 2025-11-29 with test addendum),
+the discriminator verification (mainnet validation process) and the
+code-evidence analysis of the existing decoders.
+
+### External
+
 - [Raydium V4 SDK](https://github.com/raydium-io/raydium-sdk)
 - [Raydium CPMM Docs](https://docs.raydium.io/products/cpmm)
 - [Meteora DAMM Documentation](https://docs.meteora.ag/)

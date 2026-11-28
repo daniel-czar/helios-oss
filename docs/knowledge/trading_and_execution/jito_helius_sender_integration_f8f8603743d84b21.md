@@ -3,7 +3,7 @@ id: f8f8603743d84b21
 kind: kb
 title: "Jito/Helius Sender Integration — MEV-Protected Transaction Submission"
 created: 2025-11-28
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: trading_and_execution
 doc_role: concept
@@ -28,202 +28,118 @@ links:
 anchors:
   - id: f8f8603743d80001
     key: architecture
-    heading: "3. Architectural Overview"
+    heading: "Architecture"
   - id: f8f8603743d80002
     key: module-structure
-    heading: "4. Module Structure"
+    heading: "Modules"
   - id: f8f8603743d80003
     key: tip-strategy
-    heading: "5. Tip Calculation Strategy"
+    heading: "Tip calculation"
   - id: f8f8603743d80004
     key: transaction-flow
-    heading: "6. Transaction Manipulation Flow"
+    heading: "Transaction rewrite"
 ---
 
-# Knowledge Base — Jito/Helius Sender Integration
+# Jito and Helius Sender integration
 
-## 0. Executive Summary
+The trading executor can submit swaps with MEV protection (protection against
+maximal extractable value: profit taken from transaction ordering and
+front-running). It adds a Jito tip to the swap transaction and sends it
+through a Helius Sender endpoint, which routes it only to Jito-enabled
+leaders. The tip escalates across slippage retries and is capped at a share of
+the trade value. When the Sender path fails, the executor falls back to
+standard RPC behind a circuit breaker that recovers on its own. The feature is
+off by default (`JITO_ENABLED=false`).
 
-This integration adds MEV-protected transaction submission to the Helios trading system using Jito tips and Helius Sender endpoints. The implementation provides adaptive tip escalation across retry attempts, capped tips to prevent overpaying, and graceful fallback to standard RPC when Jito components fail.
+## Background
 
-**Key outcomes:**
-- MEV protection via Jito tip accounts and stake-weighted leader routing
-- Adaptive tip escalation: p50 → p50 → p75 → p95 across slippage retries
-- Trade-value-aware tip caps (max 5% of trade value)
-- Zero-downtime fallback to standard RPC on failure
-- ~700 LOC new module with clean separation from executor
-
----
-
-## 1. Motivation & Background
-
-### 1.1 Problem Statement
-
-Solana's mempool-less design means transactions are sent directly to leaders. Without MEV protection:
-- Transactions can be front-run by searchers monitoring RPC traffic
-- Standard RPCs broadcast to all validators, exposing trade intent
-- No prioritization mechanism beyond compute unit pricing
-
-### 1.2 Jito Solution
+Solana is mempool-less: transactions go directly to leaders. Without MEV
+protection, searchers who monitor RPC traffic can front-run a trade, a
+standard RPC broadcasts the trade to all validators and exposes its intent,
+and compute-unit pricing is the only way to prioritise it.
 
 Jito provides:
-- **Stake-weighted routing:** Transactions sent only to Jito-enabled leaders (~90% of stake)
-- **Tip accounts:** Native SOL tips incentivize validators to include transactions
-- **Bundle isolation:** Transactions processed atomically without interleaving
 
-### 1.3 Helius Sender
+- **Stake-weighted routing.** Transactions go only to Jito-enabled leaders
+  (~90% of stake).
+- **Tip accounts.** A Jito tip is a native SOL transfer to a Jito tip account;
+  it gives validators an incentive to include the transaction.
+- **Bundle isolation.** Transactions are processed atomically, without
+  interleaving.
 
-Helius Sender endpoints provide Jito-compatible submission without requiring bundle construction:
-- Regional endpoints (EWR, LAX, FRA, SIN) for latency optimization
-- `/fast` suffix routes through Jito stake-weighted leaders
-- Handles tip instruction injection automatically (we do manual for control)
+Helius Sender provides Jito-compatible submission without bundle
+construction. Regional endpoints (EWR, LAX, FRA, SIN) reduce latency, and the
+`/fast` suffix routes through Jito stake-weighted leaders. Sender can inject
+the tip instruction automatically; Helios adds it manually, for control.
 
-### 1.4 Design Goals
+Design choices:
 
-1. **Configurable:** Feature-flagged, disabled by default
-2. **Adaptive:** Tip escalation across retry attempts
-3. **Capped:** Maximum tip as percentage of trade value
-4. **Resilient:** Graceful fallback on any Jito failure
-5. **Observable:** Logging of tip amounts and escalation
+- **Jito tips, not Jupiter priority fees.** Priority fees use public
+  compute-unit pricing and do not route through Jito; Jito tips give actual
+  MEV protection.
+- **Single transactions, not bundles.** Helios sends single transactions with
+  a tip. Single-transaction tips need no Jito bundle account; the tips go to
+  the public Jito tip accounts.
 
-### 1.5 Non-Goals
+Out of scope: bundle construction, atomic arbitrage (searcher functionality),
+and changes to the Jupiter swap logic.
 
-- Bundle construction (single-transaction tips only)
-- Atomic arbitrage (searcher functionality)
-- Jupiter integration changes (swap logic unchanged)
+## Architecture
 
----
-
-## 2. Definitions & Terminology
-
-| Term | Definition |
-|------|------------|
-| **Jito Tip** | Native SOL transfer to a Jito tip account, incentivizing validator inclusion |
-| **Tip Floor** | Minimum tip percentiles (p25/p50/p75/p95/p99) from Jito's public API |
-| **Helius Sender** | Regional RPC endpoints that route through Jito stake-weighted leaders |
-| **ALT** | Address Lookup Table — compact account references in VersionedTransactions |
-| **MEV** | Maximal Extractable Value — profit from transaction ordering/front-running |
-| **Tip Escalation** | Increasing tip percentile on retry attempts (p50 → p75 → p95) |
-
----
-
-## 3. Architectural Overview
-
-### 3.1 Component Diagram
-
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                        JupiterExecutor                               │
-│  • Dual-path submission logic                                        │
-│  • Trade value calculation for tip caps                              │
-│  • Circuit breaker + graceful fallback on Jito infra failures        │
-└──────────────────────────────────────────────────────────────────────┘
-                                   │
-                                   ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    JitoExecutorIntegration                           │
-│  • Encapsulates all Jito logic                                       │
-│  • Orchestrates oracle → strategy → sender                           │
-│  • Owns lightweight circuit breaker for Jito path                    │
-│  • Returns (signature, tip_paid) tuple                               │
-└──────────────────────────────────────────────────────────────────────┘
-         │                    │                    │
-         ▼                    ▼                    ▼
-┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│  JitoTipOracle  │  │ AdaptiveTip     │  │  HeliusSender   │
-│                 │  │   Strategy      │  │                 │
-│ • Fetch floors  │  │                 │  │ • ALT parsing   │
-│ • 30s cache TTL │  │ • Percentile    │  │ • Decompile     │
-│ • Fallback vals │  │   selection     │  │ • Add tip ix    │
-└─────────────────┘  │ • Trade cap     │  │ • Recompile     │
-                     │ • Min floor     │  │ • Sign & send   │
-                     └─────────────────┘  └─────────────────┘
+```mermaid
+flowchart LR
+    swap["Swap transaction"] --> check["Jito path available?"]
+    check -->|yes| sender["Tip + Helius Sender"]
+    check -->|no| rpc["Standard RPC"]
+    sender -.->|Sender infra failure| rpc
+    sender --> confirm["Confirmation loop"]
+    rpc --> confirm
 ```
 
-### 3.2 Dual-Path Submission
+`_send_and_confirm_transaction(swap_tx, trade_value_usd, attempt)` chooses the
+path. It takes the Jito path when Jito is enabled, the trade context is
+available and the circuit is closed. The Jito path needs the
+`trade_value_usd` parameter; without it, the trade goes through standard RPC.
 
-```
-_send_and_confirm_transaction(swap_tx, trade_value_usd, attempt)
-        │
-        ├── Jito Enabled + Context Available + Circuit Closed?
-        │         │
-        │         ├── YES: JitoExecutorIntegration.send_with_mev_protection()
-        │         │         • Calculate tip from trade value + attempt
-        │         │         • Transform tx + add tip instruction
-        │         │         • Submit via Helius Sender
-        │         │         └── On Sender infra failure: record CB failure,
-        │         │                                   maybe open circuit,
-        │         │                                   fall through to standard RPC
-        │         │
-        │         └── NO: Standard RPC path
-        │                  • Deserialize + sign
-        │                  • Submit via cycling RPC endpoints
-        │
-        └── Confirmation loop (same for both paths)
-                  • Poll signature status
-                  • Probe fallback RPCs after 20s
-                  • 90s total timeout
-```
+- **Jito path.** `JitoExecutorIntegration.send_with_mev_protection()`
+  calculates the tip from the trade value and the attempt number, rewrites the
+  transaction to add the tip instruction, and submits it through Helius
+  Sender. A Sender infrastructure failure counts toward the circuit breaker
+  (see [Failure handling](#failure-handling)), and the trade falls through to
+  standard RPC.
+- **Standard RPC path.** The executor deserialises and signs the transaction
+  and submits it through cycling RPC endpoints. If Helius Sender is down, the
+  trade still executes this way, without MEV protection.
+- **Confirmation.** Both paths share one confirmation loop: it polls the
+  signature status, probes fallback RPCs after 20 s, and times out after 90 s
+  in total.
 
-### 3.3 Integration with Slippage Retries
+Jito submission happens in Phase 2 of the three-phase transaction pattern,
+outside the database transaction, the same as standard RPC submission.
 
-The `attempt` parameter flows through the retry system for tip escalation:
+## Modules
 
-```
-TradeExecutionHandler._execute_with_retries()
-    │
-    ├── attempt=0: executor.buy(..., attempt=0) → p50 tip
-    │         │
-    │         └── SlippageOnchainError
-    │
-    ├── attempt=1: executor.buy(..., attempt=1) → p50 tip
-    │         │
-    │         └── SlippageOnchainError
-    │
-    ├── attempt=2: executor.buy(..., attempt=2) → p75 tip
-    │         │
-    │         └── SlippageOnchainError
-    │
-    └── attempt=3: executor.buy(..., attempt=3) → p95 tip
-```
+| Component | Module (in `helios/trading/jito/`) | Role | Key methods |
+| :-- | :-- | :-- | :-- |
+| `JitoExecutorIntegration` | `executor_integration.py` | Holds all Jito logic, runs oracle → strategy → sender, and owns the lightweight circuit breaker for the Jito path. Returns a `(signature, tip_paid)` tuple. | `send_with_mev_protection()`, `is_available()`, `get_circuit_breaker_status()` |
+| `JitoTipOracle` | `tip_oracle.py` | Fetches and caches tip percentiles (30 s cache TTL), with fallback values | `get_tip_percentiles()`, `get_percentile()` |
+| `AdaptiveTipStrategy` | `tip_strategy.py` | Selects the percentile and applies the trade-value cap and the minimum floor | `calculate_tip()` |
+| `HeliusSender` | `sender.py` | Rewrites the transaction with the tip, signs it and submits it | `send_with_tip()` |
+| — | `constants.py` | Jito tip accounts and API URLs | `TIP_ACCOUNTS`, `JITO_TIP_FLOOR_URL` |
 
----
+`JupiterExecutor` (`helios/trading/executor.py`) holds the dual-path
+submission, computes the trade value for the tip cap, and takes the `attempt`
+parameter. `helios/trading/common/execution_handler.py` threads `attempt`
+through the slippage retry loop, and `helios/config.py` holds the settings.
 
-## 4. Module Structure
+## Tip calculation
 
-```
-helios/trading/jito/
-├── __init__.py              # Module exports (~60 LOC)
-├── constants.py             # Tip accounts, URLs (~30 LOC)
-├── tip_oracle.py            # JitoTipOracle (~180 LOC)
-├── tip_strategy.py          # AdaptiveTipStrategy (~120 LOC)
-├── sender.py                # HeliusSender (~400 LOC)
-└── executor_integration.py  # JitoExecutorIntegration (~150 LOC)
-```
+### Escalation
 
-### 4.1 Module Responsibilities
-
-| Module | Responsibility | Key Methods |
-|--------|----------------|-------------|
-| `constants.py` | Jito tip accounts, API URLs | `TIP_ACCOUNTS`, `JITO_TIP_FLOOR_URL` |
-| `tip_oracle.py` | Fetch/cache tip percentiles | `get_tip_percentiles()`, `get_percentile()` |
-| `tip_strategy.py` | Calculate capped tips | `calculate_tip()` |
-| `sender.py` | Transform and submit tx | `send_with_tip()` |
-| `executor_integration.py` | Orchestrate components + CB | `send_with_mev_protection()`, `is_available()`, `get_circuit_breaker_status()` |
-
-### 4.2 Modified Files
-
-| File | Changes |
-|------|---------|
-| `helios/config.py` | Added 6 Jito config flags |
-| `helios/trading/executor.py` | Jito imports, initialization, dual-path, attempt param |
-| `helios/trading/common/execution_handler.py` | Thread attempt through retry loop |
-
----
-
-## 5. Tip Calculation Strategy
-
-### 5.1 Escalation Schedule
+`TradeExecutionHandler._execute_with_retries()` calls the executor with the
+attempt number (`executor.buy(..., attempt=N)`). Each `SlippageOnchainError`
+starts the next attempt, and each attempt takes the next percentile from
+`JITO_TIP_PERCENTILES`:
 
 | Attempt | Percentile | Typical Tip | Rationale |
 |---------|------------|-------------|-----------|
@@ -232,7 +148,12 @@ helios/trading/jito/
 | 2 | p75 | ~0.0002 SOL | Escalate for priority |
 | 3+ | p95 | ~0.001 SOL | Maximum priority |
 
-### 5.2 Tip Caps
+The same schedule applies to BUYs and SELLs.
+
+### Cap
+
+The tip is the selected percentile, capped at `JITO_MAX_TIP_PCT` (5%) of the
+trade value, with a floor of `JITO_MIN_TIP_LAMPORTS`:
 
 ```python
 # Maximum tip = min(percentile_tip, trade_value * max_pct, cap)
@@ -253,9 +174,16 @@ actual_tip = min(1_000_000, 10_000_000) = 1,000,000 lamports
 #   - SOL_USD_FALLBACK_PRICE is used only as a last-resort safety net
 ```
 
-### 5.3 Fallback Values
+The SOL price comes from the shared `PriceOracle` (best-effort SOL/USD). Only
+when that is unavailable does the strategy fall back to
+`SOL_USD_FALLBACK_PRICE` (180.0) from config/constants. Update the fallback
+periodically.
 
-If Jito tip floor API is unavailable:
+### Tip floors and fallback values
+
+The tip floor is the set of tip percentiles (p25/p50/p75/p95/p99) from Jito's
+public API (`JITO_TIP_FLOOR_URL`). `JitoTipOracle` caches it for
+`JITO_TIP_CACHE_TTL_SECONDS`. If the API is unavailable, the oracle uses:
 
 | Percentile | Fallback (lamports) | SOL |
 |------------|---------------------|-----|
@@ -265,13 +193,9 @@ If Jito tip floor API is unavailable:
 | p95 | 1,000,000 | 0.001 |
 | p99 | 10,000,000 | 0.01 |
 
----
+## Transaction rewrite
 
-## 6. Transaction Manipulation Flow
-
-### 6.1 Eight-Step Process
-
-`HeliusSender.send_with_tip()` implements:
+`HeliusSender.send_with_tip()` rewrites the swap transaction in eight steps:
 
 ```
 1. Decode base64 → raw bytes
@@ -284,7 +208,8 @@ If Jito tip floor API is unavailable:
 8. Recompile MessageV0 → sign → serialize → base64 → POST to Sender
 ```
 
-### 6.2 ALT Parsing Details
+An Address Lookup Table (ALT) holds compact account references for a
+VersionedTransaction. The message layout the sender parses:
 
 ```python
 # MessageV0 layout:
@@ -300,19 +225,17 @@ If Jito tip floor API is unavailable:
 # - variable: readonly indices
 ```
 
-### 6.3 Transaction Size Constraint
+A Solana transaction can be at most **1,232 bytes**. The tip instruction adds
+about 50 bytes (one account reference plus the transfer data). The sender
+checks the size before submission and raises `TransactionTooLargeError` if the
+limit is exceeded. Jupiter swaps with many routes can exceed it once the tip
+is added.
 
-Maximum Solana transaction size: **1,232 bytes**
+The latency cost is minimal. The tip floor is cached (30 s TTL), Sender
+submission replaces standard RPC submission, and the rewrite runs locally
+apart from the ALT fetch in step 4.
 
-Tip instruction overhead: ~50 bytes (1 account ref + transfer data)
-
-The implementation verifies size before submission and raises `TransactionTooLargeError` if exceeded.
-
----
-
-## 7. Configuration Reference
-
-### 7.1 Environment Variables
+## Configuration
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -325,7 +248,9 @@ The implementation verifies size before submission and raises `TransactionTooLar
 | `JITO_CB_FAILURE_THRESHOLD` | int | `3` | Consecutive Sender infra failures before the circuit opens |
 | `JITO_CB_SUSPENSION_SECONDS` | int | `60` | Suspension duration before auto-retrying Jito path |
 
-### 7.2 Regional Endpoints
+`JITO_TIP_PERCENTILES` must be a CSV without spaces: `p50,p50,p75,p95`.
+
+Choose the endpoint closest to the deployment (EWR for US East):
 
 | Region | Endpoint |
 |--------|----------|
@@ -334,7 +259,7 @@ The implementation verifies size before submission and raises `TransactionTooLar
 | Europe | `https://fra-sender.helius-rpc.com/fast` |
 | Asia | `https://sin-sender.helius-rpc.com/fast` |
 
-### 7.3 Example Configuration
+Example configuration:
 
 ```bash
 # Enable Jito with conservative settings
@@ -346,275 +271,117 @@ JITO_MIN_TIP_LAMPORTS=10000
 JITO_TIP_CACHE_TTL_SECONDS=30
 ```
 
----
-
-## 8. Error Handling & Fallback
-
-### 8.1 Circuit Breaker Behavior
-
-Jito is treated as an **optional, circuit-breaker-protected overlay** on top of the existing standard RPC path:
-
-- `JitoExecutorIntegration.is_available()` gates the Jito path. It returns `False` when:
-  - `JITO_ENABLED=false`, or
-  - the circuit is **open** due to recent Sender infra failures, or
-  - initialization failed.
-- A **consecutive failure counter** is maintained for Sender infra failures. When it reaches `JITO_CB_FAILURE_THRESHOLD`:
-  - The circuit transitions to **OPEN**.
-  - Jito is suspended for `JITO_CB_SUSPENSION_SECONDS`.
-  - Subsequent trades bypass Jito and use the standard RPC path while suspended.
-- Any **successful call to Helius Sender that returns a signature** resets the failure counter and closes the circuit.
-
-In other words, Jito can be temporarily unavailable, but it **auto-recovers** after the suspension window. The standard RPC path remains the baseline and is always used when the circuit is open.
-
-### 8.2 Failure Modes & Handling
-
-| Failure | Handling |
-|---------|----------|
-| Tip oracle API error | Use fallback percentile values; does **not** open the circuit |
-| Transaction too large | Raise `TransactionTooLargeError` (no retry via Jito); does **not** open the circuit |
-| Sender infra error (unreachable/5xx/timeout) | Log warning, record CB failure; when threshold reached, open circuit and use standard RPC while suspended |
-| ALT fetch infra failure | Treat as Sender infra error: record CB failure, possibly open circuit, and use standard RPC while suspended |
-| ALT decode/parsing bug | Raise `SenderError` and log; counts as CB failure if classified as Sender infra issue, otherwise surfaced for debugging |
-| Initialization failure | Log warning, mark Jito as unavailable; standard RPC used exclusively until restart |
-
-### 8.3 What Counts as a Jito Circuit Breaker Failure
+## Failure handling
+
+Jito is an optional overlay on the standard RPC path, protected by a circuit
+breaker. The standard RPC path stays the baseline and is always used while
+the circuit is open.
+
+- `JitoExecutorIntegration.is_available()` gates the Jito path. It returns
+  `False` when `JITO_ENABLED=false`, when the circuit is open after recent
+  Sender infrastructure failures, or when initialisation failed.
+- The integration counts consecutive Sender infrastructure failures. When the
+  count reaches `JITO_CB_FAILURE_THRESHOLD`, the circuit opens and Jito is
+  suspended for `JITO_CB_SUSPENSION_SECONDS`. After the suspension window,
+  Jito recovers automatically.
+- Any successful call to Helius Sender that returns a signature resets the
+  failure counter and closes the circuit.
+
+The circuit breaker counts Helius Sender infrastructure failures only. Once
+`_submit_to_sender()` returns a signature, the call is a circuit-breaker
+success whatever its on-chain outcome; the executor's existing confirmation
+and retry logic handles what happens on chain.
+
+| Failure | Counts as a breaker failure? | Handling |
+| :-- | :-- | :-- |
+| Helius Sender endpoint unreachable, HTTP 5xx, or HTTP timeout | Yes: infrastructure problem | Log a warning and record the failure; at the threshold, open the circuit and use standard RPC while suspended |
+| ALT fetch infrastructure failure | Yes: treated as a Sender infrastructure error | Same as above |
+| Helius rejects the transaction before submission (for example invalid signature, malformed transaction) | Yes: `SenderError` is raised before chain submission | Recorded as a breaker failure |
+| ALT decode or parsing bug | Only if classified as a Sender infrastructure issue | Raise `SenderError` and log; otherwise surfaced for debugging |
+| Transaction too large after adding the tip | No: a per-transaction issue, not systemic | Raise `TransactionTooLargeError`; no retry via Jito |
+| Tip oracle API error | No | Use the fallback percentile values |
+| Initialisation failure | — | Log a warning and mark Jito unavailable; standard RPC is used exclusively until restart |
+| Accepted by Helius, then dropped on chain, failed with a program error, or blockhash expired | No: the Helius path worked; a chain, program or timing issue | Executor confirmation and retry logic |
+| Slippage exceeded | No: market or price movement | Executor retry logic |
+
+## Observability
+
+The integration logs the tip paid with each confirmed Jito transaction, each
+fallback to standard RPC with its error, the endpoint and percentile schedule
+at initialisation, and each circuit-breaker change (opened, with the failure
+count and suspension time; closed, resuming the MEV-protected path).
+
+Prometheus metrics, in the `jito` namespace:
+
+| Metric | Type | Meaning |
+| :-- | :-- | :-- |
+| `helios_jito_submissions_total{status}` | Counter | Submissions by status: `success` (Helius Sender accepted the transaction and returned a signature), `sender_error` (`SenderError` or infrastructure failure before chain submission), `too_large` (`TransactionTooLargeError`: transaction plus tip exceeds the size limit), `circuit_open` (rejected because the circuit was open) |
+| `helios_jito_tip_lamports` | Histogram | Tips paid on successful submissions. Buckets (lamports): `1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 5000000` |
+| `helios_jito_tip_percentile_used_total{percentile}` | Counter | Which percentile each attempt used; `percentile` ∈ `{p25,p50,p75,p95,p99}` |
+| `helios_jito_submission_duration_seconds` | Histogram | End-to-end latency of `send_with_mev_protection()`, including short-circuited `circuit_open` calls. Buckets (seconds): `0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0` |
+| `helios_jito_circuit_breaker_state` | Gauge | `0` = circuit closed, Jito path available; `1` = circuit open, Jito suspended |
+| `helios_jito_circuit_breaker_trips_total` | Counter | Times the circuit opened because of infrastructure failures |
+| `helios_jito_fallback_total{reason}` | Counter | Fallbacks to standard RPC by `reason` ∈ `{circuit_open, sender_error, too_large, disabled}`: `circuit_open` (circuit open), `sender_error` (Jito infrastructure failure), `too_large` (transaction too large with the tip), `disabled` (Jito not enabled or configured, or trade context missing) |
+
+## SOL for tips
+
+Jito tips are paid in SOL, not USDC, so the trading wallet needs a SOL
+balance. With p95 tips (~0.001 SOL) on every trade, 100 trades a day cost
+0.1 SOL a day and 1,000 trades a day cost 1 SOL a day.
+
+Keep **~2 SOL** in the trading wallet for tips. That covers ~2,000 trades at
+p95 (worst case) or ~40,000 trades at p50 (typical). Check the balance weekly
+and top it up as needed.
+
+Nothing tops up SOL for tips automatically (`_check_and_replenish_sol` only
+logs). Top up by hand:
+
+1. Monitor the wallet's SOL balance in a Solana explorer.
+2. Transfer SOL from a separate account when the balance is below 0.5 SOL.
+3. Consider an alert at 0.2 SOL.
+
+## Testing
+
+Unit tests should cover the escalation schedule, the trade-value cap and the
+circuit-breaker transitions: open after `JITO_CB_FAILURE_THRESHOLD`
+consecutive Sender failures, closed again by a successful call after
+`JITO_CB_SUSPENSION_SECONDS`.
+
+Recommended integration tests:
+
+1. **Devnet submission:** a real Jito tip on devnet or testnet.
+2. **Transaction size:** the tip instruction fits within 1,232 bytes.
+3. **Fallback behaviour:** simulate Sender infrastructure failures; check that
+   standard RPC is used while the circuit is open and that Jito recovers
+   after `JITO_CB_SUSPENSION_SECONDS`.
+4. **ALT parsing:** various Jupiter swap transactions.
+
+To check a submission by hand on Solscan:
+
+1. Execute a trade with `JITO_ENABLED=true`.
+2. Find the transaction signature in the logs.
+3. Check that the tip transfer instruction is present.
+4. Check that the recipient is a Jito tip account.
+
+## Not implemented
+
+- **SOL balance alerts:** a Telegram notification when the wallet's SOL drops
+  below a threshold.
+- **Per-trade-type percentiles:** a different escalation for BUY and SELL.
+- **Bundle support:** for atomic multi-transaction operations.
+- **Dynamic endpoint selection:** automatic choice of the closest regional
+  endpoint.
+- **Tip effectiveness tracking:** comparing confirmation times for Jito and
+  standard submission.
 
-The circuit breaker protects against **Helius Sender infrastructure failures**, not on-chain transaction outcomes:
-
-| Scenario | Counts as CB Failure? | Why |
-|----------|----------------------|-----|
-| **Helius Sender endpoint unreachable** | ✅ Yes | Infrastructure problem |
-| **HTTP 5xx from Helius** | ✅ Yes | Infrastructure problem |
-| **HTTP timeout** | ✅ Yes | Infrastructure problem |
-| **Helius rejects tx before submission** (e.g., invalid signature, malformed tx) | ✅ Yes | `SenderError` raised before chain submission |
-| **Transaction too large after adding tip** | ❌ No | Per-transaction issue, not systemic |
-| **Tx accepted by Helius but dropped on-chain** | ❌ No | Helius path worked, chain issue |
-| **Tx accepted but fails with program error** | ❌ No | Helius path worked, program issue |
-| **Tx accepted but blockhash expired** | ❌ No | Helius path worked, timing issue |
-| **Slippage exceeded** | ❌ No | Market/price movement, handled by executor retry logic |
+## References
 
-Once `_submit_to_sender()` successfully returns a signature, that call is considered a **circuit-breaker success** regardless of the eventual on-chain outcome. On-chain behavior continues to be handled by the executor’s existing confirmation and retry logic.
-
----
-
-## 9. Observability
-
-### 9.1 Logging
-
-```python
-# Successful Jito submission
-logger.info(
-    f"Jito transaction confirmed: {tx_sig}, tip_paid={tip_lamports} lamports"
-)
-
-# Fallback triggered
-logger.warning(
-    f"Jito submission failed ({error}), falling back to standard RPC"
-)
-
-# Initialization
-logger.info(
-    f"Jito MEV protection enabled: endpoint={endpoint}, percentiles={percentiles}"
-)
-
-# Circuit breaker state changes (example)
-logger.warning(
-    "Jito circuit breaker OPEN after %d failures, suspending for %ds",
-    failure_count,
-    suspension_seconds,
-)
-logger.info(
-    "Jito circuit breaker CLOSED, resuming MEV-protected path",
-)
-```
-
-### 9.2 Prometheus Metrics (Implemented)
-
-The Jito integration exposes a dedicated **`jito`** metrics namespace via Prometheus:
-
-- `helios_jito_submissions_total{status}` (Counter)  
-  Status values:
-  - `success` — Transaction accepted by Helius Sender and signature returned
-  - `sender_error` — SenderError / infra failure before chain submission
-  - `too_large` — TransactionTooLargeError (tx+tip exceeds size limit)
-  - `circuit_open` — Rejected because the Jito circuit breaker was open
-
-- `helios_jito_tip_lamports` (Histogram)  
-  - Buckets (lamports): `1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 5000000`  
-  - Observes tip amounts paid on successful Jito submissions.
-
-- `helios_jito_tip_percentile_used_total{percentile}` (Counter)  
-  - `percentile` ∈ `{p25,p50,p75,p95,p99}`  
-  - Tracks which Jito tip percentiles are actually used per attempt.
-
-- `helios_jito_submission_duration_seconds` (Histogram)  
-  - Buckets (seconds): `0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0`  
-  - End‑to‑end latency of `send_with_mev_protection()` (includes short‑circuit `circuit_open` paths).
-
-- `helios_jito_circuit_breaker_state` (Gauge)  
-  - `0` = circuit closed / Jito path available  
-  - `1` = circuit open / Jito suspended
-
-- `helios_jito_circuit_breaker_trips_total` (Counter)  
-  - Counts how many times the Jito circuit transitioned to OPEN due to infra failures.
-
-- `helios_jito_fallback_total{reason}` (Counter)  
-  - `reason` ∈ `{circuit_open, sender_error, too_large, disabled}`  
-  - `circuit_open` — CB open, standard RPC used  
-  - `sender_error` — Jito infra failure, fell back to standard RPC  
-  - `too_large` — Tx too large with tip, fell back to standard RPC  
-  - `disabled` — Jito not enabled/configured or missing trade context; standard RPC used
-
----
-
-## 10. SOL Balance Management
-
-### 10.1 Tip Cost Analysis
-
-Assuming p95 tips (~0.001 SOL) on every trade:
-- 100 trades/day × 0.001 SOL = 0.1 SOL/day
-- 1,000 trades/day × 0.001 SOL = 1 SOL/day
-
-### 10.2 Recommended SOL Buffer
-
-Maintain **~2 SOL** in trading wallet for tips:
-- Covers ~2,000 trades at p95 (worst case)
-- Covers ~40,000 trades at p50 (typical)
-- Monitor balance weekly, top up as needed
-
-### 10.3 Top-Up Strategy
-
-No automatic SOL conversion implemented (per design decision). Manual top-ups required:
-1. Monitor wallet SOL balance via Solana explorer
-2. Transfer SOL from separate account when < 0.5 SOL
-3. Consider alert at 0.2 SOL threshold
-
----
-
-## 11. Testing Recommendations
-
-### 11.1 Unit Tests
-
-```python
-# Test tip calculation
-async def test_tip_escalation():
-    strategy = AdaptiveTipStrategy(["p50", "p50", "p75", "p95"], ...)
-    oracle = MockOracle({"p50": 50000, "p75": 200000, "p95": 1000000})
-    
-    assert await strategy.calculate_tip(..., attempt=0) == 50000
-    assert await strategy.calculate_tip(..., attempt=2) == 200000
-    assert await strategy.calculate_tip(..., attempt=3) == 1000000
-
-# Test tip cap
-async def test_tip_capped_by_trade_value():
-    # Small trade: tip capped by 5% of value
-    tip = await strategy.calculate_tip(
-        trade_value_usd=Decimal("10"),  # $10 trade
-        sol_price_usd=Decimal("250"),   # 0.04 SOL trade value
-        ...
-    )
-    max_tip = 0.04 * 0.05 * 1e9  # 2,000,000 lamports
-    assert tip <= max_tip
-
-# Test circuit breaker transitions
-async def test_jito_circuit_breaker_opens_and_closes():
-    integration = JitoExecutorIntegration(...)
-    # Force consecutive Sender infra failures
-    for _ in range(config.JITO_CB_FAILURE_THRESHOLD):
-        with pytest.raises(SenderError):
-            await integration.send_with_mev_protection(...)
-    status = integration.get_circuit_breaker_status()
-    assert status.state == "OPEN"
-
-    # After suspension, successful call should close the circuit
-    await asyncio.sleep(config.JITO_CB_SUSPENSION_SECONDS)
-    await integration.send_with_mev_protection(...)  # succeeds
-    status = integration.get_circuit_breaker_status()
-    assert status.state == "CLOSED"
-```
-
-### 11.2 Integration Tests
-
-1. **Devnet submission:** Real Jito tip on devnet/testnet
-2. **Transaction size:** Verify tip instruction fits within 1,232 bytes
-3. **Fallback behavior:** Simulate Sender infra failures, verify standard RPC used while circuit is OPEN and Jito auto-recovers after `JITO_CB_SUSPENSION_SECONDS`
-4. **ALT parsing:** Test with various Jupiter swap transactions
-
-### 11.3 Manual Verification
-
-```bash
-# Check transaction on Solscan
-# 1. Execute trade with JITO_ENABLED=true
-# 2. Find transaction signature in logs
-# 3. Verify tip transfer instruction present
-# 4. Verify recipient is Jito tip account
-```
-
----
-
-## 12. Pitfalls & Gotchas
-
-1. **SOL balance:** Jito tips require SOL, not USDC. Monitor wallet balance.
-
-2. **Sender endpoint region:** Choose endpoint closest to your deployment (EWR for US East).
-
-3. **Tip percentile parsing:** `JITO_TIP_PERCENTILES` must be CSV without spaces: `p50,p50,p75,p95`
-
-4. **Trade value context:** Jito path requires `trade_value_usd` parameter. Without it, falls back to standard RPC.
-
-5. **SOL price fallback:** First uses the shared `PriceOracle` (best-effort SOL/USD); only when that is unavailable does it fall back to `SOL_USD_FALLBACK_PRICE` (180.0) from config/constants. Update the fallback periodically.
-
-6. **Circuit breaker lifetime:** Jito is suspended only while the circuit is OPEN (after reaching `JITO_CB_FAILURE_THRESHOLD` infra failures) and automatically re-enables after `JITO_CB_SUSPENSION_SECONDS`. It no longer stays disabled for the entire executor lifetime.
-
-7. **No bundle support:** This implementation sends single transactions, not bundles. For atomic multi-tx, additional work needed.
-
-8. **Transaction size:** Jupiter swaps with many routes may exceed size limit with tip. Watch for `TransactionTooLargeError`.
-
----
-
-## 13. FAQ
-
-**Q: Does this require a Jito bundle account?**
-A: No. Single-transaction tips don't require bundle accounts. Tips go to public Jito tip accounts.
-
-**Q: What if Helius Sender is down?**
-A: The system gracefully falls back to standard RPC submission. Trade still executes, just without MEV protection.
-
-**Q: Why not use Jupiter's priority fee feature instead?**
-A: Jupiter priority fees use compute unit pricing, which is public and doesn't route through Jito. Jito tips provide actual MEV protection.
-
-**Q: Can I adjust tip percentiles per trade type?**
-A: Currently no. The same escalation schedule applies to BUYs and SELLs. Future enhancement could differentiate.
-
-**Q: Why manual SOL top-ups instead of auto-conversion?**
-A: Avoids complexity of SOL↔USDC swaps in trading wallet. USDC-only strategy is maintained; SOL is operational overhead.
-
-**Q: What's the latency impact?**
-A: Minimal. Tip floor API is cached (30s TTL). Transaction manipulation is local (no network). Sender submission replaces standard RPC.
-
-**Q: Is this compatible with the three-phase transaction pattern?**
-A: Yes. Jito submission happens in Phase 2 (outside DB transaction), same as standard RPC submission.
-
----
-
-## 14. Future Work
-
-1. **Prometheus metrics:** Add tip amount histograms, escalation counters, fallback tracking
-2. **SOL balance alerts:** Telegram notification when wallet SOL drops below threshold
-3. **Per-trade-type percentiles:** Different escalation for BUY vs SELL
-4. **Bundle support:** For atomic multi-transaction operations
-5. **Dynamic endpoint selection:** Auto-select closest regional endpoint
-6. **Tip effectiveness tracking:** Compare confirmation times Jito vs standard
-
----
-
-## 15. References
-
-- Jito Documentation: https://docs.jito.wtf/lowlatencytxnsend/
-- Jito Tip Accounts: https://docs.jito.wtf/lowlatencytxnsend/#tip-accounts
+- Jito documentation: https://docs.jito.wtf/lowlatencytxnsend/
+- Jito tip accounts: https://docs.jito.wtf/lowlatencytxnsend/#tip-accounts
 - Helius Sender: https://docs.helius.dev/solana-rpc-nodes/sending-transactions
-- Solana Transaction Limits: https://solana.com/docs/core/transactions#transaction-size
+- Solana transaction limits: https://solana.com/docs/core/transactions#transaction-size
 - Code: `helios/trading/jito/`, `helios/trading/executor.py`, `helios/config.py`
-- Related KB: `433ed3acd37947b7` (Trading Worker Refactor)
+- Related KB: [Trading Worker Refactor](trading_worker_refactor_433ed3acd37947b7.md)
+  (`433ed3acd37947b7`)
 - [ADR index](../../architecture/adrs/README.md) — ADRs 130–138 cover the
   trading-execution and MEV path, tips, fallback, and feature flag.

@@ -3,7 +3,7 @@ id: c8a9b2d4e6f74521
 kind: kb
 title: "Coordinated Launch Pattern Detection — Pool Labeller"
 created: 2025-12-08
-updated: 2026-08-03
+updated: 2026-11-28
 domain: technical
 subsystem: safety_and_quality_controls
 doc_role: concept
@@ -20,17 +20,19 @@ links:
     note: "KB — Coordinated Launch Patterns (Potemkin Pool & Staircase)"
 ---
 
-# KB: Coordinated Launch Pattern Detection (Pool Labeller)
+# Coordinated launch detection (pool labeller)
 
-## Overview
+The Pool Labeller is a background worker that applies heuristic labels to
+pools to detect coordinated launch patterns (@doc[f3477539f5de4630]). It
+works in tandem with the Reaper, which consumes the labels and makes the kill
+decisions.
 
-The Pool Labeller is a background worker that applies heuristic labels to pools for coordinated launch pattern detection. It works in tandem with the Reaper, which consumes labels and makes kill decisions.
+Key observation: high initial liquidity is the **inverse** of genuine
+memecoin behavior. A genuine creator wants low liquidity, so the price moons
+easily, which creates excitement and goes viral. A coordinated schemer wants high liquidity, so the pool looks "safe",
+attracts bigger fish and enables extraction.
 
-**Key insight:** High initial liquidity is **inverse** to genuine memecoin behavior. A genuine creator WANTS low liquidity (price moons easily → excitement → viral). A coordinated schemer WANTS high liquidity (looks "safe" → attracts bigger fish → enables extraction).
-
-## Architecture
-
-### Separation of Concerns
+## Separation of concerns
 
 ```
 Discovery → Structural criteria (hard facts, binary)
@@ -40,53 +42,67 @@ Labeller → Applies heuristic labels (annotation only, no status change)
 Reaper   → Kills pools based on principles (consumes labels, makes decisions)
 ```
 
-**Why this matters:**
-- **Composable rules:** "Kill if flagA AND flagB" requires both labels to exist first
-- **Evolvable:** Change kill logic without touching labelling code
-- **Observable:** Query "pools with label X that weren't killed because no label Y"
-- **Testable:** Labeller is pure (data → labels), Reaper is pure (labels → decision)
+Keeping labelling and killing apart makes the rules:
 
-### NULL Semantics
+- **composable**: "kill if flagA AND flagB" requires both labels to exist
+  first;
+- **evolvable**: kill logic changes without touching labelling code;
+- **observable**: you can query "pools with label X that weren't killed
+  because no label Y";
+- **testable**: the Labeller is pure (data → labels) and the Reaper is pure
+  (labels → decision).
 
-Labels have three states:
+## Label values
 
 | Value | Meaning |
-|-------|---------|
+| :-- | :-- |
 | `NULL` | Not evaluated (heuristic not applicable to this program, or pool not yet processed) |
 | `FALSE` | Evaluated, pattern NOT detected |
 | `TRUE` | Evaluated, pattern DETECTED |
 
-**How NULL interacts with kill principles:**
-- `condition: "any"` → NULL is ignored (only TRUE triggers)
-- `condition: "all"` → NULL is treated as "not satisfied"
+In a kill principle with `condition: "any"`, NULL is ignored and only TRUE
+triggers. With `condition: "all"`, NULL is treated as "not satisfied".
 
-**Example:** A Pump.fun pool has `label_supply_outside_pool = NULL` (not applicable). Any principle requiring this label will not match.
+**Pump.fun carve-out.** `supply_outside_pool` is not applicable to Pump.fun
+pools. Pump.fun launches through a bonding curve that distributes tokens to
+buyers during the curve phase, so when a token "graduates" to PumpSwap or
+Raydium its supply is already legitimately distributed. That is the intended
+mechanic, not hidden pre-distribution. The heuristic's `applicable_programs`
+excludes Pump.fun, so those pools get `label_supply_outside_pool = NULL`, and
+any principle requiring this label does not match them.
 
 ## Heuristics
 
-### Implemented (Phase 1 - O(1) checks)
-
-| Heuristic | What it detects | Applicable to |
-|-----------|-----------------|---------------|
-| `supply_outside_pool` | Majority of token supply never entered pool (pre-distribution) | Raydium V4, CPMM only |
-| `high_initial_liquidity` | Initial LP > $50K USD (inverse memecoin behavior) | All AMMs |
-
-### Stubbed (Phase 2 - needs swap data)
-
 | Heuristic | What it detects | Status |
-|-----------|-----------------|--------|
-| `same_block_coordination` | Initialize2 and whale buy share same slot | Needs swap_transactions query |
-| `supply_drain` | First N swaps drain >90% of tokens | Needs swap_transactions query |
+| :-- | :-- | :-- |
+| `supply_outside_pool` | Majority of token supply never entered the pool (pre-distribution) | Implemented (phase 1, O(1) check) |
+| `high_initial_liquidity` | Initial LP > $50K USD (inverse memecoin behavior) | Implemented (phase 1, O(1) check) |
+| `same_block_coordination` | Initialize2 and a whale buy share the same slot | Stubbed (phase 2) |
+| `supply_drain` | First N swaps drain >90% of tokens | Stubbed (phase 2) |
+| `post_inception_lp_add` | Large LP add after the grace period (Staircase Scheme) | Deferred (phase 3) |
 
-### Deferred (needs DEPOSIT capture)
+`supply_outside_pool` applies to Raydium V4 and CPMM only;
+`high_initial_liquidity` applies to all AMMs. The other heuristics need:
 
-| Heuristic | What it detects | Status |
-|-----------|-----------------|--------|
-| `post_inception_lp_add` | Large LP add after grace period (staircase scheme) | Needs VolumeCollector changes |
+- **Phase 2, swap data:** query `swap_transactions` for the first N swaps per
+  pool; implement `same_block_coordination` by checking whether
+  `swap.slot == pool.open_slot`, and `supply_drain` by summing token
+  outflows against `init_coin_amount`.
+- **Phase 3, DEPOSIT capture:** extend VolumeCollector so it stops filtering
+  DEPOSIT instructions, persist LP events to a new table or extend
+  `swap_transactions`, then implement `post_inception_lp_add`.
 
-## Kill Principles
+`helios/labeller/__init__.py` defines the thresholds:
 
-Defined in `helios/labeller/__init__.py`, evaluated by Reaper in order:
+```python
+"supply_outside_pool": {"threshold": 0.20}        # Flag if <20% of supply in pool
+"high_initial_liquidity": {"threshold_usd": 50000}  # Flag if initial LP > $50K
+```
+
+## Kill principles
+
+`helios/labeller/__init__.py` also defines the kill principles, which the
+Reaper evaluates in order:
 
 ```python
 KILL_PRINCIPLES = [
@@ -101,9 +117,9 @@ KILL_PRINCIPLES = [
 ]
 ```
 
-## Database Schema
+## Database schema
 
-### Label columns (set by Labeller)
+Label columns, set by the Labeller:
 
 ```sql
 label_same_block_coordination  BOOLEAN
@@ -115,7 +131,7 @@ labels_evaluated_at            TIMESTAMPTZ
 labels_meta                    JSONB
 ```
 
-### Provenance columns (set by Reaper on kill)
+Provenance columns, set by the Reaper on a kill:
 
 ```sql
 coordinated_pattern      VARCHAR(32)   -- 'potemkin', 'staircase', 'pre_distribution'
@@ -126,10 +142,8 @@ coordinated_meta         JSONB
 
 ## Configuration
 
-### Environment Variables
-
 | Variable | Default | Description |
-|----------|---------|-------------|
+| :-- | :-- | :-- |
 | `LABELLER_ENABLED` | `false` | Master switch for label generation; disabled by default until coordinated kills are intentionally enabled |
 | `LABELLER_INTERVAL_SECONDS` | `60` | Cycle interval |
 | `LABELLER_BATCH_SIZE` | `100` | Pools per cycle |
@@ -138,16 +152,77 @@ coordinated_meta         JSONB
 | `LABELLER_RE_EVAL_INTERVAL_SECONDS` | `60` | Re-check interval for young pools that were already evaluated once |
 | `REAPER_DRY_RUN` | `false` | Reaper dry-run mode for the pool reaper overall; coordinated kills still depend on persisted labels |
 
-### Heuristic Thresholds
+## Enabling coordinated kills
 
-Defined in `helios/labeller/__init__.py`:
+Before step 1, set `REAPER_DRY_RUN=true` (default `false`); otherwise
+coordinated kills start as soon as step 2 writes labels. The procedure also
+assumes `LABELLER_ENABLED=true` (default `false`).
 
-```python
-"supply_outside_pool": {"threshold": 0.20}        # Flag if <20% of supply in pool
-"high_initial_liquidity": {"threshold_usd": 50000}  # Flag if initial LP > $50K
+1. Watch the dry-run logs:
+   - `LABELLER_CYCLE candidates=N` shows evaluation activity;
+   - `DRY_RUN would label pool=X labels={...}` shows what would be labelled;
+   - `REAPER_DRY_RUN coordinated_kill pool=X pattern=Y` shows what would be
+     killed.
+2. Set `LABELLER_DRY_RUN=false` to start applying labels.
+3. Monitor the label distribution with the operational queries below.
+4. Set `REAPER_DRY_RUN=false` to enable coordinated kills.
+
+## Operational queries
+
+Recent coordinated kills:
+
+```sql
+SELECT pool_address, coordinated_pattern, coordinated_reason, 
+       coordinated_detected_at, coordinated_meta
+FROM pools
+WHERE coordinated_pattern IS NOT NULL
+ORDER BY coordinated_detected_at DESC
+LIMIT 20;
 ```
 
-## File Structure
+Distribution of kill reasons:
+
+```sql
+SELECT coordinated_pattern, coordinated_reason, COUNT(*)
+FROM pools
+WHERE coordinated_pattern IS NOT NULL
+GROUP BY coordinated_pattern, coordinated_reason;
+```
+
+Pools with labels but not killed (for tuning):
+
+```sql
+SELECT pool_address, label_supply_outside_pool, label_high_initial_liquidity,
+       labels_meta, created_at
+FROM pools
+WHERE labels_evaluated_at IS NOT NULL
+  AND status = 'ACTIVE'
+  AND (label_supply_outside_pool = TRUE OR label_high_initial_liquidity = TRUE)
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+Label distribution:
+
+```sql
+SELECT 
+    label_supply_outside_pool,
+    label_high_initial_liquidity,
+    COUNT(*) 
+FROM pools 
+WHERE labels_evaluated_at IS NOT NULL
+GROUP BY label_supply_outside_pool, label_high_initial_liquidity;
+```
+
+## Supply data
+
+`supply_outside_pool` depends on token supply data, added by the Token Supply
+Data Enrichment work. `DecimalsCache` extracts supply from the
+`getMultipleAccounts` response (zero additional RPC calls) and stores it in
+the `tokens.supply` column. A private token-supply backfill helper is
+available in the operator workspace (not distributed).
+
+## Code
 
 ```
 helios/
@@ -167,109 +242,10 @@ scripts/migrations/versions/
 └── coordinated_20251208.py      # Coordinated kill provenance columns
 ```
 
-## Deployment Status (as of 2025-12-09)
-
-- ✅ **Feature merged to main branch**
-- ✅ **All migrations applied** (revision: `coordinated_20251208`)
-- ✅ **Dry-run mode enabled by default** for safety (both Labeller and Reaper)
-- ✅ **Token supply data enrichment** completed (zero additional RPC calls)
-- ⚠️ **Phase 2 heuristics** (same_block_coordination, supply_drain) stubbed - need swap data
-- ⚠️ **Phase 3 heuristic** (post_inception_lp_add) deferred - needs DEPOSIT capture
-
-### Testing Checklist
-
-1. Monitor logs for:
-   - `LABELLER_CYCLE candidates=N` - shows evaluation activity
-   - `DRY_RUN would label pool=X labels={...}` - shows what would be labeled
-   - `REAPER_DRY_RUN coordinated_kill pool=X pattern=Y` - shows what would be killed
-
-2. After observing dry-run behavior, enable incrementally:
-   - First: Set `LABELLER_DRY_RUN=false` to start applying labels
-   - Monitor label distribution with operational queries
-   - Then: Set `REAPER_DRY_RUN=false` to enable coordinated kills
-
-## Operational Queries
-
-### Check recent coordinated kills
-
-```sql
-SELECT pool_address, coordinated_pattern, coordinated_reason, 
-       coordinated_detected_at, coordinated_meta
-FROM pools
-WHERE coordinated_pattern IS NOT NULL
-ORDER BY coordinated_detected_at DESC
-LIMIT 20;
-```
-
-### Distribution of kill reasons
-
-```sql
-SELECT coordinated_pattern, coordinated_reason, COUNT(*)
-FROM pools
-WHERE coordinated_pattern IS NOT NULL
-GROUP BY coordinated_pattern, coordinated_reason;
-```
-
-### Pools with labels but not killed (for tuning)
-
-```sql
-SELECT pool_address, label_supply_outside_pool, label_high_initial_liquidity,
-       labels_meta, created_at
-FROM pools
-WHERE labels_evaluated_at IS NOT NULL
-  AND status = 'ACTIVE'
-  AND (label_supply_outside_pool = TRUE OR label_high_initial_liquidity = TRUE)
-ORDER BY created_at DESC
-LIMIT 20;
-```
-
-### Label distribution
-
-```sql
-SELECT 
-    label_supply_outside_pool,
-    label_high_initial_liquidity,
-    COUNT(*) 
-FROM pools 
-WHERE labels_evaluated_at IS NOT NULL
-GROUP BY label_supply_outside_pool, label_high_initial_liquidity;
-```
-
-## Pump.fun Carve-out
-
-The `supply_outside_pool` heuristic is **not applicable** to Pump.fun pools because:
-
-1. Pump.fun uses a bonding curve mechanism for fair launch
-2. Tokens are distributed to buyers DURING bonding curve phase
-3. When token "graduates" to PumpSwap/Raydium, supply is already legitimately distributed
-4. This is NOT hidden pre-distribution — it's the intended mechanic
-
-The heuristic's `applicable_programs` excludes Pump.fun, so those pools get `label_supply_outside_pool = NULL`.
-
-## Dependencies
-
-The `supply_outside_pool` heuristic depends on token supply data being populated. This was added in the **Token Supply Data Enrichment** work:
-
-- `DecimalsCache` extracts supply from `getMultipleAccounts` response (zero additional RPC calls)
-- Supply stored in `tokens.supply` column
-- Private token-supply backfill helper available in the operator workspace
-  (not distributed)
-
-## Future Work
-
-### Phase 2: Transaction-based heuristics
-
-1. Query `swap_transactions` for first N swaps per pool
-2. Implement `same_block_coordination` (check if swap.slot == pool.open_slot)
-3. Implement `supply_drain` (sum token outflows vs init_coin_amount)
-
-### Phase 3: DEPOSIT capture
-
-1. Extend VolumeCollector to not filter DEPOSIT instructions
-2. Persist LP events to new table or extend swap_transactions
-3. Implement `post_inception_lp_add` heuristic
+As of 2025-12-09 all migrations were applied (revision
+`coordinated_20251208`).
 
 ## References
 
-- Original design and labeller evidence: private artifacts withheld
-- Coordinated Launch Patterns KB: @doc[f3477539f5de4630]
+- Original design and labeller evidence: private artifacts, withheld.
+- Coordinated launch patterns: @doc[f3477539f5de4630].

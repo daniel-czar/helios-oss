@@ -3,7 +3,7 @@ id: f3477539f5de4630
 kind: kb
 title: "Potemkin Pool & Staircase Scheme — Coordinated Launch Patterns"
 created: 2025-12-07
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: safety_and_quality_controls
 doc_role: concept
@@ -17,134 +17,120 @@ code_paths:
 anchors:
   - id: 8a3f5c2d1b9e4f07
     key: mechanics
-    heading: "4. How It Works (Mechanics)"
+    heading: "How the patterns work"
   - id: 7d2e9f8c3a1b5604
     key: detection
-    heading: "6. Detection Heuristics"
+    heading: "Detection heuristics"
 ---
 
-# Knowledge Base – Coordinated Launch Patterns
+# Potemkin Pool and Staircase Scheme
 
-## 0. Overview
+This page describes two related but distinct coordinated token launch
+patterns observed on Solana AMMs. In both, a single actor controls the token
+supply and the liquidity to extract value from retail traders; they differ in
+execution mechanics and timing.
 
-**Summary:**  
-This KB documents two related but distinct coordinated token launch patterns observed on Solana AMMs. Both involve a single actor controlling token supply and liquidity to extract value from retail traders, but they differ in execution mechanics and timing.
-
-| Pattern | Alias | Core Mechanism | Primary Tell |
-|---------|-------|----------------|--------------|
+| Pattern | Alias | Core mechanism | Primary tell |
+| :-- | :-- | :-- | :-- |
 | **Potemkin Pool** | — | Same-block whale buys drain supply at inception | `same_block_coordination`, `supply_drain` |
 | **Staircase Scheme** | Pre-Load Pump | Pre-distribute tokens, then add liquidity post-launch | `post_inception_liquidity_add` |
 
-**Scope:**  
-Applies to Raydium V4 pools (primary observation) and potentially other AMMs. Relevant for ML training data curation and Helios pool filtering.
+The patterns were observed mainly on Raydium V4 pools and may occur on other
+AMMs. They matter for ML training-data curation and Helios pool filtering.
+Out of scope: detecting every form of wash trading or market manipulation;
+on-chain enforcement or reporting; tracking actor wallet clusters beyond the
+detection heuristics.
 
-**Non-goals:**  
-- Detecting all forms of wash trading or market manipulation  
-- On-chain enforcement or reporting  
-- Tracking actor wallet clusters beyond detection heuristics
+## Terms
 
----
+- **Coordinated launch**: any pattern where a single actor controls both
+  token supply and liquidity to manufacture an organic appearance.
+- **Sybil distribution**: splitting holdings across many wallets to pass
+  holder-concentration checks (Potemkin step 5 below).
+- **Liquidity theater**: the manufactured appearance of organic market
+  interest.
+- **Potemkin Pool**: named after Potemkin villages, impressive facades that
+  hide emptiness.
+- **Staircase Scheme**: named after its stair-step price chart. Its
+  alternative name, **Pre-Load Pump**, refers to tokens "pre-loaded" to
+  wallets before the pool exists.
 
-## 1. Definitions & Terminology
+## How the patterns were found
 
-### Shared Terms
-- **Coordinated Launch** — Any pattern where a single actor controls both token supply and liquidity to manufacture organic appearance
-- **Sybil Distribution** — Splitting holdings across many wallets (e.g., 40+ addresses at ~2.5% each) to pass holder concentration checks
-- **Liquidity Theater** — The manufactured appearance of organic market interest
+Both patterns surfaced in December 2025 during ML training-data curation:
+manual investigation of high-liquidity Raydium V4 pools revealed two
+distinct coordination strategies, each traceable to a single origin wallet.
+The investigation combined block-level transaction timing and wallet tracing
+through "funded by" chains (Solscan Pro), holder-distribution analysis
+(Bubblemap, Solscan), cross-referencing of token accounts to owner accounts,
+and chart-pattern analysis of price-action signatures (DEXTools).
 
-### Potemkin Pool Specific
-- **Potemkin Pool** — Pattern where creator drains supply via same-block whale buys at inception; named after Potemkin villages (impressive facades hiding emptiness)
-- **Same-Block Coordination** — Detection signal: Initialize2 + whale buy transactions occurring in the same Solana block
-- **Supply Drain** — Detection signal: First N transactions drain >90% of tokens from pool
-
-### Staircase Scheme Specific
-- **Staircase Scheme** — Pattern where creator pre-distributes tokens before pool creation, then adds liquidity post-launch; named for characteristic stair-step price chart
-- **Pre-Load Pump** — Alternative name; tokens "pre-loaded" to wallets before pool exists
-- **Post-Inception Liquidity Add** — Detection signal: Large ADD transactions after pool creation from creator wallets
-
----
-
-## 2. Background & Context
-
-**Discovery:**  
-Patterns identified during ML training data curation (December 2025). Manual investigation of high-liquidity Raydium V4 pools revealed two distinct coordination strategies, both traceable to single origin wallets.
-
-**Investigation Method:**  
-- Solscan transaction analysis (block-level timing)
-- Wallet tracing via "funded by" chains
-- Holder distribution analysis via Bubblemap/Solscan
-- Cross-referencing token accounts to owner accounts
-- Chart pattern analysis (price action signatures)
-
-**Key Findings:**
-
-| Pattern | Origin Traced To | Wallet Chain Depth | Obfuscation |
-|---------|------------------|-------------------|-------------|
+| Pattern | Origin traced to | Wallet chain depth | Obfuscation |
+| :-- | :-- | :-- | :-- |
 | Potemkin Pool (POLY) | Coinbase wallet (2022) | 4-6 intermediate wallets | None (no CEX mixing) |
 | Staircase Scheme (RICHMAS) | Binance wallet (1.5yr ago) | 20-30 intermediate wallets | None (no CEX mixing) |
 
----
+How common the patterns are is unknown: they were identified in Raydium V4
+during manual curation, and measuring systematic prevalence requires database
+analysis.
 
-## 3. Core Concepts & Model
+## The economics
 
-### The Three-Player Game (Both Patterns)
+Both patterns are a three-player game:
 
-| Player | Capital at Risk | Information Edge | Target |
-|--------|-----------------|------------------|--------|
+| Player | Capital at risk | Information edge | Target |
+| :-- | :-- | :-- | :-- |
 | Creator | $100K+ real SOL | Full (knows distribution, timing) | Retail traders |
-| Sophisticated Trader | Trade size only | On-chain analysis capability | Creator's liquidity |
+| Sophisticated trader | Trade size only | On-chain analysis capability | Creator's liquidity |
 | Retail | Their capital | None (sees "organic" chart) | Moon dreams |
-
-### Economic Model
 
 The creator runs a **memecoin-shaped yield farm**, not a lottery ticket:
 
-| Revenue Stream | Mechanism |
-|----------------|-----------|
-| LP Fees | 0.25% on every swap, perpetual |
-| Slow Extraction | Small sells across distributed wallets into organic volume |
-| Viral Bonus | More volume = more fees + better exit liquidity |
+| Revenue stream | Mechanism |
+| :-- | :-- |
+| LP fees | 0.25% on every swap, perpetual |
+| Slow extraction | Small sells across distributed wallets into organic volume |
+| Viral bonus | More volume = more fees + better exit liquidity |
 
-### Why Deep Liquidity Limits Upside
+Deep liquidity limits the creator's upside. With heavy liquidity and most of
+the supply outside the pool, each trade has low slippage and each retail buy
+moves the price only a little, so the pool looks "stable" and attracts more
+retail. The creator cannot moon, because they are the supply, and cannot get
+rekt, because they control the timing of extraction. Their "moonshot" is
+**volume**, not price appreciation.
 
-```
-Heavy liquidity + majority supply outside pool
-    → High liquidity = low slippage per trade
-    → Small price moves per retail buy
-    → Looks "stable" (attracts more retail)
-    → Creator can't moon (they ARE the supply)
-    → Creator can't get rekt (they control extraction timing)
-```
+### Why only insiders add liquidity
 
-The "moonshot" scenario for them is **volume**, not price appreciation.
+There is no rational retail or trader motivation to add liquidity to a
+memecoin after inception:
 
-### The LP Economics Proof
-
-**Critical insight:** There is NO rational retail/trader motivation to ADD liquidity to a memecoin post-inception.
-
-| Scenario | LP Outcome | vs. Just Holding Token |
-|----------|-----------|------------------------|
+| Scenario | LP outcome | vs. just holding the token |
+| :-- | :-- | :-- |
 | Token 10x | IL eats gains; AMM sells into pump | You'd have 10x |
 | Token dumps 90% | IL amplifies loss | Only lose token portion |
 | Flat | Collect tiny fees (~0.25%) | No fees, but no IL |
 
-**Therefore:** Large post-launch liquidity additions from non-exchange wallets ≈ Insider Activity
+Large post-launch liquidity additions from non-exchange wallets therefore
+indicate insider activity. The only party who benefits from adding $77K of
+liquidity to a memecoin is one who:
 
-The only entity who benefits from adding $77K of liquidity to a memecoin is someone who:
-- Created the tokens for free (so IL on token side is meaningless)
-- Wants to attract bigger fish (deep liquidity = "safe" signal)
-- Plans to extract via selling from other wallets
+- created the tokens for free, so impermanent loss on the token side is
+  meaningless;
+- wants to attract bigger fish, because deep liquidity reads as "safe";
+- plans to extract by selling from other wallets.
 
----
+## How the patterns work
 
-## 4. How It Works (Mechanics)
+The example values come from two pools in the private labelled corpus; their
+addresses are withheld.
 
-### Pattern A: Potemkin Pool
+### Potemkin Pool
 
-**Launch Sequence:**
+Example: token POLY (100B supply). Initialize2 and 3 whale buys landed in the
+same block: initial LP $26, whale buys ~$100K.
 
-| Step | Action | Example Values |
-|------|--------|----------------|
+| Step | Action | Example values |
+| :-- | :-- | :-- |
 | 1 | Create pool with minimal liquidity | 0.1 SOL (~$26) + 100B tokens |
 | 2 | Whale Buy #1 (same block) | 367 SOL → drains 99.97% of tokens |
 | 3 | Whale Buy #2 (same block) | 200 SOL → gets crumbs (price already pumped) |
@@ -153,7 +139,6 @@ The only entity who benefits from adding $77K of liquidity to a memecoin is some
 | 6 | Wait for retail | Organic trading develops |
 | 7 | Extract slowly | Sell small amounts across wallets into volume |
 
-**Wallet Structure:**
 ```
 Origin Wallet (Coinbase 2022)
     ├── 4-6 intermediate wallets (rotation)
@@ -168,59 +153,20 @@ Origin Wallet (Coinbase 2022)
         └── ... (suspiciously uniform)
 ```
 
-**Chart Signature:** Immediate pump at inception, then relatively flat/stable trading.
+The chart shows an immediate pump at inception, then relatively flat, stable
+trading.
 
----
+**Extraction example.** After setup the pool holds ~759 SOL and ~13.2M
+tokens; the creator wallets hold ~99.99B tokens. A retail buy of 1 SOL:
 
-### Pattern B: Staircase Scheme (Pre-Load Pump)
-
-**Launch Sequence:**
-
-| Step | Action | Example Values |
-|------|--------|----------------|
-| 1 | Create token | 1B supply |
-| 2 | Distribute tokens via SPL transfers | Send to 30+ wallets (NOT via AMM) |
-| 3 | Create pool with moderate liquidity | $7,948 (30 SOL) |
-| 4 | Organic snipers buy | Tiny amounts ($0.01-$6) |
-| 5 | Add more liquidity (creator) | $77K, then $25K, then $50K... |
-| 6 | Pre-distributed wallets sell | Gradual extraction into organic demand |
-| 7 | Repeat liquidity adds as needed | Maintain deep pool for extraction |
-
-**Key Difference:** Tokens never flow through the pool at inception — they're distributed BEFORE the pool exists via direct SPL transfers.
-
-**Chart Signature:** Characteristic "staircase" pattern — micro steps of sustainable price increase with very low volatility despite volume. Deep liquidity dampens all price movement.
-
-**Wallet Structure:**
-```
-Origin Wallet (Binance 1.5yr ago)
-    ├── 20-30 intermediate wallets (deep rotation)
-    │   ├── Token Creator wallet → mints token
-    │   ├── Distribution wallets → receive tokens via SPL transfer
-    │   └── LP Provider wallets → add liquidity post-launch
-    │
-    └── 30+ holder wallets (pre-loaded)
-        ├── Ready to sell into organic demand
-        └── Extraction happens gradually
-```
-
----
-
-## 5. AMM Mechanics Deep Dive
-
-### Potemkin Pool Extraction Example
-
-**Initial state after setup:**
-- Pool: ~759 SOL + ~13.2M tokens remaining
-- Creator wallets: ~99.99B tokens (distributed)
-
-**Retail buys 1 SOL:**
 ```
 k = 759 × 13,200,000 ≈ 10B (constant product)
 New SOL = 760 → New tokens = k/760 = 13,182,631
 Retail receives: ~17,400 tokens
 ```
 
-**Creator sells 0.1% of holdings (100M tokens):**
+The creator then sells 0.1% of their holdings (100M tokens):
+
 ```
 Before: 760 SOL, 13.2M tokens
 After: 88.5 SOL, 113.2M tokens
@@ -228,60 +174,74 @@ Creator extracts: 671.5 SOL
 Retail's 17,400 tokens now worth: 0.014 SOL (-98.6%)
 ```
 
-The creator only sold 0.1% of their holdings to extract 88% of the pool's SOL.
+Selling 0.1% of their holdings extracts 88% of the pool's SOL.
 
-### Staircase Scheme Dynamics
+### Staircase Scheme (Pre-Load Pump)
 
-Deep liquidity ($270K in RICHMAS example) means:
-- Large buys barely move price (low slippage = "safe" appearance)
-- Sellers (pre-loaded wallets) can extract without crashing price
-- Stair-step pattern emerges: buy pressure nudges up, sell pressure absorbed
+Example: token RICHMAS (1B supply), initial LP ~$8K, liquidity $269K at
+observation.
 
----
+| Step | Action | Example values |
+| :-- | :-- | :-- |
+| 1 | Create token | 1B supply |
+| 2 | Distribute tokens via SPL transfers | Send to 30+ wallets (NOT via AMM) |
+| 3 | Create pool with moderate liquidity | $7,948 (30 SOL) |
+| 4 | Organic snipers buy | Tiny amounts ($0.01-$6) |
+| 5 | Add more liquidity (creator) | $77K, then $25K, then $50K, then $55K... |
+| 6 | Pre-distributed wallets sell | Gradual extraction into organic demand |
+| 7 | Repeat liquidity adds as needed | Maintain deep pool for extraction |
 
-## 6. Detection Heuristics
+Unlike the Potemkin Pool, the tokens never flow through the pool at
+inception: direct SPL transfers distribute them before the pool exists. The
+origin wallet funds 20-30 intermediate wallets (deep rotation): a token
+creator wallet that mints the token, distribution wallets that receive it by
+SPL transfer, and LP provider wallets that add liquidity after launch. The
+30+ pre-loaded holder wallets then sell gradually into organic demand.
 
-### For Potemkin Pool
+Deep liquidity lets the pre-loaded wallets sell without crashing the price:
+buy pressure nudges it up and sell pressure is absorbed. The result is the
+characteristic staircase chart, micro steps of sustainable price increase
+with very low volatility despite volume.
 
-#### Primary: Same-Block Coordination (`same_block_coordination`)
+## Detection heuristics
 
-**Signal:** Initialize2 transaction and whale buy transaction(s) share the same block number.
+### Same-block coordination (Potemkin, primary)
 
-**Rationale:**  
-- Organic snipers race to be in the NEXT block, not the same block
-- Same-block requires pre-knowledge of pool address OR atomic Jito bundle
-- Impossible for independent actors to achieve
+`same_block_coordination`: the Initialize2 transaction and one or more whale
+buys share the same block number.
 
-**Implementation:**  
-Compare block number of Initialize2 with block numbers of first N buy transactions. If any match with value > threshold → flag.
+- Organic snipers race to be in the NEXT block, not the same block.
+- A same-block buy requires prior knowledge of the pool address or an atomic
+  Jito bundle, which independent actors cannot achieve.
 
-#### Secondary: Supply Drain (`supply_drain`)
+Implementation: compare the block number of Initialize2 with the block
+numbers of the first N buy transactions. If any match with value > threshold,
+flag.
 
-**Signal:** First N transactions drain >90% of pool tokens to buyer wallets.
+### Supply drain (Potemkin, secondary)
 
-**Rationale:**  
-- Required for supply control; creator MUST drain to execute the scheme
-- Cannot be evaded even if they split across multiple blocks
-- Game-theoretically unavoidable
+`supply_drain`: the first N transactions drain >90% of the pool's tokens to
+buyer wallets.
 
-**Implementation:**  
-Sum token amounts in first N swaps; compare to initial pool token balance. If ratio > 0.90 → flag.
+- The creator MUST drain the supply to control it and run the scheme.
+- Splitting the buys across blocks does not evade it; it is
+  game-theoretically unavoidable.
 
----
+Implementation: sum the token amounts in the first N swaps and compare with
+the initial pool token balance. If the ratio > 0.90, flag.
 
-### For Staircase Scheme
+### Post-inception liquidity add (Staircase, primary)
 
-#### Primary: Post-Inception Liquidity Add (`post_inception_liquidity_add`)
+`post_inception_liquidity_add`: large ADD (liquidity provision) transactions
+after pool creation from non-exchange wallets; in the scheme these are the
+creator's wallets. The LP economics above make such adds irrational for
+anyone but the creator, and the scheme cannot work without them: they are its
+"skin in the game" behavioral signal. Pre-distribution before pool creation
+cannot be told apart from a legitimate airdrop by on-chain token analysis,
+but LP behavior can: legitimate projects do not add $77K of liquidity in
+tranches after launch, and no rational actor adds $50K LP to a memecoin 30
+minutes after launch.
 
-**Signal:** Large ADD (liquidity provision) transactions occurring after pool creation, from non-exchange wallets.
-
-**Rationale:**  
-- No rational trader/retail adds LP to a memecoin (loss/loss payoff matrix)
-- Only creators benefit (tokens cost $0, need liquidity to enable extraction)
-- This is "skin in the game" behavioral signal — required for scheme to work
-- Cannot be distinguished from legit airdrops via on-chain token analysis, but LP behavior IS distinguishable
-
-**Implementation:**  
 ```
 IF pool_age > STAIRCASE_MIN_POOL_AGE (default: 5 minutes)
 AND SUM(ADD transactions) > STAIRCASE_LP_THRESHOLD_USD (default: $10,000)
@@ -289,74 +249,40 @@ AND ADD wallet NOT IN known_exchange_wallets
 THEN flag 'post_inception_liquidity_add'
 ```
 
----
+### Detection matrix
 
-### Detection Matrix (All Patterns)
-
-| Heuristic | Catches | Pattern | Evadable By | False Positive Risk |
-|-----------|---------|---------|-------------|---------------------|
+| Heuristic | Catches | Pattern | Evadable by | False-positive risk |
+| :-- | :-- | :-- | :-- | :-- |
 | `same_block_coordination` | Coordination mechanism | Potemkin | Splitting across blocks | Very low |
 | `supply_drain` | Economic outcome | Potemkin | Cannot evade | Low |
 | `post_inception_liquidity_add` | Behavioral signal | Staircase | Cannot evade | Low |
 
-**Key insight:** `post_inception_liquidity_add` catches what on-chain token forensics cannot. You cannot distinguish a scam pre-distribution from a legitimate airdrop by looking at token transfers. But you CAN distinguish by looking at LP behavior — legitimate projects don't add $77K of liquidity in tranches after launch.
+## Pitfalls
 
----
+- **Not traditional rugs.** These pools do not pull liquidity; they extract
+  slowly, and the charts look "healthy".
+- **They pass standard checks:** non-freezable, non-mintable, "safe"
+  metadata, an organic-looking holder distribution.
+- **Sophisticated but traceable.** The wallet rotation has no CEX breaks,
+  which suggests tax compliance (a traceable cost basis) or operational
+  convenience over anonymity: the actors are sophisticated enough to
+  coordinate, not sophisticated or motivated enough to use CEX mixing.
+- **Attractive nuisance for Helios.** High liquidity and a stable price might
+  look like a "quality" signal to naive filters.
+- **Limited upside even if "successful".** Deep liquidity dampens price
+  moves; these pools are the wrong archetype for a moonshot strategy. Helios
+  could in theory profit by arbitraging the manufactured momentum, but
+  risk-adjusted returns are poor against organic moonshots, and the
+  information asymmetry favors the creator.
+- **The Staircase Scheme escapes the Potemkin heuristics.** It has no
+  same-block buys and no supply drain, because the tokens are distributed
+  before the pool exists. Only behavioral detection works: LP adds are the
+  only reliable signal. Its chart also looks more organic, with natural price
+  discovery, only suspiciously stable.
+- **Legality.** Unclear: in TradFi terms this is market manipulation, but
+  enforcement in DeFi is minimal. It is not Helios's concern either way.
 
-## 7. Pitfalls & Gotchas
+## References
 
-### Both Patterns
-- **Not traditional rugs:** These pools don't dump liquidity; they extract slowly. Charts look "healthy."
-- **Pass standard checks:** Non-freezable, non-mintable, "safe" metadata, organic-looking holder distribution
-- **Sophisticated but traceable:** Wallet rotation without CEX breaks; suggests tax compliance or operational convenience over anonymity
-- **Attractive nuisance for Helios:** High liquidity + stable price might appear as "quality" signal to naive filters
-- **Limited upside even if "successful":** Deep liquidity dampens price moves; wrong archetype for moonshot strategy
-
-### Staircase Scheme Specific
-- **Escapes Potemkin heuristics:** No same-block buys, no supply drain — tokens distributed before pool exists
-- **Requires behavioral detection:** LP adds are the only reliable signal
-- **Looks more organic:** Chart has natural price discovery appearance, just suspiciously stable
-
----
-
-## 8. FAQ
-
-**Q: Is this illegal?**  
-A: Unclear. It's market manipulation in TradFi terms, but enforcement in DeFi is minimal. Not Helios's concern regardless.
-
-**Q: Could Helios profit from these pools?**  
-A: Theoretically yes (arbitrage the manufactured momentum), but risk-adjusted returns are poor vs. organic moonshots. Information asymmetry favors the creator.
-
-**Q: Why don't they hide their tracks better?**  
-A: Likely tax compliance (need traceable cost basis) or operational convenience. Sophisticated enough to coordinate, not sophisticated enough (or motivated enough) to use CEX mixing.
-
-**Q: How common are these patterns?**  
-A: Unknown. Identified in Raydium V4 during manual curation; systematic prevalence requires database analysis.
-
-**Q: Why is LP addition the reliable signal for Staircase?**  
-A: It's the only action that is **behaviorally irrational** for anyone except the creator. Token distribution before pool creation is indistinguishable from legitimate airdrops. But adding $50K LP to a memecoin 30 minutes after launch? No rational actor does that.
-
----
-
-## 9. References
-
-### Potemkin Pool Example
-- Pool: (address withheld — part of the private labeled corpus)
-- Block behavior: Initialize2 + 3 whale buys in the same block
-- Token: POLY (100B supply)
-- Initial LP: $26 → Whale buys: ~$100K same block
-
-### Staircase Scheme Example
-- Pool: (address withheld — part of the private labeled corpus)
-- Token: RICHMAS (1B supply)
-- Initial LP: ~$8K → Post-inception adds: $77K, $25K, $50K, $55K...
-- Liquidity at observation: $269K
-- Chart: Characteristic staircase pattern
-
-### Tools Used
-- Solscan Pro (transaction/wallet tracing)
-- Bubblemap (holder distribution)
-- DEXTools (chart analysis)
-
-### Related Documents
-- Spec: not distributed — "Coordinated Launch Pattern Detection Filters"
+- Specification: "Coordinated Launch Pattern Detection Filters" (not
+  distributed).
