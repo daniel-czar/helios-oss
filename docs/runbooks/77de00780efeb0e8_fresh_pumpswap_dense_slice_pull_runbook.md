@@ -200,8 +200,16 @@ Stop if:
 
 ### Create the config module and dataset spec
 
-Create a new config module that declares the intended `DATASET_ID`,
-`POPULATION_VIEW_ID`, `POPULATION_WINDOW_ID` and chunk list (Pull G shown):
+Each pull has its own config module, which declares `DATASET_ID`,
+`POPULATION_VIEW_ID`, `POPULATION_WINDOW_ID` and the chunk list, and its own
+dataset spec. Pulls A-D and E through J already exist as
+`dev/ml_lab/lib/fresh_pumpswap_pull_<id>.py` and
+`dev/ml_lab/specs/datasets/fresh_pumpswap_pull_<id>_v1.yaml`. For a new pull,
+copy the most recent pair and change the IDs, the population window and the
+chunks.
+
+The examples in this runbook use Pull G. Its config module, abridged to the
+first chunk, from `dev/ml_lab/lib/fresh_pumpswap_pull_g.py`:
 
 ```python
 """Fresh PumpSwap Pull G standalone continuation config."""
@@ -215,20 +223,21 @@ from helios.constants import PUMPSWAP_AMM_PROGRAM_DEFAULT
 
 DATASET_ID = "fresh_pumpswap_pull_g_v1"
 POPULATION_VIEW_ID = "fresh_pumpswap_pull_g_population_v1"
-POPULATION_WINDOW_ID = "<short-window-id>"
+POPULATION_WINDOW_ID = "full_may_11_to_15_utc"
 PROGRAM_ID = PUMPSWAP_AMM_PROGRAM_DEFAULT
 
 CHUNKS: tuple[DensePullChunk, ...] = (
     DensePullChunk(
-        export_id="pull_g_YYYYMMDD",
-        population_start_ts=datetime(2026, 5, 12, 0, 0, 0, tzinfo=timezone.utc),
-        population_end_ts=datetime(2026, 5, 13, 0, 0, 0, tzinfo=timezone.utc),
+        export_id="pull_g_20260511",
+        population_start_ts=datetime(2026, 5, 11, 0, 0, 0, tzinfo=timezone.utc),
+        population_end_ts=datetime(2026, 5, 12, 0, 0, 0, tzinfo=timezone.utc),
     ),
+    # ... one chunk per UTC day, through pull_g_20260515
 )
 ```
 
-Create the matching dataset spec, with
-`source_bundle.kind = prod_db_dense_15s_v1`:
+Its dataset spec, `dev/ml_lab/specs/datasets/fresh_pumpswap_pull_g_v1.yaml`,
+with `source_bundle.kind = prod_db_dense_15s_v1`:
 
 ```yaml
 schema_version: v1
@@ -246,8 +255,12 @@ required_source_tables:
   - pool_timeseries
   - windows_15s_grid_source
 export_ids:
-  - pull_g_YYYYMMDD
-default_export_id: pull_g_YYYYMMDD
+  - pull_g_20260511
+  - pull_g_20260512
+  - pull_g_20260513
+  - pull_g_20260514
+  - pull_g_20260515
+default_export_id: pull_g_20260511
 representation_ids:
   - dense_grid_15s_v1
 default_representation_id: dense_grid_15s_v1

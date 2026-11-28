@@ -228,7 +228,7 @@ mv reports/validation_*.json reports/archive/$(date +%Y%m)/
 Minimal command:
 
 ```bash
-python -m helios.validation.main --csv pools.csv --db-url $TEST_DB
+python -m helios.validation.main --csv pools.csv --db-url "$TEST_DATABASE_URL"
 ```
 
 Full command with all options:

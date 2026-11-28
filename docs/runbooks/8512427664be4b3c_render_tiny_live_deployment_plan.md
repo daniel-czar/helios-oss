@@ -9,6 +9,9 @@ doc_status: final
 canon_status: superseded
 links:
   - rel: superseded_by
+    id: c0dffc6a1fb59387
+    note: "Decision funnel v1 activation runbook replaces the tiny-live activation path"
+  - rel: see_also
     id: cb98a884e28b374d
     note: "Decision funnel v1 current posture"
 ---
@@ -45,5 +48,7 @@ The original provider topology, artifact filenames, environment bindings,
 database rollout records, monitoring channels and rollback instructions are
 private operational material. This reference release does not include them.
 
+For the activation procedure that replaces this plan, see the
+[Decision Funnel V1 Activation Runbook](c0dffc6a1fb59387_decision_funnel_v1_activation_runbook.md).
 For the current product posture, see
 [Decision Funnel V1 Current Posture](../knowledge/prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md).

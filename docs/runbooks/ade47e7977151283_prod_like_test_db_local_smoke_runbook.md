@@ -49,11 +49,12 @@ an intentional, rerunnable validation loop.
 
 ## Preconditions
 
-1. Activate the shared main-repo venv, not a worktree-local one:
+1. Work from the worktree, but activate the shared main-repo venv rather
+   than a worktree-local one:
 
 ```bash
 cd <worktree-root>
-source .venv/bin/activate
+source <repo-root>/.venv/bin/activate
 ```
 
 2. If you are working from the dedicated canary worktree, load the shared

@@ -333,9 +333,12 @@ Once the probe looks healthy, run the real write:
      --transfer-backend get-transfers-by-address \
      --checkpoint-path dev/local/scam_blacklist_builder.checkpoint.json \
      --max-wallets-per-seed 500 \
-     --max-edges-per-wallet 25 \
-     --replace-version
+     --max-edges-per-wallet 25
    ```
+
+This writes a new version, so it uses a fresh `--version` string. To rebuild
+an existing version instead, add `--replace-version`; see
+[Rollback](#rollback).
 
 Expected: the final summary ends with `wrote_to_db=True` and
 `write_result=serving:<N>,provenance:<N>,replaced:<bool>`.
