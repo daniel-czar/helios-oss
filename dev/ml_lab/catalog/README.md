@@ -20,56 +20,74 @@ alias: "poverty almost nerve false unlock wish"
 
 # ML Lab Catalog
 
-## So What
+The catalog is the human-facing canon map for ML lab datasets, label
+surfaces, features, sidecars, wallet/graph artifacts, and current usage
+boundaries. It is a pointer registry: it records what exists and how it should
+be interpreted, without moving or copying large parquet/CSV artifacts.
 
-This catalog is the human-facing canon map for ML lab datasets, label surfaces, features, sidecars, wallet/graph artifacts, and current usage boundaries. It is a pointer registry: it records what exists and how it should be interpreted, without moving or copying large parquet/CSV artifacts.
+Consult it before starting new ML/R&D work, so that A-E training canon,
+selected Pull F candidate labels, Pull G frozen-eval material, Pull H/I/J
+dense-only data, and wallet/graph diagnostics do not get blurred together.
+When the private data layer is present, the catalog registries are current
+truth and override old or superseded notes and generated summaries.
 
-Use this directory before starting new ML/R&D work so A-E training canon, selected Pull F candidate labels, Pull G frozen-eval material, Pull H/I/J dense-only data, and wallet/graph diagnostics do not get blurred together.
+## Start here
 
-## Start Here
+- **New modelling lane.** Run
+  `PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/ml_lab_readiness.py current --write-prompt-block /tmp/stage2_lane_contract.md`
+  to emit a standalone readiness contract, then follow the private readiness
+  procedure.
+- **New pull.** Follow the private readiness procedure and stop at
+  raw/dense/target closeout unless labels, models, or sidecars are explicitly
+  requested.
+- **Artifact or current-path lookup.** Consult the private machine pointer
+  map, the human source-of-truth map, and the relevant registry.
+- **Catalog promotion** and **validation**: see the sections below.
 
-- New modelling lane: run `PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/ml_lab_readiness.py current --write-prompt-block /tmp/stage2_lane_contract.md` to emit a standalone readiness contract, then follow the private readiness procedure. Current catalog registries are authoritative over superseded notes.
-- New pull: follow the private readiness procedure and stop at raw/dense/target closeout unless labels, models, or sidecars are explicitly requested.
-- Artifact/current-path lookup: consult the private machine pointer map, human source-of-truth map, and relevant registry.
-- Catalog promotion: update the relevant registry, current-truth map, and machine pointer surface together; a parquet existing on disk is not promotion.
-- Validation: run `dev/ml_lab/scripts/validate_ml_lab_catalog.py`, `dev/ml_lab/scripts/validate_specs.py`, `git diff --check` over changed catalog/spec docs, and `dev/ml_lab/scripts/ml_lab_readiness.py current`.
+## Readiness and source of truth
 
-When the private data layer is present, treat the catalog registries—not old
-notes or generated summaries—as current truth.
-
-## Readiness And SOT
-
-- The private readiness procedure governs movement from a new pull or modelling
-  idea to a safe readiness state; the public readiness CLI is its low-friction
-  front door.
+- The private readiness procedure governs movement from a new pull or
+  modelling idea to a safe readiness state; the public readiness CLI is its
+  low-friction front door.
 - The private source-of-truth map covers datasets, pulls, labels, features,
   folds, scripts, and external artifact roots.
 
-## Current Truth
+## Withheld surfaces
 
-- Current routing and landing guidance *(withheld)*.
-- Accepted training canon *(withheld)*.
-- Candidate labels and target-definition evidence *(withheld)*.
-- Frozen evaluation, dense-only, diagnostic, and control surfaces *(withheld)*.
+The current-truth surfaces and registries below are withheld in this
+distribution.
 
-## Registries
+Current truth:
 
-- Dataset-pull registry for fresh research populations *(withheld)*.
+- Current routing and landing guidance.
+- Accepted training canon.
+- Candidate labels and target-definition evidence.
+- Frozen evaluation, dense-only, diagnostic, and control surfaces.
+
+Registries:
+
+- Dataset-pull registry for fresh research populations.
 - Label registry for accepted, candidate, evidence-rider, and frozen/partial
-  surfaces *(withheld)*.
-- Feature and fold registries for frames, sequence tensors, score features, and
-  reusable OOF scaffolds *(withheld)*.
+  surfaces.
+- Feature and fold registries for frames, sequence tensors, score features,
+  and reusable OOF scaffolds.
 - Sidecar and wallet/graph registries for packaged evaluations and network
-  diagnostics *(withheld)*.
+  diagnostics.
 - Machine-readable current and report pointers consumed by the readiness CLI
-  and reconciled against the registries *(withheld)*.
+  and reconciled against the registries.
 
-## Guidelines And Validation
+## Promotion
 
-- [catalog_guidelines.md](catalog_guidelines.md): field names, status vocabulary, path policy, and future iteration rules.
-- Validator: `dev/ml_lab/scripts/validate_ml_lab_catalog.py`.
+The catalog does not promote data by itself, and a parquet existing on disk is
+not promotion. Promotion is a deliberate update, made together, to the
+relevant registry entry and its status, the current-truth map and docs, and
+the machine pointer surface.
 
-Run:
+## Validation
+
+Run `dev/ml_lab/scripts/validate_ml_lab_catalog.py`,
+`dev/ml_lab/scripts/validate_specs.py`, `git diff --check` over changed
+catalog/spec docs, and `dev/ml_lab/scripts/ml_lab_readiness.py current`:
 
 ```bash
 .venv/bin/python dev/ml_lab/scripts/validate_ml_lab_catalog.py
@@ -77,6 +95,5 @@ PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/validate_specs.py
 git diff --check -- dev/ml_lab/catalog dev/ml_lab/specs dev/ml_lab/spec_sources
 ```
 
-## Boundary
-
-This catalog does not promote data by itself. Promotion still requires a deliberate update to the relevant registry entry, its status, and the current-truth docs.
+[catalog_guidelines.md](catalog_guidelines.md) defines the field names,
+status vocabulary, path policy, and future iteration rules.
