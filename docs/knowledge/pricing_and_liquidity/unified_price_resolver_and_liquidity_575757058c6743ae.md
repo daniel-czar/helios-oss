@@ -4,7 +4,7 @@ alias: "garbage hood diamond smooth shop cart"
 kind: kb
 title: "Unified PriceResolver and Market-Data Liquidity"
 created: 2025-11-22
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
@@ -21,124 +21,108 @@ links:
     note: "KB — Persist Mint Decimals in RPC Pipeline"
 ---
 
-# Overview
+# Unified PriceResolver and market-data liquidity
 
-This KB documents the canonical runtime path for deriving USD prices and `liquidity_usd` from `pool_timeseries`. The shared surface now covers WS1 direct-USD quotes (`USDC`, `USD1`) plus `WSOL`, and downstream consumers such as the trading price monitor read through the same resolver.
+`PriceResolver` is the canonical runtime path for deriving USD prices and
+`liquidity_usd` from `pool_timeseries`. It covers WS1 direct-USD quotes
+(`USDC`, `USD1`) and `WSOL` quotes, and downstream consumers such as the
+trading price monitor read through it.
 
-# How It Works
+## Read path
 
-- Trading read path
-  - `PriceResolver.get_token_price_usd(pool_address, token_mint)`:
-    - loads the latest `pool_timeseries` snapshot for the pool
-    - enforces freshness TTL
-    - identifies whether `token_mint` is `token1` or `token2`
-    - selects the matching pool-side quote mint
-    - returns direct USD for WS1 direct-USD quotes (`USDC`, `USD1`)
-    - converts via `PriceOracle.get_best_effort_sol_usd()` for `WSOL` quotes
-    - returns `None` for unsupported quote mints
+`PriceResolver.get_token_price_usd(pool_address, token_mint)`:
 
-- Trading consumer parity
-  - `PriceMonitorTask` uses the same `PriceResolver` path for exit pricing.
-  - There is no USD1-specific price-monitor workaround; the consumer reads the shared resolver output.
+1. loads the latest `pool_timeseries` snapshot for the pool;
+2. enforces the freshness TTL;
+3. identifies whether `token_mint` is `token1` or `token2` and selects the
+   matching pool-side quote mint;
+4. returns direct USD for a WS1 direct-USD quote (`USDC`, `USD1`), converts
+   through `PriceOracle.get_best_effort_sol_usd()` for a `WSOL` quote, and
+   returns `None` for any other quote mint.
 
-- Orchestrator write path
-  - `SnapshotStage._to_timeseries_row()` calls `PriceResolver.calculate_usd_metrics(...)`.
-  - For WS1 direct-USD quotes, `liquidity_usd = tvl_quote`.
-  - For `WSOL` quotes, `liquidity_usd = tvl_quote * sol_price` when a fresh canary price is available.
-  - Otherwise `liquidity_usd` remains `NULL`.
+The read path is orientation-aware for both pool orientations.
 
-- Orientation note
-  - The read-time resolver is orientation-aware for both pool orientations.
-  - The snapshot-stage write path still relies on the canonical pool insertion invariant that `token1=base` and `token2=quote`.
-  - In the live WS1 path, that invariant is enforced upstream by pool discovery/persistence, so direct-USD liquidity does not require extra per-DEX branching in `SnapshotStage`.
+`PriceMonitorTask` uses the same `PriceResolver` path for exit pricing, and
+live exit pricing is `PriceResolver`-only in the canonical runtime. There is
+no USD1-specific price-monitor workaround.
 
-# Data Model
+## Write path
 
-- `pool_timeseries` fields used by the resolver:
-  - `timestamp`
-  - `token1_price_vs_token2`
-  - `token2_price_vs_token1`
-  - `liquidity_usd`
+`SnapshotStage._to_timeseries_row()` calls
+`PriceResolver.calculate_usd_metrics(...)`:
 
-- Pool metadata used to interpret the snapshot:
-  - `pools.token1_address`
-  - `pools.token2_address`
+| Quote | `liquidity_usd` |
+| :-- | :-- |
+| WS1 direct-USD (`USDC`, `USD1`) | `liquidity_usd = tvl_quote` |
+| `WSOL` | `liquidity_usd = tvl_quote * sol_price` when a fresh canary price is available |
+| anything else | `NULL` |
 
-- Token metadata prerequisite:
-  - token decimals must be available through the canonical RPC pipeline mint-decimals persistence flow
+Unlike the read path, the write path relies on the canonical pool insertion
+invariant that `token1=base` and `token2=quote`. In the live WS1 path, pool
+discovery and persistence enforce that invariant upstream, so direct-USD
+liquidity needs no extra per-DEX branching in `SnapshotStage`.
 
-# Configuration
+## Data model
 
-- `LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS`
-  - default freshness TTL for resolver reads when `SOL_QUOTE_FRESHNESS_THRESHOLD` is absent
+- `pool_timeseries` fields read by the resolver: `timestamp`,
+  `token1_price_vs_token2`, `token2_price_vs_token1`, `liquidity_usd`.
+- Pool metadata that interprets the snapshot: `pools.token1_address`,
+  `pools.token2_address`.
+- Token decimals must be available through the canonical RPC pipeline
+  mint-decimals persistence flow.
 
-- `SOL_QUOTE_FRESHNESS_THRESHOLD`
-  - optional override used by the resolver for live read freshness checks
+## Configuration
 
-- `ENABLE_TOKEN_TIMESERIES_READ`
-  - deprecated compatibility residue; it does not change the canonical runtime pricing path
+| Setting | Meaning |
+| :-- | :-- |
+| `SOL_QUOTE_FRESHNESS_THRESHOLD` | Optional override for the resolver's live read freshness check. |
+| `LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS` | Default freshness TTL for resolver reads when `SOL_QUOTE_FRESHNESS_THRESHOLD` is absent. |
+| `ENABLE_TOKEN_TIMESERIES_READ` | Deprecated compatibility residue; it does not change the canonical runtime pricing path. |
 
-# Failure Modes & Handling
+## Failure modes
 
-- Unsupported quote mint
-  - resolver returns `None`
-  - orchestrator leaves `liquidity_usd` as `NULL`
+| Case | Resolver | Orchestrator |
+| :-- | :-- | :-- |
+| Unsupported quote mint | returns `None` | leaves `liquidity_usd` as `NULL` |
+| Stale snapshot | returns `None` | |
+| Missing SOL/USD canary for a `WSOL` quote | returns `None` | leaves `liquidity_usd` as `NULL` |
 
-- Stale snapshot
-  - resolver returns `None`
+Missing decimals may block correct interpretation until the canonical
+decimals persistence has filled the tokens table.
 
-- Missing SOL/USD canary for a `WSOL` quote
-  - resolver returns `None`
-  - orchestrator leaves `liquidity_usd` as `NULL`
+## Examples
 
-- Missing decimals
-  - may block correct interpretation until canonical decimals persistence has filled the tokens table
+| Case | Input | Output |
+| :-- | :-- | :-- |
+| Direct-USD pool price | `token1=ABC`, `token2=USD1`, `token1_price_vs_token2 = 1.25` | `price_usd = 1.25` |
+| Direct-USD liquidity | `quote_mint = USD1`, `tvl_quote = 75000` | `liquidity_usd = 75000` |
+| WSOL pool price | `token1=WSOL`, `token2=DEF`, `token2_price_vs_token1 = 2.0`, `SOL/USD = 150` | `price_usd (DEF) = 300` |
 
-# Examples
+## Operation
 
-- Direct-USD pool price
-  - input: `token1=ABC`, `token2=USD1`, `token1_price_vs_token2 = 1.25`
-  - output: `price_usd = 1.25`
+- Keep the canary fresh to maximise `WSOL` coverage. Direct-USD quotes need
+  no SOL/USD oracle value.
+- The main proof that WS1 market-data parity behaves as intended is a
+  representative USD1-quoted pool with non-null
+  `pool_timeseries.liquidity_usd`.
+- WS1 direct-USD semantics are intentionally narrower than the broader
+  quote-token lists used elsewhere.
+- The behaviour change is in resolver and snapshot semantics; it needs no
+  schema migration.
 
-- Direct-USD liquidity
-  - input: `quote_mint = USD1`, `tvl_quote = 75000`
-  - output: `liquidity_usd = 75000`
+## Tests
 
-- WSOL pool price
-  - input: `token1=WSOL`, `token2=DEF`, `token2_price_vs_token1 = 2.0`, `SOL/USD = 150`
-  - output: `price_usd (DEF) = 300`
+- Resolver unit tests: direct USD passthrough for `USDC` and for `USD1`, WSOL
+  conversion through the oracle, both pool orientations on the read path, and
+  stale and unsupported cases.
+- Snapshot-stage tests: direct-USD `liquidity_usd` population for USD1, and
+  the documented `token2=quote` invariant at the write boundary.
+- Trading monitor integration tests: `PriceMonitorTask` uses the shared
+  resolver for a USD1-quoted pool without invoking the SOL oracle.
 
-# Code Anchors
+## Code
 
 - Resolver: `helios/pricing/price_resolver.py`
 - Orchestrator boundary: `helios/orchestrator/pipeline/stages/snapshot_stage.py`
 - Trading monitor consumer: `helios/trading/tasks/monitor.py`
 - Pool insertion invariant: `helios/collectors/pool_discovery_enhanced.py`
-
-# Testing Strategy
-
-- Resolver unit tests cover:
-  - direct USD passthrough for `USDC`
-  - direct USD passthrough for `USD1`
-  - WSOL conversion through the oracle
-  - both pool orientations on the read path
-  - stale and unsupported cases
-
-- Snapshot-stage tests cover:
-  - direct-USD `liquidity_usd` population for USD1
-  - the documented `token2=quote` invariant at the write boundary
-
-- Trading monitor integration tests cover:
-  - `PriceMonitorTask` using the shared resolver for a USD1-quoted pool without invoking the SOL oracle
-
-# Migration Notes
-
-- Live exit pricing is `PriceResolver`-only in the canonical runtime.
-- WS1 direct-USD semantics are intentionally narrower than the broader quote-token lists used elsewhere.
-- No schema migration is required for this parity surface; the behavior change is in resolver and snapshot semantics.
-
-# Operational Notes
-
-- Keep the canary fresh to maximize `WSOL` coverage.
-- For direct-USD quotes, the resolver does not need a SOL/USD oracle value.
-- A representative USD1-quoted pool with non-null `pool_timeseries.liquidity_usd` is the main proof that WS1 market-data parity is behaving as intended.

@@ -3,12 +3,12 @@ id: 7a386f83b9354995
 kind: kb
 title: "RPC Orchestrator — Staged Pipeline Architecture (Deep Dive)"
 created: 2025-11-25
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: concept
 canon_status: current
-summary: "Staged decomposition of the 15-second RPC orchestrator: Discovery → SyncState → TxDrain → PoolFetch → Filter → Decimals → Snapshot → Persistence → Canary → Ops."
+summary: "Staged decomposition of the 15-second RPC orchestrator: SyncState → TxDrain → Discovery → PoolFetch → SideCollectorSync → Filter → Decimals → Snapshot → Persistence → MLGrid → MultiPoolOracle → OpsMetrics."
 tags: [pipeline, orchestrator, rpc, helius, staged]
 projects: [project_helios]
 code_paths:
@@ -21,32 +21,38 @@ links:
     note: "Parity Mapping — Monolith to Pipeline"
 ---
 
-# 0. Executive Summary
+# RPC orchestrator staged pipeline
 
-The RPC orchestrator is refactored into a staged pipeline that runs every 15 seconds. Responsibilities are split into state managers and explicit stages, yielding clearer data flow, easier testing, and better observability while preserving functional parity with the legacy monolith.
+The RPC orchestrator runs a staged pipeline every 15 seconds. Its work is
+split into state managers and explicit stages, for a clearer data flow,
+easier testing and better observability, with functional parity with the
+legacy monolith.
 
-Code entry: `helios/orchestrator/rpc_pipeline_orchestrator.py`
-Core abstractions:
+- Code entry: `helios/orchestrator/rpc_pipeline_orchestrator.py`
 - Pipeline executor: `helios/orchestrator/pipeline/cycle_pipeline.py`
 - Interfaces: `helios/orchestrator/pipeline/interfaces.py`
 - State managers: `helios/orchestrator/state/*`
 - Stages: `helios/orchestrator/pipeline/stages/*`
 
-# 1. Architectural Overview
+## Execution model
 
-## 1.1 Execution Model
 Every 15s, the orchestrator:
+
 1) Aligns to the next boundary using `seconds_until_next_boundary(...)`.
 2) Builds a `CycleContext` (immutable) with initial metadata.
 3) Executes ordered `Stage` objects via `CyclePipeline.execute(ctx)`.
 4) Sleeps until the next boundary.
 
-## 1.2 Data Flow (High Level)
+`_build_pipeline` in `helios/orchestrator/rpc_pipeline_orchestrator.py`
+constructs the stages in this order:
+
 ```
-Discovery → SyncState → TxDrain → PoolFetch → Filter → Decimals → Snapshot → Persistence → Canary → Ops
+SyncState → TxDrain → Discovery → PoolFetch → SideCollectorSync → Filter → Decimals → Snapshot → Persistence → MLGrid → MultiPoolOracle → OpsMetrics
 ```
 
-Context fields updated through stages:
+This page does not describe SideCollectorSync, MLGrid or MultiPoolOracle.
+Context fields set by the stages it describes:
+
 - SyncState: `slot`, `slot_time`, `lag_slots`
 - TxDrain: `tx_counts`
 - PoolFetch: `pools_monitored`
@@ -57,192 +63,197 @@ Context fields updated through stages:
 - Canary: (side effects only)
 - Ops: (side effects only; may increment cycle index via `CycleState`)
 
-# 2. State Managers
+On a WS fatal disconnect the orchestrator sets `_ws_fatal` and exits its
+loop, and the background tasks stop; `start_with_retry` handles initial
+recovery.
 
-## 2.1 CycleState (`helios/orchestrator/state/cycle_state.py`)
-- Maintains the monotonic cycle index.
-- Persistence: `ENABLE_CYCLE_INDEX_PERSISTENCE` controls writing to pipeline state every N cycles (default 10) under key `rpc:cycle_index`.
-- Wrap guards: wraps conservatively after a large threshold to avoid unbounded growth while preserving modulo properties.
+## State managers
 
-## 2.2 DecoderProbeCache (`helios/orchestrator/state/decoder_probe_cache.py`)
-- Caches decode probe outcome per pool (SUPPORTED | UNSUPPORTED) with TTL on UNSUPPORTED.
-- Prevents repeated heavy decoder fetch+parse attempts for unsupported pools.
-- Bounded size with simple insertion-order eviction.
+- **CycleState** (`helios/orchestrator/state/cycle_state.py`) keeps the
+  monotonic cycle index. `ENABLE_CYCLE_INDEX_PERSISTENCE` controls writing
+  it to pipeline state every N cycles (default 10) under the key
+  `rpc:cycle_index`. It wraps conservatively after a large threshold to
+  avoid unbounded growth while preserving modulo properties.
+- **DecoderProbeCache** (`helios/orchestrator/state/decoder_probe_cache.py`)
+  caches the decode probe outcome per pool (SUPPORTED | UNSUPPORTED), with a
+  TTL on UNSUPPORTED, so unsupported pools do not repeat heavy decoder
+  fetch-and-parse attempts. Bounded, with simple insertion-order eviction.
+- **DecimalsCache** (`helios/orchestrator/state/decimals_cache.py`) caches
+  SPL token decimals in memory, with a batched
+  `getMultipleAccounts(..., encoding=jsonParsed)` fallback. An `asyncio.Lock`
+  serialises concurrent fills to avoid storming RPC. Bounded, with
+  insertion-order eviction.
 
-## 2.3 DecimalsCache (`helios/orchestrator/state/decimals_cache.py`)
-- In-memory cache for SPL token decimals with batched `getMultipleAccounts(..., encoding=jsonParsed)` fallback.
-- Uses an `asyncio.Lock` to serialize concurrent fills and avoid storming RPC.
-- Bounded size with insertion-order eviction.
+## Stages
 
-# 3. Stages (Detailed)
+Each stage implements `Stage.process(ctx) -> CycleContext` and
+`Stage.manifest`, and has a stable name. A critical failure aborts the
+cycle; a recoverable failure logs a warning and the cycle proceeds with the
+data it has, recovering in later cycles.
 
-Each stage implements `Stage.process(ctx) -> CycleContext`, `Stage.manifest`, and has a stable name. Stages may be critical or recoverable; critical failures abort the cycle; recoverable failures log warnings and allow the cycle to proceed.
+### SyncStateStage (`stages/sync_stage.py`)
 
-## 3.1 DiscoveryStage (`stages/discovery_stage.py`)
-- Drains `PoolDiscoveryCollector` (basic) and persists to `pool_discovery_log` via `DatabaseHandler.store_pool_discovery_log`.
-- Non-critical; absence of discoveries is normal.
+Updates `SlotTracker` and sets `slot`, `slot_time` and `lag_slots`. Emits
+the gauge `slot_lag` for parity with legacy dashboards. Critical:
+snapshotting depends on sync state.
 
-## 3.2 SyncStateStage (`stages/sync_stage.py`)
-- Updates `SlotTracker` and sets `slot`, `slot_time`, `lag_slots` in context.
-- Emits gauge `slot_lag` for parity with legacy dashboards.
-- Critical stage: snapshotting depends on sync state.
+### TxDrainStage (`stages/tx_drain_stage.py`)
 
-## 3.3 TxDrainStage (`stages/tx_drain_stage.py`)
-- Drains completed 15s transaction buckets from `TransactionCounter`.
-- Aggregates per-pool `tx_count` into `ctx.tx_counts`.
-- Adaptive drain limits and `max_total` bounds to avoid unbounded loops.
-- Emits gauge `monitored_pools`.
-- Non-critical: pipeline can proceed with zero counts.
+Drains completed 15s transaction buckets from `TransactionCounter` and
+aggregates per-pool `tx_count` into `ctx.tx_counts`. Adaptive drain limits,
+based on the monitored pools, and `max_total` bounds avoid unbounded loops.
+Emits the gauge `monitored_pools`. Non-critical: the pipeline can proceed
+with zero counts and recovers next cycle.
 
-## 3.4 PoolFetchStage (`stages/pool_fetch_stage.py`)
-- Reads pools by status (ACTIVE, EARLY_COOLDOWN, LATE_COOLDOWN) from DB.
-- Applies quote token whitelist when `MONITOR_ONLY_ALLOWED_QUOTES=true`.
-- Sets `ctx.pools_monitored` to immutable `PoolRecord`s.
-- Critical: no pools → `StageAbort` (graceful abort).
+### DiscoveryStage (`stages/discovery_stage.py`)
 
-## 3.5 FilterStage (`stages/filter_stage.py`)
-- Uses `SamplingStrategy.should_snapshot(status, cycle_index, is_reference, config)` to choose pools for snapshot.
-- Sets `ctx.pools_sampled`.
-- Increments `rpc_skipped_snapshots_total{status}` when skipping.
-- Critical: failure falls back to sample-all to ensure continuity.
+Drains `PoolDiscoveryCollector` (basic) and persists to `pool_discovery_log`
+via `DatabaseHandler.store_pool_discovery_log`. The enhanced collector does
+its own validation and, optionally, auto-insert. Non-critical; no
+discoveries is normal.
 
-## 3.6 DecimalsStage (`stages/decimals_stage.py`)
-- Collects candidate mints from `pools_sampled` and attempts to fill decimals from DB first, then RPC via `DecimalsCache`.
-- Merges DB and resolved values, preferring DB > 0; persists newly discovered decimals asynchronously when `ENABLE_DECIMALS_PERSISTENCE=true`.
-- Sets `ctx.decimals_map`.
-- Non-critical: downstream consumers guard for 0 decimals.
+### PoolFetchStage (`stages/pool_fetch_stage.py`)
 
-## 3.7 SnapshotStage (`stages/snapshot_stage.py`)
-- Builds `PoolContext` using a registry of decoders (AMM/CLMM) and `DecoderProbeCache`.
-- Prefetches pool_state + vaults in batches via `getMultipleAccounts(..., encoding=base64)` (3 addresses per pool) with `min_context_slot=ctx.slot`.
-- Calls `PoolSnapshotter.tick_with_prefetched(...)` when prefetch available, else `tick(...)`.
-- Enriches snapshot dict with `tx_count_15s` and transforms to DB rows via `_to_timeseries_row`.
-- Non-critical: snapshot errors inc `rpc_snapshot_errors_total{reason="decode"}` and are skipped.
+Reads pools by status (ACTIVE, EARLY_COOLDOWN, LATE_COOLDOWN) from the DB,
+applies the quote token whitelist when `MONITOR_ONLY_ALLOWED_QUOTES=true`,
+and sets `ctx.pools_monitored` to immutable `PoolRecord`s. Critical: no
+pools → `StageAbort` (graceful abort).
 
-## 3.8 PersistenceStage (`stages/persistence_stage.py`)
-- Enriches snapshots with Volume (15s and 24h) and Unique Trader stats, taking max for `tx_count_15s`.
-- Persists rows via DAL `store_pool_timeseries_batch` with `WriteContext(source=RPC_LIVE)`.
-- Honors `DRYRUN_PIPELINE` (log-only, no DB writes).
-- Schedules flush for Volume and (optionally) Trader windows after success.
-- Non-critical: errors are recoverable; persistence retried next cycle as idempotent upsert.
+### FilterStage (`stages/filter_stage.py`)
 
-## 3.9 CanaryStage (`stages/canary_stage.py`)
-- If the reference pool was included in this cycle's snapshots, updates PriceOracle SOL/USD canary using orientation-aware logic (WSOL/USDC vs USDC/WSOL).
-- Non-critical.
+Uses `SamplingStrategy.should_snapshot(status, cycle_index, is_reference, config)`
+to choose the pools to snapshot, sets `ctx.pools_sampled`, and increments
+`rpc_skipped_snapshots_total{status}` for each skip. Critical: on failure
+it falls back to sample-all to ensure continuity.
 
-## 3.10 OpsMetricsStage (`stages/ops_metrics_stage.py`)
-- Updates heartbeat (`last_successful_run_timestamp`) and `pools.last_collection_ts` for pools present in snapshots.
-- Advances and persists cycle index via `CycleState`.
-- Sends periodic Telegram notifications when enabled.
-- Non-critical.
+### DecimalsStage (`stages/decimals_stage.py`)
 
-# 4. Pipeline Executor
+Collects candidate mints from `pools_sampled` and fills decimals from the
+DB first, then RPC via `DecimalsCache`. Merges DB and resolved values,
+preferring DB > 0, and persists newly discovered decimals asynchronously
+when `ENABLE_DECIMALS_PERSISTENCE=true`. Sets `ctx.decimals_map`.
+Non-critical: downstream consumers guard for 0 decimals, missing values are
+backfilled later, and a failed resolution is retried next cycle while the
+DB-prefilled mapping keeps values stable.
+
+### SnapshotStage (`stages/snapshot_stage.py`)
+
+Builds `PoolContext` from a registry of decoders (AMM/CLMM) and
+`DecoderProbeCache`. Prefetches pool_state and vaults in batches via
+`getMultipleAccounts(..., encoding=base64)` with `min_context_slot=ctx.slot`:
+3 addresses per pool, so `GET_MULTIPLE_ACCOUNTS_BATCH // 3` pools per
+batch. Calls `PoolSnapshotter.tick_with_prefetched(...)` when the prefetch
+is available, else `tick(...)`; a failed batch falls back to per-pool
+`tick()`. Adds `tx_count_15s` to each snapshot dict and turns it into a DB
+row via `_to_timeseries_row`. Non-critical: a snapshot error increments
+`rpc_snapshot_errors_total{reason="decode"}` and that pool is skipped.
+
+### PersistenceStage (`stages/persistence_stage.py`)
+
+Enriches snapshots with Volume (15s and 24h) and Unique Trader stats,
+taking the max for `tx_count_15s`. Persists rows via the DAL
+`store_pool_timeseries_batch` with `WriteContext(source=RPC_LIVE)`, a bulk
+insert with idempotent constraints. Honours `DRYRUN_PIPELINE` (log-only, no
+DB writes). After success, schedules the flush for the Volume and
+(optionally) Trader windows. Non-critical: the next cycle retries, and the
+idempotent upsert avoids duplicates.
+
+### CanaryStage (`stages/canary_stage.py`)
+
+If the reference pool was in this cycle's snapshots, updates the
+PriceOracle SOL/USD canary with orientation-aware logic (WSOL/USDC vs
+USDC/WSOL). Non-critical.
+
+`_build_pipeline` constructs no CanaryStage; `MultiPoolOracleStage` now
+updates the canary.
+
+### OpsMetricsStage (`stages/ops_metrics_stage.py`)
+
+Updates the heartbeat (`last_successful_run_timestamp`) and
+`pools.last_collection_ts` for pools present in snapshots, advances and
+persists the cycle index via `CycleState`, and sends periodic Telegram
+notifications when enabled. Non-critical.
+
+## Pipeline executor
 
 `CyclePipeline.execute(ctx)`:
-- Lazily initializes metrics (histograms for stage and cycle durations; error counters per stage).
-- Executes stages in order, enforcing context pre-conditions via stage manifests.
+
+- Lazily initialises metrics (histograms for stage and cycle durations;
+  error counters per stage).
+- Executes the stages in order, enforcing context preconditions via the
+  stage manifests.
 - Error policy:
   - `StageAbort` → debug log and break (graceful abort).
   - `CriticalStageError` → error counter and break (abort cycle).
-  - Any other exception → error counter; continue if stage is non-critical, else break.
+  - Any other exception → error counter; continue if the stage is
+    non-critical, else break.
 - Appends `(stage_name, duration)` audit entries to `ctx.audit_trail`.
 
-# 5. Error Handling & Criticality
+## Observability
 
-Critical stages abort the cycle (e.g., SyncState, PoolFetch). Non-critical stages are designed to fail open:
-- TxDrain: zero counts are acceptable; recovery next cycle.
-- Decimals: consumers guard; backfilled later.
-- Snapshot: individual pools may fail without halting the cycle.
-- Persistence: idempotent upsert allows safe retry next cycle.
-- Discovery/Canary/Ops: optional side effects.
+- Counters: `rpc_snapshots_success_total` (snapshots persisted),
+  `rpc_snapshot_errors_total{reason}` (decode/persist errors),
+  `rpc_skipped_snapshots_total{status}` (sampling filter), and the DAL's
+  side-meta `pipeline_write_meta_total{status}` (from the DAL path, not the
+  orchestrator).
+- Gauges: `slot_lag` (SyncStateStage), `monitored_pools` (TxDrainStage),
+  and the canary guard `helios_canary_guard_active`.
+- Histograms: `rpc_stage_duration_seconds{stage}` (per-stage timings),
+  `rpc_cycle_duration_seconds` (end-to-end cycle time).
+- Logs: structured INFO for the persistence summary, WARN on recoverable
+  errors, DEBUG traces for aborts and low-value errors.
 
-# 6. Observability & Metrics
+## Configuration
 
-## 6.1 Counters
-- `rpc_snapshots_success_total` — snapshots persisted.
-- `rpc_snapshot_errors_total{reason}` — decode/persist errors.
-- `rpc_skipped_snapshots_total{status}` — sampling filter.
-- Side-meta (DAL): `pipeline_write_meta_total{status}` (from DAL path, not orchestrator).
-
-## 6.2 Gauges
-- `slot_lag` — set in SyncStateStage.
-- `monitored_pools` — set in TxDrainStage.
-- Canary guard: `helios_canary_guard_active`.
-
-## 6.3 Histograms
-- `rpc_stage_duration_seconds{stage}` — per-stage timings.
-- `rpc_cycle_duration_seconds` — end-to-end cycle time.
-
-## 6.4 Logs
-- Structured INFO for persistence summary; WARN on recoverable errors; DEBUG traces for aborts and low-value errors.
-
-# 7. Configuration & Flags
-
-- `ENABLE_VOLUME_TRACKING`, `ENABLE_UNIQUE_TRADERS` — feature gates for collectors.
-- `POOL_DISCOVERY_ENABLE`, `POOL_DISCOVERY_AUTO_INSERT` — discovery mode control.
-- `ENABLE_DECIMALS_PERSISTENCE` — async persistence of discovered decimals.
-- `ENABLE_CYCLE_INDEX_PERSISTENCE` — persist cycle index to pipeline state.
-- `ENABLE_SOL_USD_CANARY` — canary ops loop; `CANARY_*` thresholds control guard.
-- `DRYRUN_PIPELINE` — persistence dry run (enrichment still runs).
+- `ENABLE_VOLUME_TRACKING`, `ENABLE_UNIQUE_TRADERS`: feature gates for the
+  collectors. `ENABLE_VOLUME_TRACKING=false` or `ENABLE_UNIQUE_TRADERS=false`
+  disables that enrichment and its flushes while snapshots continue.
+- `POOL_DISCOVERY_ENABLE`, `POOL_DISCOVERY_AUTO_INSERT`: discovery mode.
+- `ENABLE_DECIMALS_PERSISTENCE`: async persistence of discovered decimals.
+- `ENABLE_CYCLE_INDEX_PERSISTENCE`: persist the cycle index to pipeline
+  state.
+- `ENABLE_SOL_USD_CANARY`: canary ops loop; `CANARY_*` thresholds control
+  the guard.
+- `DRYRUN_PIPELINE`: persistence dry run (enrichment still runs).
 - Bounds: `DECIMALS_CACHE_MAX_SIZE`, `PROBE_CACHE_MAX_SIZE`.
 
-# 8. Performance & Backpressure
+## Parity and integration
 
-- Batch sizes: snapshot prefetch uses `GET_MULTIPLE_ACCOUNTS_BATCH // 3` per batch (3 addresses per pool).
-- TxDrain uses adaptive drain limits based on monitored pools.
-- Persistence uses DAL bulk insert with idempotent constraints.
-- Future (optional): integrate a bounded persistence queue and adaptive sampling if cycle durations exceed SLA.
+- **Parity.** See Parity Mapping. The legacy gauges (`slot_lag`,
+  `monitored_pools`) are restored in stages. Functional parity was verified
+  for sampling behaviour (Active/Reference always; Early/Late modulo),
+  idempotent upserts and conflict behaviour, canary update behaviour and
+  guard calculations, and cycle index handling and persistence. Snapshot
+  frequency, sampling rules, decode routing and persistence semantics are
+  preserved.
+- **Schema.** No DB schema changes, except the optional
+  `pipeline_write_meta` side-meta introduced by the DAL work (not
+  orchestrator-bound); the timeseries schema is unchanged.
+- **Entry point.** The staged pipeline is the default (`rpc_main.py`).
+  `USE_PIPELINE_ORCHESTRATOR` remains available if a legacy toggle is
+  reintroduced.
+- **Enrichment.** Volume and trader enrichment runs before persistence; the
+  DAL writes timeseries with `collection_method` derived from `WriteContext`,
+  per the source-aware DAL.
 
-# 9. Failure Modes & Recovery
+## Testing
 
-- WS fatal disconnect → orchestrator sets `_ws_fatal` and exits loop; background tasks stop; `start_with_retry` used for initial recovery.
-- RPC batch failures in snapshot prefetch → fallback to per-pool `tick()`.
-- Decimals resolution failures → retry on next cycle; DB-prefilled mapping maintains stability.
-- Persistence failure → recoverable; next cycle reattempts; DAL idempotency avoids duplicates.
+- Unit tests: `SamplingStrategy.should_snapshot` modulo logic,
+  `DecimalsCache.fill_missing` concurrency and batch behaviour,
+  `DecoderProbeCache.should_probe` TTL and size eviction, and FilterStage
+  and DecimalsStage minimal process-flow smoke tests.
+- Integration tests (DRYRUN mode): run N cycles on a fixed pool set and
+  assert that the sampled, snapshotted and persisted counts match.
+- In metrics assertions, avoid high-cardinality labels; focus on counters,
+  gauges and histograms.
 
-# 10. Parity Assurance
+## Future work
 
-See Parity Mapping. Legacy gauges (`slot_lag`, `monitored_pools`) are restored in stages. Functional parity was verified for:
-- Sampling behavior (Active/Reference always; Early/Late modulo).
-- Idempotent upserts and conflict behavior.
-- Canary update behavior and guard calculations.
-- Cycle index handling and persistence.
-
-# 11. Testing Guidelines
-
-- Unit tests for:
-  - `SamplingStrategy.should_snapshot` modulo logic.
-  - `DecimalsCache.fill_missing` concurrency and batch behavior.
-  - `DecoderProbeCache.should_probe` TTL and size eviction.
-  - Stage smoke tests: FilterStage and DecimalsStage minimal process flows.
-- Integration tests (DRYRUN mode):
-  - Execute N cycles on a fixed pool set; assert counts for sampled, snapshotted, and persisted match expectations.
-- Avoid high-cardinality labels in metrics assertions; focus on counters/gauges and histograms.
-
-# 12. Integration Notes
-
-- Orchestrator uses the staged pipeline by default (`rpc_main.py`). `USE_PIPELINE_ORCHESTRATOR` remains available if we reintroduce a legacy toggle.
-- Volume/Traders enrichment occurs pre-persist; DAL writes timeseries with `collection_method` derived from `WriteContext` per the source-aware DAL.
-- Discovery: enhanced collector manages validation and (optionally) auto-insert; basic discovery drains to `pool_discovery_log` via stage.
-
-# 13. Future Work
-
-- Persistence backpressure queue and adaptive sampling under sustained load.
-- Shared 15s window helpers reused more broadly (e.g., in collectors/tests).
-- Strengthen types for snapshot rows (TypedDict) to reduce coupling between layers.
-- A/B mode: optional flag to run legacy path in parallel (DRYRUN) for 24h metrics comparison.
-
-# 14. FAQ
-
-Q: Does this change DB schemas?
-A: No, except the optional `pipeline_write_meta` side‑meta introduced by the DAL work (not orchestrator-bound). Timeseries schema remains unchanged.
-
-Q: Is behavior identical to the previous orchestrator?
-A: Yes. Snapshot frequency, sampling rules, decode routing, and persistence semantics are preserved. Observability improved.
-
-Q: Can we disable volume/traders while keeping snapshots?
-A: Yes. `ENABLE_VOLUME_TRACKING=false` or `ENABLE_UNIQUE_TRADERS=false` disables respective enrichments and flushes.
-
-Q: What happens on failures in a non-critical stage?
-A: The stage logs a warning/counter and the pipeline proceeds with available data; recovery occurs in subsequent cycles.
-
+- A bounded persistence (backpressure) queue and adaptive sampling, if cycle
+  durations exceed the SLA under sustained load.
+- Shared 15s window helpers reused more broadly (e.g., in collectors and
+  tests).
+- Stronger types for snapshot rows (TypedDict) to reduce coupling between
+  layers.
+- A/B mode: an optional flag to run the legacy path in parallel (DRYRUN) for
+  a 24h metrics comparison.

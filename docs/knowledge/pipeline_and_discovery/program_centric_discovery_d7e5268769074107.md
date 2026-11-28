@@ -3,7 +3,7 @@ id: d7e5268769074107
 kind: kb
 title: "Program-Centric Discovery & Decoder Registry + Metrics"
 created: 2025-11-25
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: concept
@@ -17,68 +17,84 @@ code_paths:
 links: []
 ---
 
-**Overview**
-- Shift discovery to a program‑centric, config‑driven model to support multiple AMMs and versions concurrently (Raydium v4 AMM, Raydium CLMM, Meteora DAMM v2).
-- Keep decoder registry keyed by `program_id` (already used in snapshots). Add per‑AMM enable flags and program overrides; compose a merged program list for basic discovery.
-- Run Enhanced (Raydium v4 logs+parse) alongside basic (programSubscribe list) when configured. Preserve legacy fallback for `RAYDIUM_PROGRAM_IDS_RAW` when all per‑AMM flags are disabled.
+# Program-centric discovery
 
-**Configuration**
-- Flags (defaults):
-  - `ENABLE_DISCOVERY_RAYDIUM_V4=true`
-  - `ENABLE_DISCOVERY_RAYDIUM_CLMM=false`
-  - `ENABLE_DISCOVERY_METEORA_DAMM_V2=false`
-- Program overrides (optional):
-  - `RAYDIUM_V4_PROGRAM`
-  - `RAYDIUM_CLMM_PROGRAM`
-  - `METEORA_DAMM_V2_PROGRAM`
-- Constants (canonical defaults):
-  - `RAYDIUM_V4_PROGRAM_DEFAULT`
-  - `RAYDIUM_CLMM_PROGRAM_DEFAULT`
-  - `METEORA_DAMM_V2_PROGRAM_DEFAULT`
+Pool discovery is program-centric and driven by configuration, so the RPC
+pipeline can watch several AMMs and program versions at once: Raydium v4 AMM,
+Raydium CLMM and Meteora DAMM v2. Decoders stay in a registry keyed by
+`program_id`, the key snapshots already use.
 
-**Behavior**
-- Orchestrator composes `programs` from enabled flags and validates base58 before subscribing.
-- Starts both collectors when present: Enhanced for Raydium v4 logs; basic for `programs` list.
-- Logs on startup: basic programs, Enhanced status; warns if both Enhanced and basic V4 are enabled (duplicate subscriptions tolerated).
-- Legacy fallback: if all per‑AMM flags are disabled, uses `RAYDIUM_PROGRAM_IDS` (parsed from `RAYDIUM_PROGRAM_IDS_RAW`).
+## Configuration
 
-**Code Anchors**
-- Snapshot registry (program→decoder, metrics init): `helios/orchestrator/pipeline/stages/snapshot_stage.py:45`, `helios/orchestrator/pipeline/stages/snapshot_stage.py:90`
-- Discovery metrics (events/gauge): `helios/orchestrator/pipeline/stages/discovery_stage.py:32`, `helios/orchestrator/pipeline/stages/discovery_stage.py:70`
-- Orchestrator program composition + helper: `helios/orchestrator/rpc_pipeline_orchestrator.py:164`, `helios/orchestrator/rpc_pipeline_orchestrator.py:279`
-- Meteora default constant: `helios/constants.py:218`
-- Config flags + overrides: `helios/config.py:80`, `helios/config.py:294`
+Per-AMM enable flags, with their defaults:
 
-**Prometheus Metrics**
-- Discovery
-  - `helios_rpc_discovery_events_total{program}`: Counter of drained discovery items labeled by program id.
-  - `helios_rpc_discovery_queue_size`: Gauge of discovery queue size.
-- Decode (per program/kind)
-  - `helios_rpc_decode_probe_total{program,decoder_kind,outcome}`: supported/unsupported outcomes.
-  - `helios_rpc_decode_attempts_total{program,decoder_kind}`: attempts before decode.
-  - `helios_rpc_decode_success_total{program,decoder_kind}`: successful decodes.
-  - `helios_rpc_decode_failure_total{program,decoder_kind,reason}`: failures partitioned by reason.
-  - `helios_rpc_decode_latency_seconds{program,decoder_kind}`: histogram (buckets=`RPC_BUCKETS`).
+- `ENABLE_DISCOVERY_RAYDIUM_V4=true`
+- `ENABLE_DISCOVERY_RAYDIUM_CLMM=false`
+- `ENABLE_DISCOVERY_METEORA_DAMM_V2=false`
 
-**Grafana/PromQL Examples**
+Optional program overrides are `RAYDIUM_V4_PROGRAM`, `RAYDIUM_CLMM_PROGRAM`
+and `METEORA_DAMM_V2_PROGRAM`. The constants `RAYDIUM_V4_PROGRAM_DEFAULT`,
+`RAYDIUM_CLMM_PROGRAM_DEFAULT` and `METEORA_DAMM_V2_PROGRAM_DEFAULT` hold the
+canonical defaults.
+
+## Behaviour
+
+- The orchestrator composes one merged program list, `programs`, from the
+  enabled flags, and validates each ID as base58 before it subscribes.
+- When both are configured, it starts both collectors: Enhanced discovery for
+  Raydium v4 (log subscription, then transaction parse) and basic discovery
+  for the `programs` list (`programSubscribe`).
+- At startup it logs the basic programs and the Enhanced status. It warns
+  when both Enhanced and basic V4 are enabled. The duplicate subscriptions
+  are tolerated but suboptimal: prefer Enhanced for Raydium V4 and basic for
+  the other AMMs.
+- **Legacy fallback.** When all per-AMM flags are disabled, the orchestrator
+  uses `RAYDIUM_PROGRAM_IDS` (parsed from `RAYDIUM_PROGRAM_IDS_RAW`). When any
+  per-AMM flag is set, `RAYDIUM_PROGRAM_IDS_RAW` is ignored for composing
+  `programs`; it is a deprecated path. If you used several Raydium programs
+  through it, enable them explicitly, for example
+  `ENABLE_DISCOVERY_RAYDIUM_V4=true` and `ENABLE_DISCOVERY_RAYDIUM_CLMM=true`.
+
+## Metrics
+
+| Metric | Meaning |
+| :-- | :-- |
+| `helios_rpc_discovery_events_total{program}` | Counter of drained discovery items, labelled by program ID |
+| `helios_rpc_discovery_queue_size` | Gauge of the discovery queue size |
+| `helios_rpc_decode_probe_total{program,decoder_kind,outcome}` | Probe outcomes: supported or unsupported |
+| `helios_rpc_decode_attempts_total{program,decoder_kind}` | Attempts before decode |
+| `helios_rpc_decode_success_total{program,decoder_kind}` | Successful decodes |
+| `helios_rpc_decode_failure_total{program,decoder_kind,reason}` | Failures, partitioned by reason |
+| `helios_rpc_decode_latency_seconds{program,decoder_kind}` | Histogram, buckets `RPC_BUCKETS` |
+
+Keep per-program labels low in cardinality; avoid pool-level labels.
+
+Example Grafana/PromQL queries:
+
 - Discovery rate per program (5m):
-  - `sum by (program) (rate(helios_rpc_discovery_events_total[5m]))`
-- Queue size (single‑stat):
-  - `helios_rpc_discovery_queue_size`
+  `sum by (program) (rate(helios_rpc_discovery_events_total[5m]))`
+- Queue size (single stat): `helios_rpc_discovery_queue_size`
 - Decode success rate per program (5m):
-  - `sum by (program) (rate(helios_rpc_decode_success_total[5m])) / clamp_max(sum by (program) (rate(helios_rpc_decode_attempts_total[5m])), 1)`
+  `sum by (program) (rate(helios_rpc_decode_success_total[5m])) / clamp_max(sum by (program) (rate(helios_rpc_decode_attempts_total[5m])), 1)`
 - Top failure reasons (1h):
-  - `topk(5, sum by (reason) (increase(helios_rpc_decode_failure_total[1h])))`
+  `topk(5, sum by (reason) (increase(helios_rpc_decode_failure_total[1h])))`
 - Decode latency P95 (5m):
-  - `histogram_quantile(0.95, sum by (le,program,decoder_kind) (rate(helios_rpc_decode_latency_seconds_bucket[5m])))`
+  `histogram_quantile(0.95, sum by (le,program,decoder_kind) (rate(helios_rpc_decode_latency_seconds_bucket[5m])))`
 
-**Migration Notes**
-- When any per‑AMM flags are set, `RAYDIUM_PROGRAM_IDS_RAW` is ignored for composing `programs` (deprecated path).
-- If you previously used multiple Raydium programs via `RAYDIUM_PROGRAM_IDS_RAW`, enable them explicitly:
-  - `ENABLE_DISCOVERY_RAYDIUM_V4=true`
-  - `ENABLE_DISCOVERY_RAYDIUM_CLMM=true`
+On staging, check at boot that the logs show the expected `programs` list
+and the Enhanced status, then that discovery events appear and latency stays
+within targets.
 
-**Operational Tips**
-- Prefer Enhanced for Raydium V4 and basic for other AMMs; leaving both V4 Enhanced and V4 basic on is supported but suboptimal — a startup warning is emitted.
-- Keep per‑program labels low cardinality; avoid pool‑level labels.
-- For staging, verify logs show the expected `programs` list and the Enhanced status at boot; verify discovery events appear and latency remains within targets.
+## Code
+
+- Snapshot registry (program to decoder, metrics init):
+  `helios/orchestrator/pipeline/stages/snapshot_stage.py:45`,
+  `helios/orchestrator/pipeline/stages/snapshot_stage.py:90`
+- Discovery metrics (events, gauge):
+  `helios/orchestrator/pipeline/stages/discovery_stage.py:32`,
+  `helios/orchestrator/pipeline/stages/discovery_stage.py:70`
+- Program composition and its helper:
+  `helios/orchestrator/rpc_pipeline_orchestrator.py:164`,
+  `helios/orchestrator/rpc_pipeline_orchestrator.py:279`
+- Meteora default constant: `helios/constants.py:218`
+- Config flags and overrides: `helios/config.py:80`, `helios/config.py:294`

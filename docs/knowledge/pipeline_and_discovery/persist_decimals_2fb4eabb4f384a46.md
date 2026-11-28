@@ -3,7 +3,7 @@ id: 2fb4eabb4f384a46
 kind: kb
 title: "Persist Mint Decimals in RPC Pipeline"
 created: 2025-11-22
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: reference
@@ -16,16 +16,31 @@ code_paths:
   - helios/collectors/
 ---
 
-# Overview
-Persist SPL mint `decimals` discovered by the RPC pipeline into `tokens.decimals`. This removes the last dependency on the deprecated token_timeseries while keeping the tokens table authoritative for static token fields.
+# Persisting mint decimals
 
-# How It Works
-- Read path: orchestrator calls DAL `get_token_decimals_batch(addresses)` to get current decimals (0 for NULL/missing).
-- Fallback resolution: orchestrator batches `getMultipleAccounts` (encoding=jsonParsed) to resolve missing decimals and caches them in-memory.
-- Diff & persist: only mints that were NULL/0 in DB and now have >0 are persisted via DAL `update_token_decimals_bulk` off the event loop; batch capped (≤500).
-- Guard: controlled by `ENABLE_DECIMALS_PERSISTENCE` (default True).
+The RPC pipeline persists the SPL mint `decimals` it discovers into
+`tokens.decimals`. This removes the last dependency on the deprecated
+token_timeseries and keeps the tokens table authoritative for static token
+fields.
 
-# DAL Methods
+## How it works
+
+1. The orchestrator reads current decimals with
+   `get_token_decimals_batch(addresses)`.
+2. It resolves missing ones with batched `getMultipleAccounts`
+   (encoding=jsonParsed) and caches them in memory.
+3. It diffs the result against the original DB map. Only mints that were
+   NULL or 0 in the database and now have a value above 0 are written.
+4. It writes them with `update_token_decimals_bulk` through
+   `asyncio.to_thread`, so the write does not block the 15s cadence. A batch
+   holds at most 500 mints; each write logs `DECIMALS_UPSERT count=N`.
+
+`ENABLE_DECIMALS_PERSISTENCE` (bool, default True) guards the write. When it
+is disabled, the runtime still resolves decimals for math but does not write
+them to the database.
+
+## DAL methods
+
 1) get_token_decimals_batch(addresses: list[str]) -> dict[str,int]
    - SELECT address, decimals FROM tokens WHERE address = ANY(%s)
    - Returns 0 for NULL/missing decimals.
@@ -43,33 +58,33 @@ Persist SPL mint `decimals` discovered by the RPC pipeline into `tokens.decimals
      ```
    - Decimals sanitized to [1..24]. Returns number of rows affected.
 
-Note on execute_values expansion
-- DbCore helper `_execute_bulk_upsert_with_results` uses `psycopg2.extras.execute_values` with `VALUES %s` and a values_list of 2‑tuples `(address, decimals)`.
-- psycopg2 automatically infers the template to `(%s,%s)`; no explicit template is required. RETURNING rows are fetched and counted.
+The DbCore helper `_execute_bulk_upsert_with_results` passes 2-tuples
+`(address, decimals)` to `psycopg2.extras.execute_values` with `VALUES %s`.
+psycopg2 infers the template `(%s,%s)`, so none is given explicitly; the
+helper fetches and counts the RETURNING rows.
 
-# Orchestrator Integration
-- After filling missing decimals via RPC fallback, compute diff against the original DB map and persist only newly discovered valid values.
-- Writes are done via `asyncio.to_thread` to avoid blocking the 15s cadence; logs `DECIMALS_UPSERT count=N`.
+## Optional VolumeCollector hook
 
-# Configuration
-- `ENABLE_DECIMALS_PERSISTENCE` (bool, default True). When disabled, runtime still resolves decimals for math but does not write them to DB.
+The orchestrator path alone is sufficient. As a middle ground, VolumeCollector
+can persist decimals opportunistically: after `_get_decimals(mint)` resolves,
+it enqueues `(mint, dec)` and flushes periodically, at most 500 per flush,
+through the same DAL method off the loop, guarded by
+`ENABLE_DECIMALS_PERSISTENCE`, deduped and sanitised. Pro: faster hydration
+for WS-only windows and skipped samples. Con: an extra writer path, more
+complexity, slightly more DB traffic.
 
-# Practical Middle Ground (Optional Volume Hook)
-- VolumeCollector can opportunistically persist decimals:
-  - After `_get_decimals(mint)` resolves, enqueue `(mint, dec)`; flush periodically (≤500 per flush) via the same DAL method, off-loop.
-  - Guarded by `ENABLE_DECIMALS_PERSISTENCE`; dedupe and sanitize.
-  - Pros: faster hydration for WS-only windows and skipped samples. Cons: extra writer path/complexity; minor additional DB traffic.
-- This is optional; orchestrator path alone is sufficient.
+## Troubleshooting
 
-# Troubleshooting
-- “No decimals persisted”:
-  - Verify `ENABLE_DECIMALS_PERSISTENCE=True` and check for `DECIMALS_UPSERT` logs.
-  - Ensure tokens table exists with `decimals` column (see live schema link above).
-  - Look for exception logs from the off-loop persistence step.
-- “Permission/role errors”: ensure the pipeline service role can UPDATE/INSERT `public.tokens`.
-- “Unexpected high write volume”: verify diff logic and WHERE guard; confirm batch cap in logs/metrics.
+- **No decimals persisted.** Verify `ENABLE_DECIMALS_PERSISTENCE=True` and
+  look for `DECIMALS_UPSERT` logs. Check that the tokens table has the
+  `decimals` column, and look for exception logs from the off-loop write.
+- **Permission or role errors.** The pipeline service role needs UPDATE and
+  INSERT on `public.tokens`.
+- **Unexpectedly high write volume.** Verify the diff logic and the WHERE
+  guard; confirm the batch cap in logs or metrics.
 
-# References
-- Live schema: `tokens.decimals` column in the deployed database
-- Orchestrator code paths: helios/orchestrator/rpc_pipeline_orchestrator.py
-- DAL implementation: helios/database/pipeline.py
+## References
+
+- Live schema: the `tokens.decimals` column in the deployed database
+- Orchestrator code: `helios/orchestrator/rpc_pipeline_orchestrator.py`
+- DAL implementation: `helios/database/pipeline.py`

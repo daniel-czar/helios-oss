@@ -3,7 +3,7 @@ id: 704bb1d4e47440bb
 kind: index
 title: "Pricing & Liquidity"
 created: 2026-05-04
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: index
@@ -19,44 +19,40 @@ code_paths:
 
 # Pricing & Liquidity
 
-## Charter
+This lane explains how pool state becomes prices and liquidity: the SOL/USD
+reference oracle, a committee of five on-chain pools across Raydium, Meteora
+and Orca (four SOL/USDC, one WSOL/USD1); the fallback philosophy when price
+data is missing; the unified PriceResolver; Raydium V4 reserve semantics; and
+mint-aware volume-leg selection. Start here to learn how a number on screen
+was *computed*.
 
-This lane owns the interpretation of pool state into prices and liquidity. It covers the SOL/USD reference oracle (CoinGecko + Raydium SOL/USDC canary), the fallback philosophy when primary feeds degrade, the unified PriceResolver, reserve semantics for Raydium V4 and friends, and the mint-aware logic for volume-leg selection.
+## Pages
 
-If you need to know how a number on screen was *computed* — start here.
+| Page | Role | What it answers |
+| :-- | :-- | :-- |
+| [Unified PriceResolver and Liquidity](unified_price_resolver_and_liquidity_575757058c6743ae.md) | `concept` | How the shared resolver derives USD prices and `liquidity_usd` for WSOL and direct-USD quotes. |
+| [Central SOL/USD Price Feed with Canary Guard](sol_usd_price_feed_4d7a9f2c6e3b1580.md) | `concept` | The multi-protocol committee, the divergence guard and the circuit breaker. |
+| [SOL/USD Fallback Philosophy](sol_usd_fallback_philosophy_1573a11808a84090.md) | `concept` | Why the feed returns `None` rather than a degraded fallback, and how each service fails safe. |
+| [Multi-Pool SOL/USD Oracle TL;DR](multi_pool_sol_usd_oracle_tldr_9f0e5b3a2c1d4e78.md) | `reference` | The short model of the five-pool oracle and its WSOL/USD1 lane, and what operators verify. |
+| [Raydium V4 Reserve Semantics](raydium_v4_reserve_semantics_831c3c440ae84aa6.md) | `reference` | Which swap fields come from `ray_log` and which from `postTokenBalances`. |
+| [Reserve-Based Pricing for Volume](reserve_based_pricing_f361d96a95a74b96.md) | `reference` | How `VOLUME_PRICE_FROM_RESERVES` prices volume from post-swap reserves. |
+| [Mint-Aware Volume Leg & Quote Filter](mint_aware_volume_leg_f3a6c8579acf4067.md) | `reference` | Choosing a swap's volume leg by mint, not token order, and the quote-token allow-list. |
 
-## Near-MECE seams
+No page here is historical: the pricing path was refined rather than
+replaced, and each page's `links` frontmatter records its lineage.
 
-- **Looks adjacent but lives elsewhere — decoding raw pool bytes:** how reserves are pulled out of account data → see [`pipeline_and_discovery/`](../pipeline_and_discovery/README.md). This lane assumes reserves are already extracted; that lane extracts them.
-- **Looks adjacent but lives elsewhere — liquidity-based trade gating:** the trade-time entry-liquidity floor → see [`trading_and_execution/`](../trading_and_execution/README.md). Computing liquidity is here; gating on it is there.
+## Lives elsewhere
 
-## Current pages
+| Topic | Lane |
+| :-- | :-- |
+| Extracting reserves from raw pool account data | [`pipeline_and_discovery/`](../pipeline_and_discovery/README.md). This lane assumes the reserves are already extracted. |
+| The trade-time entry-liquidity floor | [`trading_and_execution/`](../trading_and_execution/README.md). Computing liquidity is here; gating on it is there. |
 
-- `concept`: [Unified PriceResolver and Liquidity](unified_price_resolver_and_liquidity_575757058c6743ae.md) — shared resolver, WSOL and direct-USD quote paths.
-- `concept`: [Central SOL/USD Price Feed with Canary Guard](sol_usd_price_feed_4d7a9f2c6e3b1580.md) — multi-protocol committee, divergence guard, circuit breaker.
-- `concept`: [SOL/USD Fallback Philosophy](sol_usd_fallback_philosophy_1573a11808a84090.md) — fail-safe rationale: return `None` rather than degraded fallbacks.
-- `reference`: [Multi-Pool SOL/USD Oracle TL;DR](multi_pool_sol_usd_oracle_tldr_9f0e5b3a2c1d4e78.md) — current-runtime TL;DR for the five-pool oracle, WSOL/USD1 lane.
-- `reference`: [Raydium V4 Reserve Semantics](raydium_v4_reserve_semantics_831c3c440ae84aa6.md) — `ray_log` vs `postTokenBalances` reserve interpretation.
-- `reference`: [Reserve-Based Pricing for Volume](reserve_based_pricing_f361d96a95a74b96.md) — pricing formula derived from `ray_log` reserves.
-- `reference`: [Mint-Aware Volume Leg & Quote Filter](mint_aware_volume_leg_f3a6c8579acf4067.md) — volume-leg selection accounting for token ordering.
-
-## Related architecture (non-wiki)
+## Related architecture
 
 - [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md)
 
-## Related runbooks
-
-- *(no pricing-specific runbook today)*
-
-## Code paths
+## Code
 
 - `helios/pricing/` — PriceResolver, SOL/USD feed
 - `helios/calculators/` — reserve interpretation, liquidity computation
-
-## Historical / superseded
-
-- *(none currently — the pricing path has been continuously refined rather than replaced; see individual page lineage in `links` if needed)*
-
-## Known gaps
-
-- *(none flagged at Phase 1 scaffolding)*

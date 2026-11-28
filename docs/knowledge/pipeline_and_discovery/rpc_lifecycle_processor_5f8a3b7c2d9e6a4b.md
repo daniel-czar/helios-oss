@@ -3,7 +3,7 @@ id: 5f8a3b7c2d9e6a4b
 kind: kb
 title: "RPC Lifecycle Processor — Pool State Management"
 created: 2025-01-23
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: concept
@@ -17,51 +17,43 @@ code_paths:
 anchors:
   - id: 5f8a3b7c2d9e6a4b-CO
     key: concepts
-    heading: "3. Core Concepts & Model"
+    heading: "Core model"
   - id: 5f8a3b7c2d9e6a4b-OP
     key: operations
-    heading: "5. Examples & Use Cases"
+    heading: "Examples"
 ---
 
-# Knowledge Base – RPC Lifecycle Processor
+# RPC lifecycle processor
 
-## 0. Overview
+The RPC lifecycle processor moves pools through their lifecycle states
+(ACTIVE → EARLY_COOLDOWN → LATE_COOLDOWN → INACTIVE) inside the RPC Pipeline
+Orchestrator, so pool lifecycle management runs without the legacy Solscan
+pipeline runner. It is a sidecar task: a background asyncio task beside the
+main 15s RPC collection cycle.
 
-**Summary:**  
-The RPC Lifecycle Processor manages pool state transitions (ACTIVE → EARLY_COOLDOWN → LATE_COOLDOWN → INACTIVE) within the RPC Pipeline Orchestrator, enabling autonomous pool lifecycle management without dependency on the legacy Solscan pipeline runner.
+Lifecycle transitions used to run only in the legacy Solscan-based pipeline
+orchestrator. In RPC-only deployments pools stayed ACTIVE indefinitely,
+which grew the monitored set without bound, raised RPC costs over time and
+violated the "Fresh Pools Only" architecture principle. The processor fixes
+this by running the existing `lifecycle_module` logic inside the RPC
+orchestrator as a non-blocking background task.
 
-**Scope:**  
-This KB covers the lifecycle processor's integration into the RPC orchestrator, thread safety considerations, reference pool protection, and operational guidance for monitoring and troubleshooting.
+This page covers that integration, thread safety, reference pool protection,
+monitoring and troubleshooting. The transition logic itself is in
+`lifecycle_module.py`; the broader three-tier monitoring strategy is ADR-004.
 
-**Non-goals:**  
-This KB does not cover the lifecycle transition logic itself (see `lifecycle_module.py`) or the broader three-tier monitoring strategy (see ADR-004).
+| State | Meaning |
+| :-- | :-- |
+| ACTIVE | New pools |
+| EARLY_COOLDOWN | 90+ min old |
+| LATE_COOLDOWN | 8.5+ hr old |
+| INACTIVE | Monitoring stopped |
 
----
+Reference pools, critical pools such as SOL/USDC used for USD pricing, must
+never transition to INACTIVE.
 
-## 1. Definitions & Terminology
+## Core model
 
-- **Lifecycle States** — The four pool monitoring states: ACTIVE (new pools), EARLY_COOLDOWN (90+ min old), LATE_COOLDOWN (8.5+ hr old), INACTIVE (monitoring stopped)
-- **Reference Pools** — Critical pools like SOL/USDC used for USD pricing that must never transition to INACTIVE
-- **Sidecar Task** — Background asyncio task running alongside the main 15s RPC collection cycle
-- **Thread-Safe DAL** — Fresh database connection created per lifecycle run to avoid thread concurrency issues
-- **Async/Sync Bridge** — Using `asyncio.to_thread` to run synchronous code without blocking the event loop
-
----
-
-## 2. Background & Context
-
-Previously, pool lifecycle transitions only occurred in the legacy Solscan-based pipeline orchestrator. When running RPC-only deployments, pools would remain ACTIVE indefinitely, causing:
-- Unbounded growth of monitored pools
-- Increasing RPC costs over time
-- Violation of the "Fresh Pools Only" architecture principle
-
-The RPC Lifecycle Processor solves this by integrating the existing `lifecycle_module` logic directly into the RPC orchestrator as a non-blocking background task.
-
----
-
-## 3. Core Concepts & Model
-
-### Thread Safety Architecture
 ```
 Main Thread (asyncio event loop)
 ├── RPC WebSocket handlers (heartbeat critical)
@@ -74,33 +66,51 @@ Main Thread (asyncio event loop)
             └── Runs process_pool_lifecycle_transitions
 ```
 
-### Key Invariants
-1. **Event Loop Protection**: Lifecycle never blocks the main asyncio event loop
-2. **Database Isolation**: Each lifecycle run gets fresh DB connections
-3. **Reference Pool Safety**: Configured pools never transition regardless of age
-4. **Atomic Updates**: Status changes use conditional WHERE clauses
+Invariants:
 
----
+1. **Event loop protection.** Lifecycle never blocks the main asyncio event
+   loop; synchronous work runs through `asyncio.to_thread`. Lifecycle DB
+   operations take 100-500ms, so running them in the main 15s loop was
+   rejected: on the critical path they would cause timing drift and
+   possible cycle skips under high load.
+2. **Database isolation.** Each lifecycle run gets fresh DB connections.
+   Python DB drivers such as psycopg2 are not thread-safe; sharing
+   connections between threads causes segfaults, corrupted results or
+   deadlocks.
+3. **Reference pool safety.** Configured pools never transition, whatever
+   their age.
+4. **Atomic updates.** Status changes use conditional WHERE clauses.
 
-## 4. How It Works (Mechanics)
+## How it works
 
-### Startup Sequence
-1. `RpcPipelineOrchestrator.start()` checks `ENABLE_LIFECYCLE_PROCESSOR`
-2. If enabled, spawns `_run_lifecycle_processor()` as background task
-3. Task runs independently of 15s collection cycles
+At startup:
 
-### Execution Flow (every 60 seconds)
-1. **Wake**: Background task wakes from sleep
-2. **Thread Spawn**: Creates worker thread via `asyncio.to_thread`
-3. **DB Setup**: Worker thread creates fresh `DbCore` + `PipelineDataAccess`
-4. **Adapter Creation**: Wraps DAL with `_LifecycleDbAdapter` for reference pool filtering
-5. **Transitions**: Calls `process_pool_lifecycle_transitions` with timezone-aware datetime
-6. **Metrics**: Updates counters, histogram, and last success gauge
-7. **Heartbeat**: Updates `pipeline_state.lifecycle_last_success_timestamp`
-8. **Sleep**: Returns to 60s sleep
+1. `RpcPipelineOrchestrator.start()` checks `ENABLE_LIFECYCLE_PROCESSOR`.
+2. If it is enabled, it spawns `_run_lifecycle_processor()` as a background
+   task.
+3. The task runs independently of the 15s collection cycles.
 
-### Reference Pool Protection
-The adapter pattern filters reference pools at the data layer:
+Every 60 seconds:
+
+1. **Wake.** The background task wakes from sleep.
+2. **Thread spawn.** It creates a worker thread with `asyncio.to_thread`.
+3. **DB setup.** The worker thread creates a fresh `DbCore` and
+   `PipelineDataAccess`.
+4. **Adapter.** It wraps the DAL in `_LifecycleDbAdapter` for reference pool
+   filtering.
+5. **Transitions.** It calls `process_pool_lifecycle_transitions` with a
+   timezone-aware datetime.
+6. **Metrics.** It updates the counters, the histogram and the last-success
+   gauge.
+7. **Heartbeat.** It updates `pipeline_state.lifecycle_last_success_timestamp`.
+8. **Sleep.** It returns to its 60s sleep.
+
+If the processor crashes, the supervisor retries 3 times with exponential
+backoff, then waits for the next 60s interval. The main RPC collection
+continues unaffected.
+
+The adapter filters reference pools at the data layer:
+
 ```python
 class _LifecycleDbAdapter:
     def get_pools_by_status(self, statuses, exclude_reference=False):
@@ -109,71 +119,52 @@ class _LifecycleDbAdapter:
         return [r for r in rows if r["pool_address"] not in self._skip]
 ```
 
----
+## Examples
 
-## 5. Examples & Use Cases
+- **Normal aging.** A pool created at 14:00 is ACTIVE and collected every
+  15s. At 15:30 it is 90 min old and the next run moves it to
+  EARLY_COOLDOWN; at 22:30, 8.5 hr old, to LATE_COOLDOWN; the next day at
+  08:30, 18.5 hr old, to INACTIVE.
+- **Established pool exclusion.** With `EXCLUDE_ESTABLISHED_POOLS=true`, an
+  ACTIVE pool whose tokens both have 1000+ holders moves directly to
+  INACTIVE, skipping the cooldown phases.
+- **Reference pool.** The SOL/USDC pool
+  (58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2) stays ACTIVE forever, even
+  at 30 days old, because it is in REFERENCE_PRICE_POOLS.
 
-### Example A: Normal Pool Aging
-**Scenario**: New pool created at 14:00  
-**Timeline**:
-- 14:00 - Pool in ACTIVE state, collected every 15s
-- 15:30 - Lifecycle runs, pool is 90 min old → transitions to EARLY_COOLDOWN
-- 22:30 - Lifecycle runs, pool is 8.5 hr old → transitions to LATE_COOLDOWN  
-- Next day 08:30 - Pool is 18.5 hr old → transitions to INACTIVE
+## Pitfalls
 
-### Example B: Established Pool Exclusion
-**Scenario**: ACTIVE pool where both tokens have 1000+ holders  
-**Outcome**: When `EXCLUDE_ESTABLISHED_POOLS=true`, pool transitions directly to INACTIVE, skipping cooldown phases
+Critical:
 
-### Example C: Reference Pool Protection
-**Scenario**: SOL/USDC pool (58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2) is 30 days old  
-**Outcome**: Remains ACTIVE forever as it's in REFERENCE_PRICE_POOLS
+- **Missing asyncio.to_thread.** Calling lifecycle directly blocks the
+  WebSocket heartbeats and causes disconnections.
+- **Sharing self.db.** Passing the orchestrator's DB connection to the
+  thread causes corruption or crashes.
+- **Wrong timezone.** A naive datetime causes comparison errors in the
+  lifecycle logic.
 
----
+Common mistakes:
 
-## 6. Pitfalls & Gotchas
+- **Too frequent cycles.** An interval <30s adds unnecessary DB load.
+- **Forgetting reference pools.** Without REFERENCE_PRICE_POOLS, pricing
+  pools go INACTIVE. Set `REFERENCE_PRICE_POOLS=pool1,pool2,pool3`
+  (comma-separated) and always include the SOL/USDC pool.
+- **Duplicate runners.** Running both RPC and legacy lifecycle causes
+  double transitions (harmless but wasteful). Several RPC orchestrators with
+  lifecycle enabled are safe, because conditional WHERE clauses prevent
+  races, but wasteful: only one instance needs it.
 
-### Critical Issues
-- **Missing asyncio.to_thread**: Calling lifecycle directly will block WebSocket heartbeats → disconnections
-- **Sharing self.db**: Passing orchestrator's DB connection to thread → corruption/crashes
-- **Wrong timezone**: Using naive datetime → comparison errors in lifecycle logic
+## Debugging
 
-### Common Mistakes
-- **Too frequent cycles**: Setting interval <30s causes unnecessary DB load
-- **Forgetting reference pools**: Not setting REFERENCE_PRICE_POOLS → pricing pools go INACTIVE
-- **Race with legacy runner**: Running both RPC and legacy lifecycle → double transitions (harmless but wasteful)
+- Check the `rpc_lifecycle_last_success_timestamp` metric for liveness.
+- Verify that `rpc_lifecycle_errors_total` is not incrementing.
+- Use DEBUG logging to see reference pool skips.
+- Query the database directly:
+  `SELECT pool_address, status, created_time FROM pools WHERE status != 'INACTIVE'`
 
-### Debugging Tips
-- Check `rpc_lifecycle_last_success_timestamp` metric for liveness
-- Verify `rpc_lifecycle_errors_total` isn't incrementing
-- Use DEBUG logging to see reference pool skips
-- Query DB directly: `SELECT pool_address, status, created_time FROM pools WHERE status != 'INACTIVE'`
+## References
 
----
-
-## 7. FAQ
-
-**Q: Why not run lifecycle in the main 15s loop?**  
-A: Lifecycle DB operations take 100-500ms. Adding this to the critical path would cause timing drift and potential cycle skips during high load.
-
-**Q: Can I run multiple RPC orchestrators with lifecycle enabled?**  
-A: Yes, the atomic DB updates with conditional WHERE clauses prevent race conditions. However, it's wasteful - only one instance needs it enabled.
-
-**Q: What happens if lifecycle processor crashes?**  
-A: The supervisor pattern retries 3 times with exponential backoff. After that, it waits for the next 60s interval. The main RPC collection continues unaffected.
-
-**Q: How do I add more reference pools?**  
-A: Set `REFERENCE_PRICE_POOLS=pool1,pool2,pool3` (comma-separated). Always include the SOL/USDC pool.
-
-**Q: Why create fresh DB connections per run?**  
-A: Python DB drivers like psycopg2 aren't thread-safe. Sharing connections between threads causes segfaults, corrupted results, or deadlocks. Fresh connections eliminate this risk.
-
----
-
-## 8. References
-
-- Spec: not distributed
-- Implementation Retro: not distributed
+- Spec and implementation retro: not distributed
 - Architecture Overview: @doc[da3349d4a7994708]
 - ADR-004: Three-Tier Lifecycle
 - ADR-055: Async-Sync Bridge Pattern

@@ -3,7 +3,7 @@ id: 677c31bed62b42e9
 kind: index
 title: "Pipeline & Discovery"
 created: 2026-05-04
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: index
@@ -22,50 +22,52 @@ code_paths:
 
 # Pipeline & Discovery
 
-## Charter
+This lane explains how pools enter the system and how their state is kept
+fresh: the staged RPC pipeline (Discovery → SyncState → TxDrain → PoolFetch →
+Filter → Decimals → Snapshot → Persistence → Canary → Ops), the discovery
+modes (Raydium V4/CPMM/CLMM, Meteora DAMM v2, Pumpswap), the program-ID
+decoder registry, lifecycle transitions, per-status sampling, the snapshot
+flow and the pool reaper.
 
-This lane explains how pools enter the system and how their state is kept fresh. It covers the staged RPC pipeline (Discovery → SyncState → TxDrain → PoolFetch → Filter → Decimals → Snapshot → Persistence → Canary → Ops), discovery modes (Raydium V4/CPMM/CLMM, Meteora DAMM v2, Pumpswap), the program-ID decoder registry, lifecycle transitions, per-status sampling, snapshot flow, and the pool reaper.
+## Pages
 
-## Near-MECE seams
+| Page | Role | What it answers |
+| :-- | :-- | :-- |
+| [Orchestrator Pipeline — Staged Architecture](orchestrator_pipeline_7a386f83b9354995.md) | `concept` | How the 15s RPC cycle splits into state managers and stages, with parity to the legacy monolith. |
+| [RPC Ingestion & Filters](rpc_ingestion_and_filters_2d548152c3f74999.md) | `concept` | What comes from WebSocket push and what from HTTP polling, and where each filter applies. |
+| [RPC Lifecycle Processor](rpc_lifecycle_processor_5f8a3b7c2d9e6a4b.md) | `concept` | How a background task moves pools from ACTIVE to INACTIVE, and how it ties into sampling and the reaper. |
+| [WebSocket Robustness v2](ws_robustness_v2_252c40856f2545bf.md) | `concept` | Heartbeat detection, jittered reconnect, subscription restoration and metrics. |
+| [Per-Status Sampling & Split-List Pattern](per_status_sampling_669d4b2a3cd34443.md) | `concept` | How sampling by status cuts HTTP RPC cost: ACTIVE always, EARLY every N, LATE every M. |
+| [Program-Centric Discovery & Decoder Registry](program_centric_discovery_d7e5268769074107.md) | `concept` | How config selects the AMM programs to watch: per-AMM enable flags, decoders keyed by `program_id`. |
+| [Enhanced vs Basic Discovery](enhanced_vs_basic_discovery_6ab7dfcfaa91492d.md) | `concept` | Log-based versus `programSubscribe`-based discovery, and their trade-offs. |
+| [Pool Reaper](pool_reaper_25db9ef86fa04a31.md) | `concept` | When a low-liquidity pool is set `INACTIVE`; current defaults, dry runs, manual reaps. |
+| [Decoder Selection Registry](decoder_selection_registry_fd2b2ecd675f45c1.md) | `reference` | Program-ID routing, the probe cache and per-AMM layout dispatch. |
+| [Persist Mint Decimals](persist_decimals_2fb4eabb4f384a46.md) | `reference` | How discovered mint decimals are written to `tokens.decimals`. |
 
-- **Looks adjacent but lives elsewhere — pricing interpretation of pool reserves:** what a reserve *means* for price and TVL → see [`pricing_and_liquidity/`](../pricing_and_liquidity/README.md). This lane decodes the bytes; that lane interprets them.
-- **Looks adjacent but lives elsewhere — security labelling of discovered pools:** scam/coordinated-launch/Potemkin detection → see [`safety_and_quality_controls/`](../safety_and_quality_controls/README.md). The reaper *mechanism* lives here; reaper *policy and detection* lives there.
-- **Looks adjacent but lives elsewhere — training-time backfill of historical pools:** see [`research_backfill_and_validation/`](../research_backfill_and_validation/README.md). Live pipeline lives here; offline backfill lives there.
+## Lives elsewhere
 
-## Current pages
+| Topic | Lane |
+| :-- | :-- |
+| What a reserve means for price and TVL | [`pricing_and_liquidity/`](../pricing_and_liquidity/README.md). This lane decodes the bytes; that lane interprets them. |
+| Scam, coordinated-launch and Potemkin labelling of discovered pools | [`safety_and_quality_controls/`](../safety_and_quality_controls/README.md). The reaper *mechanism* is here; reaper *policy and detection* are there. |
+| Offline backfill of historical pools for training | [`research_backfill_and_validation/`](../research_backfill_and_validation/README.md) |
+| The Solscan-era pipeline | [`history_and_superseded_paths/`](../history_and_superseded_paths/README.md); [Token Timeseries Deprecation](../history_and_superseded_paths/token_timeseries_deprecation_61450f4703dd4ab2.md) covers its data model. |
 
-- `concept`: [Orchestrator Pipeline — Staged Architecture](orchestrator_pipeline_7a386f83b9354995.md) — staged decomposition, 15s cycle, parity with the legacy monolith.
-- `concept`: [RPC Ingestion & Filters](rpc_ingestion_and_filters_2d548152c3f74999.md) — WebSocket vs HTTP ingestion modes, filter trade-offs.
-- `concept`: [RPC Lifecycle Processor](rpc_lifecycle_processor_5f8a3b7c2d9e6a4b.md) — pool state management, status transitions, sampling/reaper integration.
-- `concept`: [WebSocket Robustness v2](ws_robustness_v2_252c40856f2545bf.md) — heartbeat, jittered reconnect, subscription restoration.
-- `concept`: [Per-Status Sampling & Split-List Pattern](per_status_sampling_669d4b2a3cd34443.md) — cost/freshness controls; ACTIVE always, EARLY every N, LATE every M.
-- `concept`: [Program-Centric Discovery & Decoder Registry](program_centric_discovery_d7e5268769074107.md) — program-ID-keyed registry; per-AMM enable flags.
-- `concept`: [Enhanced vs Basic Discovery](enhanced_vs_basic_discovery_6ab7dfcfaa91492d.md) — log-based vs `programSubscribe`-based discovery trade-offs.
-- `concept`: [Pool Reaper](pool_reaper_25db9ef86fa04a31.md) — liquidity-threshold inactivation, manual overrides, current defaults.
-- `reference`: [Decoder Selection Registry](decoder_selection_registry_fd2b2ecd675f45c1.md) — program-ID routing, probe cache, per-AMM dispatch.
-- `reference`: [Persist Mint Decimals](persist_decimals_2fb4eabb4f384a46.md) — decimals persistence into `tokens.decimals`.
-
-## Related architecture (non-wiki)
+## Related architecture and runbooks
 
 - [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md) — RPC pipeline section
-
-## Related runbooks
-
 - [RPC Operational Parity](../observability_and_operations/rpc_ops_parity_4900c3562ab14ff5.md) (in `observability_and_operations/`)
 - [Window Aggregation Smoke Commands](../../runbooks/76bddced925e402b_window_aggregation_smoke_commands.md)
 
-## Code paths
+## Code
 
-- `helios/orchestrator/rpc_pipeline_orchestrator.py` — pipeline entrypoint
+- `helios/orchestrator/rpc_pipeline_orchestrator.py` — pipeline entry point
 - `helios/collectors/` — pool snapshotter, volume collector, unique-trader collector
 - `helios/decoders/` — AMM/CLMM decoder registry
 - `helios/providers/` — RPC client, Helius client, WS client, slot tracker
 - `helios/lifecycle_module.py` — lifecycle transitions
 
-## Historical / superseded
-
-See [`history_and_superseded_paths/`](../history_and_superseded_paths/README.md) for the Solscan-era pipeline narrative.
-
 ## Known gaps
 
-- The pool-snapshot end-to-end flow does not have a dedicated `concept` page yet — it's covered piecemeal across the orchestrator, snapshotter, and lifecycle pages. Candidate for a Phase 4 consolidation page.
+- No page covers the pool-snapshot flow end to end; the orchestrator and
+  lifecycle pages and the snapshotter code cover it piecemeal.

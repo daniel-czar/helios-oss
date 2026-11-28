@@ -3,7 +3,7 @@ id: 1573a11808a84090
 kind: kb
 title: "SOL/USD Price Feed — Fallback Philosophy & System Behavior"
 created: 2025-01-20
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
@@ -16,89 +16,75 @@ code_paths:
 anchors:
   - id: 1573a11808a84090-CQ
     key: core-question
-    heading: "3. Core Question: Where Should the System Fail?"
+    heading: "Where should the system fail?"
   - id: 1573a11808a84090-INV
     key: invariants
-    heading: "4. Strategy Invariants & Implications"
+    heading: "Strategy invariants"
 ---
 
-# Knowledge Base – SOL/USD Price Feed Fallback Philosophy
+# SOL/USD fallback philosophy
 
-## 0. Overview
+When price data is unavailable, the SOL/USD feed returns `None` instead of a
+degraded fallback. Each service then fails safe on its own terms, which fits
+the asymmetric high-risk/high-reward trading strategy that Helios was built
+for. This page explains that system-wide behaviour and the service-layer
+responses.
 
-**Summary:**  
-Documents the philosophical decision to return `None` when price data is unavailable rather than providing degraded fallbacks, creating a natural fail-safe behavior aligned with Helios's high-risk/high-reward trading strategy.
+## The strategy
 
-**Scope:**  
-System-wide behavior during price data unavailability, service-layer responses, and alignment with the asymmetric trading strategy.
+Helios is designed around an asymmetric moonshot strategy:
 
----
+- positions target extreme multiples (10-100x returns);
+- individual position loss is acceptable (99% expected failure rate);
+- forced or panic sells guarantee total loss;
+- holding through uncertainty preserves recovery potential, its
+  *optionality*.
 
-## 1. Definitions & Terminology
+A *forced sell* here is a liquidation based on stale or incorrect data rather
+than on ML signals.
 
-- **Canary** — Internal SOL/USD price derived from a committee of deep SOL/stable pools (multi‑pool on‑chain oracle maintained by the RPC pipeline and `PriceOracle`)
-- **External** — SOL/USD price from CoinGecko API (or similar vendor), used only for offline/backfill tooling and non‑critical conversions; no longer used in `get_best_effort_sol_usd()` on the live trading path
-- **Asymmetric Strategy** — High-risk positions targeting 10-100x returns, accepting 99% loss rate
-- **Forced Sell** — Liquidation based on stale/incorrect data rather than ML signals
-- **Optionality** — Preserving the possibility of recovery by holding positions
+## Where should the system fail?
 
----
+Total price-data failure, with no functioning multi-pool oracle and no
+reliable backup price, means one of three situations:
 
-## 2. Background & Context
+| Situation | What it implies | Best action |
+| :-- | :-- | :-- |
+| **Solana chain outage** (e.g., Feb 2024, 5-hour outage) | Trades cannot execute anyway; Jupiter needs prices to route. | Wait for recovery |
+| **Total network partition** | The system is isolated from the external world; no meaningful action is possible. | Preserve state |
+| **Catastrophic local failure** | There are bigger problems than trading; system integrity is compromised. | Fail safe |
 
-Project Helios employs an asymmetric moonshot strategy where:
-- Positions target extreme multiples (10-100x returns)
-- Individual position loss is acceptable (99% expected failure rate)
-- Forced/panic sells guarantee total loss
-- Holding through uncertainty preserves recovery potential
+In all of them, attempting trades with stale data is worse than inaction. The
+same principle applies when Solana is fine but Helios's own connection is
+broken: prices cannot be verified, so the system should not trade. The
+opportunity cost of missing trades is acceptable against the risk of bad
+trades.
 
-This context fundamentally shapes how the system should behave when price data becomes unavailable.
+## Strategy invariants
 
----
+The key invariant is **"Predictions are never changed once issued"**:
 
-## 3. Core Question: Where Should the System Fail?
+- the T+15m Frontier prediction stands regardless of subsequent events;
+- the T+30m exit multiplier is immutable once set;
+- nothing is re-evaluated on post-outage conditions. Positions opened just
+  before an outage keep their original predictions; when data returns, exit
+  logic resumes with fresh prices but the original multipliers.
 
-When facing total price data failure (no functioning multi‑pool oracle and no reliable backup price), we're in one of:
+The implications:
 
-1. **Solana chain outage** (e.g., Feb 2024, 5-hour outage)
-   - Trades cannot execute anyway
-   - Jupiter needs prices to route
-   - Best action: Wait for recovery
+- **Forced sells = 99% guaranteed loss**; they break the asymmetric bet.
+- **Holding preserves optionality**; a position can still hit 100x on
+  recovery.
+- **Missing new entries is an acceptable opportunity cost** (safety over
+  FOMO).
 
-2. **Total network partition**
-   - System is isolated from external world
-   - No meaningful actions possible
-   - Best action: Preserve state
+Hence the core principle: **uncertainty should halt new actions, not force
+exits.**
 
-3. **Catastrophic local failure**
-   - Bigger problems than trading
-   - System integrity compromised
-   - Best action: Fail safe
+## How the fallback cascade works
 
-In ALL scenarios, attempting trades with stale data is worse than inaction.
+The price oracle returns an actual price or `None`:
 
----
-
-## 4. Strategy Invariants & Implications
-
-### Key Invariant
-**"Predictions are never changed once issued"**
-- T+15m Frontier prediction stands regardless of subsequent events
-- T+30m Exit multiplier is immutable once set
-- No re-evaluation based on post-outage conditions
-
-### Strategic Implications
-- **Forced sells = 99% guaranteed loss** (breaks the asymmetric bet)
-- **Holding = preserves optionality** (can still hit 100x on recovery)  
-- **Missing new entries = acceptable opportunity cost** (safety > FOMO)
-
-This leads to the core principle: **Uncertainty should halt new actions, not force exits.**
-
----
-
-## 5. How the Fallback Cascade Works
-
-### Price Oracle Behavior
 ```python
 def get_best_effort_sol_usd() -> Optional[float]:
     # Returns actual price or None – no degraded fallbacks and no vendor dependency
@@ -113,112 +99,82 @@ def get_best_effort_sol_usd() -> Optional[float]:
     return None  # Confidence too low or price missing
 ```
 
-### Service Layer Responses
+Each service responds without special handling:
 
-**Pipeline Service:**
-- Continues collecting all available data
-- Logs degraded state but doesn't halt
-- Maintains heartbeat showing "alive but degraded"
-- Natural behavior - collection != decision-making
+- **Pipeline service.** Continues collecting all available data, logs the
+  degraded state without halting, and keeps a heartbeat showing "alive but
+  degraded". Collection is not decision-making.
+- **Prediction service.** Skips predictions while the price is `None`, since
+  it cannot compute features without the SOL price; they are queued for retry
+  when prices return.
+- **Trading service.** `trading:paused` prevents new entries. Existing
+  positions are held; they cannot execute without prices anyway. When prices
+  return, the service honours the original exit predictions: inaction over
+  wrong action.
 
-**Prediction Service:**
-- Skips predictions when price is None
-- Cannot compute features without SOL price
-- Natural halt - no special handling needed
-- Queued for retry when prices return
+## Rejected: graduated fallbacks
 
-**Trading Service:**
-- `trading:paused` prevents new entries (via canary guard)
-- Existing positions held (cannot execute without prices anyway)
-- When prices return, honors original exit predictions
-- Natural safety - inaction over wrong action
+The first design considered a fallback chain, tried in order:
 
----
-
-## 6. Why Not Graduated Fallbacks?
-
-Initially considered fallback chain:
-1. External (fresh) → 
-2. Canary (fresh) → 
-3. Database last-known-good → 
+1. External (fresh)
+2. Canary (fresh)
+3. Database last-known-good
 4. Hardcoded constant
 
-**Rejected because:**
-- Each fallback degrades decision quality
-- Stale prices in volatile crypto are meaningless
-- Creates false confidence in bad data
-- Complexity without value
+It was rejected because each fallback degrades decision quality, stale
+prices in volatile crypto are meaningless, the chain creates false
+confidence in bad data, and it adds complexity without value.
 
-**Exception: Display-only fallback**
+The one exception is a display-only fallback:
+
 ```python
 def get_sol_usd_display() -> float:
     # For UI/logs ONLY - never for trading decisions
     return get_best_effort_sol_usd() or SOL_USD_FALLBACK_DISPLAY
 ```
 
----
+## The canary's role
 
-## 7. Understanding the Canary's Role
+The canary is the internal SOL/USD price of the multi-pool on-chain oracle,
+maintained by the RPC pipeline and `PriceOracle`. It is the **primary**
+SOL/USD source for live trading and plays three roles:
 
-The canary is now the **primary** SOL/USD source for live trading:
+1. **Committee-derived price.** It aggregates SOL/USD from a fixed committee
+   of deep Raydium SOL/USDC and SOL/USD1 pools via median and outlier
+   rejection, with USD1-peg validation.
+2. **Confidence signal.** It exposes confidence levels
+   (`HIGH`/`MEDIUM`/`LOW`/`NONE`) and per-pool inclusion metrics for
+   observability and future risk controls.
+3. **Failure signal.** It returns `None` (or `confidence="NONE"`) when the
+   committee cannot produce a trustworthy price, for example when all pools
+   are stale or deeply inconsistent.
 
-1. **Committee‑derived price** → Aggregates SOL/USD from a fixed committee of deep Raydium SOL/USDC and SOL/USD1 pools via median + outlier rejection, with USD1‑peg validation.
-2. **Confidence signal** → Exposes confidence levels (`HIGH`/`MEDIUM`/`LOW`/`NONE`) and per‑pool inclusion metrics for observability and future risk controls.
-3. **Failure signal** → Returns `None` (or `confidence="NONE"`) when the committee cannot produce a trustworthy price (e.g., all pools stale or deeply inconsistent).
+External SOL/USD prices from CoinGecko (or a similar vendor) serve only
+offline/backfill tooling and non-critical conversions; `get_best_effort_sol_usd()`
+no longer uses them on the live trading path. The historical divergence
+guard against CoinGecko is currently neutralised. The canary's job is to
+provide a venue-aligned on-chain SOL/USD price and to signal uncertainty
+clearly by returning `None` instead of degrading to stale or vendor-only
+data.
 
-The historical divergence guard vs CoinGecko is currently neutralised: external vendor prices are no longer part of the live decision path. The canary's job is to:
-- Provide a venue‑aligned on‑chain SOL/USD price.
-- Clearly signal uncertainty by returning `None` instead of degrading to stale or vendor‑only data.
+## Design principles
 
----
+- **"Sophisticated Simplicity".** One simple rule, no data = no action, with
+  no complex fallback chains; each service behaves naturally.
+- **"Fail Safe, Not Fail Operational".** Safety through inaction preserves
+  capital during uncertainty and keeps degraded states clear. "Operational"
+  with bad data is worse than "safely paused", because the asymmetric
+  strategy amplifies the cost of wrong decisions.
+- **"PostgreSQL as Message Bus".** A null price naturally prevents message
+  creation, so there are no special "degraded message" types and database
+  state remains consistent.
 
-## 8. System Philosophy Alignment
+`None` is an unambiguous failure mode, which also simplifies debugging: it is
+clear when and why the system halted.
 
-This approach aligns with Helios's core principles:
+## References
 
-**"Sophisticated Simplicity"**
-- Simple rule: No data = No action
-- No complex fallback chains
-- Each service behaves naturally
-
-**"Fail Safe, Not Fail Operational"**
-- Safety through inaction
-- Preserves capital during uncertainty
-- Clear degraded states
-
-**"PostgreSQL as Message Bus"**
-- Null price naturally prevents message creation
-- No special "degraded message" types
-- Database state remains consistent
-
----
-
-## 9. Operational Benefits
-
-1. **Clear failure modes** - None is unambiguous
-2. **Natural service degradation** - No special handlers needed
-3. **Preserves optionality** - Positions can still recover
-4. **Reduces false confidence** - No decisions on bad data
-5. **Simplifies debugging** - Clear when/why system halted
-
----
-
-## 10. FAQ
-
-**Q: What if Solana is fine but our connection is broken?**  
-A: Same principle applies - we can't verify prices, so we shouldn't trade. The opportunity cost of missing trades is acceptable vs. the risk of bad trades.
-
-**Q: Shouldn't we try to stay operational during outages?**  
-A: "Operational" with bad data is worse than "safely paused". Our asymmetric strategy amplifies the cost of wrong decisions.
-
-**Q: What about positions opened just before an outage?**  
-A: They retain their original predictions. When data returns, exit logic resumes with fresh prices but original multipliers.
-
----
-
-## 11. References
-
-- Proto-spec: not distributed "Central SOL/USD Feed"
-- Implementation: not distributed "Central SOL/USD Feed Implementation"
-- Analysis: not distributed "Implementation Analysis"
-- ADR-056: USDC-only trading strategy (reinforces hold vs. panic-sell)
+- Design documents (not distributed): the proto-spec "Central SOL/USD Feed",
+  the implementation "Central SOL/USD Feed Implementation", and the analysis
+  "Implementation Analysis".
+- ADR-056: USDC-only trading strategy (reinforces hold vs. panic-sell).
