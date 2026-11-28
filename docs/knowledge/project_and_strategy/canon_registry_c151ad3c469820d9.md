@@ -52,6 +52,8 @@ with the prior canon and superseded postures, is in
 
 - New trading entries are off by default (`TRADING_ENABLED=false`,
   `TRADING_DRY_RUN=true`); exits and position monitoring still run.
+  `TRADING_DRY_RUN` skips entry buys only: exits and, with entries enabled,
+  wallet-rebalance swaps execute on chain.
 - Prediction runs independently of `TRADING_ENABLED`, with the
   `legacy_prediction_set` runtime family by default.
 - `decision_funnel_v1` is the intended next production architecture

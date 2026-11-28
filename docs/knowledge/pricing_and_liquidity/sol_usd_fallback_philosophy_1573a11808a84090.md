@@ -104,18 +104,24 @@ Each service responds without special handling:
 - **Pipeline service.** Continues collecting all available data, logs the
   degraded state without halting, and keeps a heartbeat showing "alive but
   degraded". Collection is not decision-making.
-- **Prediction service.** Skips WSOL-quoted pools while the price is `None`,
-  since their `liquidity_usd` feature stays `NULL` without the SOL price;
-  they are queued for retry when prices return.
-- **Trading service.** Skips SOL-quoted BUYs (`SOL_PRICE_UNAVAILABLE`).
-  USDC- and USD1-quoted entries continue under the default
-  `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled`, every BUY is
-  rejected (`capital_snapshot_unavailable`). No component sets
-  `trading:paused` on a missing price; the worker still blocks new entries
+- **Prediction service.** A frontier candidate needs a non-null
+  `liquidity_usd` in its last `pool_timeseries` row at or before its cutoff.
+  For WSOL-quoted pools that value stays `NULL` without the SOL price, so a
+  pool whose cutoff falls in the gap gets no frontier prediction. Pools that
+  reach their cutoff after prices return are predicted as usual.
+- **Trading service.** SOL-quoted BUYs do not go ahead: they are skipped at
+  execution (`SOL_PRICE_UNAVAILABLE`), or rejected by the risk engine
+  (`liquidity_check_error`) once the pool's latest `liquidity_usd` is
+  `NULL`. USDC- and USD1-quoted entries continue under the default
+  `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled` and the default
+  `ENABLE_SOL_INPUT=true`, every BUY is rejected
+  (`capital_snapshot_unavailable`). No component sets
+  `trading:paused` on a missing price. The worker still blocks new entries
   while that key holds `"paused": true`, and treats a read or parse error as
-  paused. Existing positions are held: price-based exits wait for a price,
-  while the max-hold-time exit still fires. When prices return, the service
-  honours the original exit predictions: inaction over wrong action.
+  paused. Existing positions are held: price-based exits on WSOL-quoted
+  positions wait for a price, and the max-hold-time exit still fires. When
+  prices return, the service honours the original exit predictions: inaction
+  over wrong action.
 
 ## Rejected: graduated fallbacks
 
@@ -134,9 +140,9 @@ The one exception is a display fallback constant, `SOL_USD_FALLBACK_DISPLAY`
 (default 200.0):
 
 ```python
-def get_sol_usd_display() -> float:
-    # For UI/logs ONLY - never for trading decisions
-    return get_best_effort_sol_usd() or SOL_USD_FALLBACK_DISPLAY
+async def get_sol_usd_display() -> Decimal:
+    # Display value; falls back to the constant
+    return await get_best_effort_sol_usd() or SOL_USD_FALLBACK_DISPLAY
 ```
 
 The code also uses this constant when `lamports_to_usd` has no price (fee
@@ -146,8 +152,9 @@ Jito tip sizing and for the estimated SELL FX rate.
 ## The canary's role
 
 The canary is the internal SOL/USD price of the multi-pool on-chain oracle,
-maintained by the RPC pipeline and `PriceOracle`. It is the **primary**
-SOL/USD source for live trading and plays three roles:
+maintained by the RPC pipeline and `PriceOracle`. The trading service
+computes the same committee price from `pool_timeseries` rows. The committee
+price plays three roles:
 
 1. **Committee-derived price.** It aggregates SOL/USD from a fixed committee
    of four deep SOL/USDC pools (Raydium V4, Raydium CLMM, Meteora DAMM v2,

@@ -52,6 +52,14 @@ monitoring and troubleshooting. The transition logic itself is in
 The three durations are fixed in `helios/config.py` (30, 30 and 1 minutes).
 No env variable changes them.
 
+A pool with an unexpired boost key `boost:<pool_address>` in
+`pipeline_state` does not age: when a transition is due, the processor sets
+ACTIVE instead (`OPEN_POSITION_STATE_FLOOR`). A confirmed BUY sets the boost
+to expire 60 minutes after the buy (`POSITION_BOOST_TTL_MINUTES`); a sale
+moves the expiry to 15 minutes after the sale
+(`POSITION_CLOSE_GRACE_PERIOD_MINUTES`). These constants are in
+`helios/constants.py`.
+
 Reference pools, critical pools such as SOL/USDC used for USD pricing, must
 never transition to INACTIVE.
 
@@ -69,16 +77,16 @@ Main Thread (asyncio event loop)
 
 Invariants:
 
-1. **Event loop protection.** Lifecycle never blocks the main asyncio event
-   loop; synchronous work runs through `asyncio.to_thread`. Lifecycle DB
-   operations take 100-500ms, so running them in the main 15s loop was
-   rejected: on the critical path they would cause timing drift and
-   possible cycle skips under high load.
+1. **Event loop protection.** The transition logic does not block the main
+   asyncio event loop; its synchronous DB work runs through
+   `asyncio.to_thread`. Lifecycle DB operations take 100-500ms, so running
+   them in the main 15s loop was rejected: on the critical path they would
+   cause timing drift and possible cycle skips under high load.
 2. **Database access.** Each lifecycle run reuses the orchestrator's
    `PipelineDataAccess`; `process_pool_lifecycle_transitions` sends its
    blocking DB calls to worker threads with `asyncio.to_thread`.
-3. **Reference pool safety.** Configured pools never transition, whatever
-   their age.
+3. **Reference pool safety.** Pools flagged `is_reference_pool` never
+   transition, whatever their age.
 4. **Atomic updates.** Status changes use conditional WHERE clauses.
 
 ## How it works
@@ -92,8 +100,10 @@ At startup:
 
 Every `LIFECYCLE_INTERVAL_SECONDS` (default 60):
 
-1. **Skip set.** `_run_lifecycle_processor` reads the reference pools from
-   the DB to build the set of addresses to skip.
+1. **Skip set.** `_run_lifecycle_processor` reads the ACTIVE and
+   LATE_COOLDOWN pools and keeps those flagged `is_reference_pool` as the
+   set of addresses to skip. This one read runs on the event loop, without
+   `asyncio.to_thread`.
 2. **Adapter.** `_run_lifecycle_once` wraps the DAL in
    `_LifecycleDbAdapter` for reference pool filtering.
 3. **Transitions.** It awaits `process_pool_lifecycle_transitions` with a
@@ -122,11 +132,12 @@ class _LifecycleDbAdapter:
 - **Established pool exclusion.** With `EXCLUDE_ESTABLISHED_POOLS=true`, an
   ACTIVE pool flagged `potentially_established` moves directly to INACTIVE,
   skipping the cooldown phases. When `TOKEN_AGE_USE_RESOLVED_RISK_MINT` is
-  on, the pool also needs a cached token age at or above
-  `TOKEN_AGE_THRESHOLD_DAYS`.
+  on (the default), the pool also needs `pair_role_version` 1, a
+  `main_token_mint` other than USDC, USD1 or WSOL, and a cached token age at
+  or above `TOKEN_AGE_THRESHOLD_DAYS`.
 - **Reference pool.** The SOL/USDC pool
   (58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2) stays ACTIVE forever, even
-  at 30 days old, because it is in REFERENCE_PRICE_POOLS.
+  at 30 days old, because its `is_reference_pool` flag is set.
 
 ## Pitfalls
 
@@ -140,9 +151,11 @@ Critical:
 Common mistakes:
 
 - **Too frequent cycles.** An interval <30s adds unnecessary DB load.
-- **Forgetting reference pools.** Without REFERENCE_PRICE_POOLS, pricing
-  pools go INACTIVE. Set `REFERENCE_PRICE_POOLS=pool1,pool2,pool3`
-  (comma-separated) and always include the SOL/USDC pool.
+- **Forgetting reference pools.** A pricing pool without
+  `is_reference_pool=true` ages to INACTIVE like any other pool. Set the
+  flag with the reference pool migration for SOL/USDC and with the oracle
+  committee migrations for the other committee pools
+  (@doc[669d4b2a3cd34443]).
 - **Duplicate runners.** Running both RPC and legacy lifecycle causes
   double transitions (harmless but wasteful). Several RPC orchestrators with
   lifecycle enabled are safe, because conditional WHERE clauses prevent

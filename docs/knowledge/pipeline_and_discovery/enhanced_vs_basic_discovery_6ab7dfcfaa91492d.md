@@ -51,8 +51,9 @@ Out of scope: a protocol primer; redefining the decoders.
 ## Per-AMM support
 
 Raydium V4, Raydium CLMM/CPMM, Meteora DAMM v2 and Pump.fun AMM all support
-Enhanced discovery behind per-AMM flags. When a flag is off, that program
-stays discoverable through the Basic path.
+Enhanced discovery behind per-AMM flags. When an Enhanced flag is off, that
+program is discovered only if its Basic flag is on; under the defaults,
+Raydium CLMM and Meteora DAMM v2 are discovered by neither path.
 
 | AMM | Enhanced flag | Log marker and parser | Default |
 | :-- | :-- | :-- | :-- |
@@ -63,7 +64,8 @@ stays discoverable through the Basic path.
 | Pump.fun AMM | `ENABLE_ENHANCED_DISCOVERY_PUMPSWAP_AMM` | `Instruction: CreatePool` | Enabled |
 
 The Enhanced collector starts only when `POOL_DISCOVERY_ENABLE` is true
-(the default for the Helius pipeline) and at least one of these flags is on.
+(`AppConfig` sets it when `PIPELINE_PROVIDER=helius`) and at least one of
+these flags is on.
 Each Basic flag, `ENABLE_DISCOVERY_<AMM>`, defaults to false.
 
 ## Core differences
@@ -101,7 +103,7 @@ Each Basic flag, `ENABLE_DISCOVERY_<AMM>`, defaults to false.
   infers the initial base and quote amounts from `postTokenBalances`, and
   emits `DiscoveredPoolEnhanced` with creator and open_time taken from the
   transaction.
-- **Basic (Meteora/CPMM and Pump.fun/CLMM when Enhanced is disabled).** A
+- **Basic (each AMM whose `ENABLE_DISCOVERY_<AMM>` flag is on).** A
   program account update arrives and the orchestrator queues the pool. Later
   cycles decode the state and vaults in the snapshot stage; the pool becomes
   fully monitored as enrichment completes.

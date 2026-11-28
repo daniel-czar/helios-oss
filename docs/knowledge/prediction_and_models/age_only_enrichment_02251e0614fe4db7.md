@@ -127,8 +127,9 @@ Code anchors:
 - Age classifier controls: `TOKEN_AGE_THRESHOLD_DAYS` (7),
   `MAX_TOKEN_AGE_FETCH_PAGES` (2) and `TOKEN_AGE_*_MINT_POSITION` are
   constants hard-coded in `AppConfig`; `TOKEN_AGE_GATING_ENABLED` is read
-  from the environment (default `true`). With it `false`, discovery sets each
-  verified pool `ACTIVE` directly, outside lifecycle.
+  from the environment (default `true`). With it `false`, discovery does not
+  set `potentially_established` and sets each verified pool `ACTIVE`
+  directly, outside lifecycle.
 - Phase 2 cutover flag: `TOKEN_AGE_USE_RESOLVED_RISK_MINT` (default `true`).
 
 ### Monitoring

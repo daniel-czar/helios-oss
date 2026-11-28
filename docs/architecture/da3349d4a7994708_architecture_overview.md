@@ -36,9 +36,13 @@ To learn how to work in the code, read the
 ## Reference configuration
 
 - New trading entries are off by default. With `TRADING_ENABLED=false` the
-  trading service starts no entry worker; exits and position monitoring
-  still run. `TRADING_DRY_RUN` defaults to `true`, which skips each buy even
-  with entries enabled.
+  trading service does not start its trading worker, so there are no
+  entries, no startup reservation reconciliation, no stale-claim reaping and
+  no wallet rebalancing. The price monitor's exits and position monitoring
+  still run.
+- `TRADING_DRY_RUN` defaults to `true` and gates entry buys only: it skips
+  each entry buy even with entries enabled. Exits still execute, and so do
+  the trading worker's wallet-rebalance swaps once entries are enabled.
 - The data pipeline and the prediction service run independently of
   `TRADING_ENABLED`.
 - The prediction service runs the `legacy_prediction_set` runtime family by
@@ -46,7 +50,8 @@ To learn how to work in the code, read the
   lane, `frontier_model_xgb_buy_v1` and
   `frontier_threshold_gate_xgb_raw_balanced_040_v1`, through
   `model_registry`. This distribution ships no trained artifacts, and
-  startup stops if either artifact is missing.
+  startup stops if either artifact, or `feature_order.json` under
+  `MODEL_DIR`, is missing.
 - `decision_funnel_v1` is the intended next production architecture: a
   scaffold, not an activated production model stack. It runs only with
   `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`.
@@ -99,8 +104,9 @@ Further detail on the trading and prediction surfaces:
   evidence writing is always on.
 - **Runtime families.** The prediction service supports
   `legacy_prediction_set`, `frozen_t2_binary` and the new
-  `decision_funnel_v1` scaffold. `legacy_prediction_set`, the default,
-  carries the old XGB family for compatibility and lineage.
+  `decision_funnel_v1` scaffold. `legacy_prediction_set` is the default; its
+  artifact-name defaults load the XGB-040 pair of the previous promotion
+  lane.
 - **RPC failover (ADR-168).** Trading-side RPC, the wallet cache, startup
   signature verification and the shared SOL/USD oracle bootstrap all fail
   over per read across configured endpoints, with bounded retry budgets.
@@ -127,7 +133,8 @@ Further detail on the trading and prediction surfaces:
 3. With `TRADING_ENABLED=true`, trading claims only trading-claimable
    predictions, evaluates the scam-gate predicate layer (ADR-165; serving
    off by default, evidence writing always on), rejects anything outside the
-   live singleton-buy boundary, and executes approved trades.
+   live singleton-buy boundary, and, with `TRADING_DRY_RUN=false`, executes
+   approved trades.
 4. Direct-swap execution routes through the AMM-specific builder under
    `helios/trading/direct_swap/builders/`. Pumpswap pools support the
    cashback claim path per ADR-167.
@@ -368,7 +375,7 @@ All runtime configuration flows through `helios/config.py`.
 | Setting | Meaning |
 | :-- | :-- |
 | `PIPELINE_PROVIDER=helius` | the Helius/RPC pipeline |
-| `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1` | selects the new scaffold when an activation pass explicitly configures it; `legacy_prediction_set` and `frozen_t2_binary` remain supported compatibility and staged families |
+| `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1` | selects the new scaffold when an activation pass explicitly configures it; the code default is `legacy_prediction_set`, and `frozen_t2_binary` is a staged family |
 | `PREDICTION_FUNNEL_ARTIFACT_NAME=decision_funnel_v1_manifest` | the funnel manifest artifact |
 | `FRONTIER_USE_FAISS=false` | remains the setting for the legacy XGB lineage; `decision_funnel_v1` uses manifest/model/sidecar verification instead of FAISS |
 | `FRONTIER_RUNTIME_METADATA_PATH` | JSON metadata sidecar for the Frozen T2 family (`model_id`, `cutoff_minutes`, `feature_cols`, named production thresholds, `production_max_hold_minutes`) |

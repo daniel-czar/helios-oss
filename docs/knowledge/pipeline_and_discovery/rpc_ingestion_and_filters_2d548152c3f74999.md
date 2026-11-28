@@ -46,8 +46,9 @@ Solscan HTTP pipeline is out of scope.
   Code: `helios/collectors/tx_counter.py` (`TransactionCounter.add_pool`)
 - **Logs per pool: unique traders.** `logsSubscribe` with
   `mentions=[pool_id]`; keeps `ray_log` entries that indicate a swap
-  (other programs qualify by vault balance deltas), fetches the transaction
-  for the fee payer, and aggregates unique traders per 15s and 24h. See
+  (PumpSwap and Raydium CPMM pools qualify by vault balance deltas instead),
+  fetches the transaction for the fee payer, and aggregates unique traders
+  per 15s and 24h. See
   @doc[11fc4557732f4570] for HLL vs exact mode, caps and persistence
   semantics.
   Code: `helios/collectors/unique_trader_collector.py`
@@ -97,10 +98,11 @@ The HTTP client is `RpcClient`, built on `aiohttp`, with retries and
 backoff.
 Code: `helios/providers/rpc_client.py` (`RpcClient._rpc`)
 
-The Helius Enhanced API client (`HeliusClient`) is not used by the RPC
-collectors. Other parts of the code call it, for example the scam gate and
-trade recovery. Avoid assuming its availability at runtime without an API
-key.
+The RPC pipeline builds a `HeliusClient` (the Helius Enhanced API client)
+only for its `RpcClient` and WebSocket URL; the collectors call none of its
+Enhanced API methods. Other parts of the code do, for example the scam gate
+and trade recovery. Avoid assuming its availability at runtime without an
+API key.
 Code: `helios/providers/helius_client.py` (`HeliusClient`)
 
 ## Filters
@@ -112,11 +114,12 @@ The program IDs are constants in `helios/constants.py`
 `RAYDIUM_CPMM_PROGRAM_DEFAULT`, and the Meteora, PumpSwap and Orca
 equivalents). No env variable overrides them. The orchestrator builds the
 basic-discovery program list from the per-AMM flags `ENABLE_DISCOVERY_*`
-(all default false) through `RpcPipelineOrchestrator._validate_and_append_program`.
+for Raydium V4, CLMM and CPMM, Meteora DAMM v2 and PumpSwap (all default
+false) through `RpcPipelineOrchestrator._validate_and_append_program`.
 The enhanced registry comes from `ENABLE_ENHANCED_DISCOVERY_*`: Raydium V4,
 Raydium CPMM and PumpSwap default to true; Raydium CLMM and Meteora DAMM v2
-default to false. To monitor another program, enable its flag. Basic
-discovery then subscribes over WS to that program's accounts.
+default to false. When one of the five Basic flags is on, Basic discovery
+subscribes over WS to that program's accounts.
 Code: `helios/config.py` (`ENABLE_DISCOVERY_RAYDIUM_V4`,
 `ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4`)
 

@@ -69,7 +69,7 @@ helper fetches and counts the RETURNING rows.
 
 ## Optional VolumeCollector hook
 
-The stage path alone is sufficient, and it is the only writer in the code.
+The stage path alone is sufficient, and it is the only live writer.
 `VolumeCollector` has no decimals write hook. The idea was for it to persist
 decimals opportunistically: after `_get_decimals(mint)` resolves, enqueue
 `(mint, dec)` and flush periodically, at most 500 per flush, through the same

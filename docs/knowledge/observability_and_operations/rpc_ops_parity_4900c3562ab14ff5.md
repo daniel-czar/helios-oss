@@ -247,8 +247,8 @@ feature flag as a follow-up change.
   Parity".
 - Code: `helios/orchestrator/pipeline/stages/ops_metrics_stage.py`
   (`OpsMetricsStage.process`, the post‑persist Ops Phase).
-- Database methods: `helios/database/database_handler.py`; DAL:
-  `helios/database/pipeline.py` (`PipelineDataAccess.set_pipeline_state_value`,
+- DAL: `helios/database/pipeline.py`
+  (`PipelineDataAccess.set_pipeline_state_value`,
   `PipelineDataAccess.update_pools_last_collection_ts`).
 - Notification helper: `helios/monitoring/monitoring_utils.py`
   (`send_telegram_notification`).

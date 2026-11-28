@@ -101,8 +101,8 @@ which is converted through lamports→USD.
 
 - `in1 = token1_address in ALLOWED_MONITOR_QUOTE_TOKENS`
 - `in2 = token2_address in ALLOWED_MONITOR_QUOTE_TOKENS`
-- A pool is eligible iff `in1 ^ in2`: exactly one side is a base-currency
-  mint.
+- A pool flagged `is_reference_pool` always passes. Any other pool is
+  eligible iff `in1 ^ in2`: exactly one side is a base-currency mint.
 
 ## Shared helper
 
@@ -214,14 +214,18 @@ leg semantics as the per-swap aggregation.
        swap.volume_usd = usd
    ```
 
-   An unpriced swap gets `volume_usd = None` and `is_valid = False`, and
+   A swap with no leg, or whose pricing raises an exception, is marked
+   unpriced: it gets `volume_usd = None` and `is_valid = False`, and
    `VolumeCalculator.process_swap` skips it.
 
 For any pool that passes the filter and uses the same decoded swap data,
-backfill and live therefore compute per-swap USD volume identically, through
-`select_base_currency_leg`. Backfill then aggregates per window, while live
-aggregates in memory via `VolumeCalculator`. USD volume depends only on mint
-membership, `SwapDirection` and raw amounts, never on `input_token` /
+backfill and live choose the same leg and amount through
+`select_base_currency_leg`. The SOL/USD price for a WSOL leg differs:
+backfill reads `sol_usd_historical` and leaves `volume_usd` as `None` when it
+has no price, while live uses the oracle and falls back to
+`SOL_USD_FALLBACK_DISPLAY`. Backfill then aggregates per window, while live
+aggregates in memory via `VolumeCalculator`. The leg and amount depend only
+on mint membership, `SwapDirection` and raw amounts, never on `input_token` /
 `output_token`; this removes the dependency on decoder-specific token
 labelling. Those two fields remain useful for diagnostics and some pricing
 heuristics.
@@ -278,18 +282,19 @@ With `ALLOWED_MONITOR_QUOTE_TOKENS = {USDC, WSOL, USD1}`:
 
 - **Stable-stable pools get no leg by design.** The leg helper returns "no
   leg" for pools such as USDC/USDT, and takes the stable leg of a stable/WSOL
-  pool such as USDC/WSOL. The XOR filter excludes USDC/WSOL, whose two sides
-  are both on the allow-list; USDC/USDT passes the filter under the default
+  pool such as USDC/WSOL; the backfill `liquidity_usd` path
+  (`BackfillOrchestrator._detect_canonical_leg`) still finds no leg for a
+  stable/WSOL pool. The XOR filter excludes USDC/WSOL, whose two sides are
+  both on the allow-list; USDC/USDT passes the filter under the default
   allow-list but contributes no leg.
-  By policy, dual-base pools are out of scope for monitoring; under the
-  default allow-list the XOR filter enforces this only for USDC/WSOL.
+  By policy, dual-base pools are out of scope for monitoring, except the
+  oracle committee pools flagged `is_reference_pool`; under the default
+  allow-list the XOR filter enforces this only for USDC/WSOL.
   Such pools are ambiguous for the current strategy: both sides are
-  base-currency mints, so there is no obvious memecoin leg, or single leg,
-  for volume/TVL in the memecoin-centric trading model. Supporting them
-  would need a separate policy and tests: a new predicate (for example,
-  explicitly allowing dual-base pools through a separate config) and an
-  updated helper contract that can pick a preferred leg or treat both sides
-  symmetrically.
+  base-currency mints, so there is no memecoin leg in the memecoin-centric
+  trading model. Supporting them would need a separate policy and tests: a
+  new predicate (for example, explicitly allowing dual-base pools through a
+  separate config) and a leg rule for stable-stable pairs.
 - **Memecoin×memecoin pools stay out of scope.** The helper could in theory
   compute their volumes from cross-rates, but the high-level policy is to
   **never** monitor or act on memecoin×memecoin pools. Backfill CSVs and

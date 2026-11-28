@@ -139,9 +139,11 @@ through the slippage retry loop, and `helios/config.py` holds the settings.
 ### Escalation
 
 `TradeExecutionHandler._execute_with_retries()` calls the executor with the
-attempt number (`executor.buy(..., attempt=N)`). When `SLIPPAGE_RETRY_ENABLED`
-is on (default `false`), each `SlippageOnchainError` starts the next attempt,
-and each attempt takes the next percentile from
+attempt number (`executor.buy(..., attempt=N)`). With the default
+`SLIPPAGE_RETRY_ENABLED=false`, a trade makes one attempt. With it on, each
+`SlippageOnchainError` starts the next attempt, for up to
+`SLIPPAGE_RETRY_MAX_ATTEMPTS` (default 4) retries or until the slippage
+ceiling, and each attempt takes the next percentile from
 `JITO_TIP_PERCENTILES`:
 
 | Attempt | Percentile | Typical Tip | Rationale |
@@ -284,7 +286,7 @@ the circuit is open.
   suspended for `JITO_CB_SUSPENSION_SECONDS`. After the suspension window,
   Jito recovers automatically.
 - Any successful call to Helius Sender that returns a signature resets the
-  failure counter and closes the circuit.
+  failure counter.
 
 The circuit breaker counts Helius Sender infrastructure failures only. Once
 `_submit_to_sender()` returns a signature, the call is a circuit-breaker
@@ -298,7 +300,7 @@ and retry logic handles what happens on chain.
 | Helius rejects the transaction before submission (for example invalid signature, malformed transaction) | Yes: `SenderError` is raised before chain submission | Recorded as a breaker failure |
 | ALT decode or parsing bug | Yes: `send_with_tip()` wraps any unexpected exception in `SenderError` | Logged with traceback and recorded as a breaker failure |
 | Transaction too large after adding the tip | No: a per-transaction issue, not systemic | Raise `TransactionTooLargeError`; no retry via Jito |
-| Tip oracle API error | No | Use the fallback percentile values |
+| Tip oracle API error | No | Use the last cached percentiles, else the fallback values |
 | Initialisation failure | — | Log a warning and mark Jito unavailable; standard RPC is used exclusively until restart |
 | Accepted by Helius, then dropped on chain, failed with a program error, or blockhash expired | No: the Helius path worked; a chain, program or timing issue | Executor confirmation and retry logic |
 | Slippage exceeded | No: market or price movement | Executor retry logic |

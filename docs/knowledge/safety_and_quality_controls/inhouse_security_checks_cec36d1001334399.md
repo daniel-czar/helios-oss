@@ -31,7 +31,7 @@ anchors:
 
 Before Helios buys a token, `TokenSafetyChecker` runs Solana-native safety
 checks in place of external providers (TokenSniffer, RugCheck). The checks
-use the token's mint account, fetched over RPC once per mint and cached, and
+use the token's mint account, fetched over RPC on first use and cached, and
 Helios's swap history to detect freeze authority, Token-2022 transfer hooks
 and empirical honeypots, with no external provider cost.
 
@@ -49,7 +49,7 @@ Manual validation of ~170 pools showed these limits:
 | Issue | Impact |
 | :-- | :-- |
 | EVM-centric analysis | The providers are designed for Ethereum and BSC, where custom token contracts are common; their checks map poorly to Solana's shared program architecture. |
-| Missed sophisticated scams | Behavioral manipulation (Potemkin Pool, Staircase Scheme) passed the external checks; the internal labeller caught it. |
+| Missed sophisticated scams | Behavioral manipulation (Potemkin Pool, Staircase Scheme) passed the external checks; the labeller's checks for both patterns are still stubs (@doc[c8a9b2d4e6f74521]). |
 | False positives | Known good tokens were flagged as risky by heuristics that do not apply to Solana. |
 | Redundant data | Contract-level checks (mint and freeze authority) are trivial to extract from RPC data Helios already fetches. |
 | Cost | $0.01-0.02 per API call for checks Helios can do better itself. |
@@ -116,12 +116,14 @@ no equivalent of EVM's hidden logic in a transfer function.
 
 ## Two layers
 
-Helios security runs in two complementary layers. A token must pass both to
-be tradeable.
+Helios security runs in two complementary layers. Layer 2 screens each BUY
+that passes the ML decision; if the checker failed to initialize, the screen
+passes every BUY (`not_initialized`). Layer 1 acts only when the labeller is
+enabled and out of dry run.
 
 | Layer | Component | Checks | Catches |
 | :-- | :-- | :-- | :-- |
-| 1. Behavioral detection | Pool Labeller and Reaper | Implemented: majority of supply outside the pool, high initial liquidity. The Potemkin Pool (same-block coordination, supply drain) and Staircase Scheme (post-inception LP adds) checks are stubs that leave their labels NULL (@doc[c8a9b2d4e6f74521]). Off by default (`LABELLER_ENABLED=false`). | Economically sophisticated manipulation where the contract looks clean, found by transaction analysis |
+| 1. Behavioral detection | Pool Labeller and Reaper | Implemented: majority of supply outside the pool (Raydium V4 and CPMM pools only) and high initial liquidity. Only the supply label can kill a pool: high initial liquidity kills only together with a post-inception LP add. The Potemkin Pool (same-block coordination, supply drain) and Staircase Scheme (post-inception LP adds) checks are stubs that leave their labels NULL (@doc[c8a9b2d4e6f74521]). Off by default (`LABELLER_ENABLED=false`) and in dry run by default (`LABELLER_DRY_RUN=true`). | Economically sophisticated manipulation where the contract looks clean, found by transaction analysis |
 | 2. Contract-level detection | `TokenSafetyChecker` (this page) | Freeze authority presence, Token-2022 transfer hooks, empirical honeypot (no sells observed) | Technically enforced restrictions, from on-chain data (mint-account authorities and extensions, swap history), whatever the behavioral pattern |
 
 ## Detection vectors
@@ -221,17 +223,16 @@ and the 30-minute window flag only pools with a genuine activity imbalance,
 not merely illiquid pools.
 
 An attacker can partly evade it by including some controlled sells to avoid
-the zero-sells flag. That raises their operational complexity, a sell/buy
-ratio check can be added if needed, and behavioral detection (layer 1)
-catches most sophisticated attacks anyway.
+the zero-sells flag. That raises their operational complexity, and a
+sell/buy ratio check can be added if needed.
 
 ## Data flow
 
 ```
 Trading Signal (BUY)
     │
-    ├─► Pool Labeller → Reaper (Layer 1, before any signal)
-    │       └─► Coordinated kill → pool INACTIVE → no prediction, no signal
+    ├─► Pool Labeller → Reaper (Layer 1: separate loops; labeller off by default)
+    │       └─► Coordinated kill → pool INACTIVE → no further predictions
     │
     └─► TokenSafetyChecker.check_token_safety() (Layer 2)
             │
@@ -329,7 +330,7 @@ INFO - Token PQR678 has mint authority (warning only)
 
 ## What the checks do not catch
 
-Besides behavioral manipulation, which layer 1 handles:
+Besides behavioral manipulation, which is layer 1's job:
 
 - Rug pulls by liquidity removal: not a "can't sell" scenario; a different
   risk category.

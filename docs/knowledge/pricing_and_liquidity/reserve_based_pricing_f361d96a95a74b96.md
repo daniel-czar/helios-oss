@@ -30,8 +30,9 @@ decisions and prediction features do not change, and USD volume comes from a
 separate mint-aware base-currency leg helper, documented in
 [Mint-Aware Volume Leg](mint_aware_volume_leg_f3a6c8579acf4067.md).
 
-The flag is off by default (`VOLUME_PRICE_FROM_RESERVES=False`), which keeps
-the legacy ratio-based behaviour.
+The flag is off by default (`VOLUME_PRICE_FROM_RESERVES=False`): the ratio
+price then comes first, and the reserves price is only a fallback (see How it
+works).
 
 Out of scope: trading strategy, prediction models, and on-chain decoding
 beyond reserve extraction.
@@ -55,8 +56,8 @@ part, for example CPMM, CLMM, Meteora and Pump.fun, and Raydium V4 after the
 
 The collector reads post-swap reserves from `meta.postTokenBalances` by vault
 pubkey (`VOLUME_RESERVES_FROM_POSTTOKENBALANCES`, default true), otherwise
-from `ray_log` through `RayLogParser`, into the `SwapTransaction` fields
-`pool_coin_after` (base) and `pool_pc_after` (quote).
+the `ray_log` reserves through `RayLogParser` (pre-swap for V4), into the
+`SwapTransaction` fields `pool_coin_after` (base) and `pool_pc_after` (quote).
 `VolumeCollector._calculate_usd_value` then chooses the price through
 `calculate_swap_price` (`helios/utils/swap_pricing.py`):
 

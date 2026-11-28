@@ -173,14 +173,16 @@ A schema change in one usually needs thought in the other.
 `helios.continuous_runner` (`PIPELINE_PROVIDER=solscan`) ran pull-based
 discovery and collection against Solscan Pro. It produced the initial dataset
 and model training. In Dec 2025 the default pipeline provider changed from
-`solscan` to `helius`. The runner is no longer in the code: `helios/config.py`
-treats Solscan as unsupported, and `helios.orchestrator.rpc_main` exits unless
-`PIPELINE_PROVIDER=helius`. Compatibility traces remain, such as
-`DataSource.LEGACY_SOLSCAN` and queries on `collection_method='solscan'` rows.
+`solscan` to `helius`. The runner is no longer in the code, and
+`helios.orchestrator.rpc_main` exits unless `PIPELINE_PROVIDER=helius`.
+Compatibility traces remain, such as `DataSource.LEGACY_SOLSCAN` and queries
+on `collection_method='solscan'` rows.
 
 ## Prediction service
 
-The entry point is `helios.prediction.main`. It has two workers:
+The entry point is `helios.prediction.main`. It always runs the frontier
+worker; it runs the exit worker only when `ENABLE_EXIT_MODEL_PREDICTIONS` is
+true (default false).
 
 - The **frontier worker** finds pools at T+15 minutes with enough data,
   builds features from the `*_timeseries` tables, and writes BUY signals to
@@ -337,8 +339,9 @@ is the current reference.
   modes, such as an RPC outage or oracle problems.
 - **Observability.** Every major component exposes Prometheus metrics: the
   RPC pipeline (WS state, RPC latencies, cycle durations, snapshot
-  success/skip/error counts), prediction (counts and latencies per phase,
-  frontier or exit) and trading (decision counts, execution outcomes, Jito
+  success/skip/error counts), prediction (frontier and exit counts, error
+  counts by type, and one latency histogram whose samples all carry
+  `kind="frontier"`) and trading (decision counts, execution outcomes, Jito
   path usage, error breakdown). Control signals such as reaper candidates,
   labeller labels and oracle confidence show in logs and metrics. `helios-dashboard`
   gives the quick view and Grafana the deep one; the overview's
@@ -359,7 +362,7 @@ is the current reference.
 | Five-pool multi-protocol oracle | New pricing logic should respect the oracle as the SOL/USD source of truth; avoid inline vendor calls in business logic. |
 | Direct AMM builders and Jupiter | Single-pool swaps should trend toward the direct path; Jupiter stays for multi-hop routing. A new AMM usually needs a decoder and a direct swap builder, wired into the registry. |
 | Two-phase reservation, mark-then-execute | Any new trading flow (partial exits, stop-loss variants) must integrate with reservations and avoid long-running transactions. |
-| In-house security first | `TokenSafetyChecker` is the only token-security path. Build new security logic on the in-house primitives. |
+| In-house security first | `TokenSafetyChecker` is the only pre-trade token check. Build new security logic on the in-house primitives. |
 | Labeller plus reaper | A new pool-risk heuristic usually means a new label type and updated kill principles, not inline "if suspicious: skip" logic. |
 
 ## Before you start a change

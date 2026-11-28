@@ -32,9 +32,10 @@ Per-AMM enable flags, with their defaults:
 - `ENABLE_DISCOVERY_RAYDIUM_CLMM=false`
 - `ENABLE_DISCOVERY_METEORA_DAMM_V2=false`
 
-The code also has `ENABLE_DISCOVERY_RAYDIUM_CPMM`,
-`ENABLE_DISCOVERY_PUMPSWAP_AMM` and `ENABLE_DISCOVERY_ORCA_WHIRLPOOL`, all
-default false. The log-based Enhanced collector has its own flags,
+The code also has `ENABLE_DISCOVERY_RAYDIUM_CPMM` and
+`ENABLE_DISCOVERY_PUMPSWAP_AMM`, both default false.
+`ENABLE_DISCOVERY_ORCA_WHIRLPOOL` is defined in `AppConfig`, but nothing
+reads it. The log-based Enhanced collector has its own flags,
 `ENABLE_ENHANCED_DISCOVERY_*`. Raydium V4, Raydium CPMM and PumpSwap default
 to true there; Raydium CLMM and Meteora DAMM v2 default to false.
 

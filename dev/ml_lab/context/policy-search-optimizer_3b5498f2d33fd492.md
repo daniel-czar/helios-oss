@@ -11,14 +11,11 @@ summary: "Outline for a future ML Lab module that searches gated policy spaces u
 
 # Policy search optimizer
 
-This page is a design proposal. No policy-search module exists in
-`dev/ml_lab/` yet.
-
-This draft outlines a future ML Lab module: a reusable policy-search runner
-that turns honest score surfaces into candidate policy frontiers. Once a
-strategy is framed as a gated funnel rather than a blended score, policy
-selection becomes a constrained search problem. The human job is to define
-utility and safety constraints. The runner's job is to search thresholds,
+This draft outlines an ML Lab module that does not exist yet: a reusable
+policy-search runner that turns honest score surfaces into candidate policy
+frontiers. Once a strategy is framed as a gated funnel rather than a blended
+score, policy selection becomes a constrained search problem. The human job
+is to define utility and safety constraints. The runner's job is to search thresholds,
 review bands, top-k caps, and gate combinations without undocumented
 interactive iteration or one-off scripts.
 

@@ -268,9 +268,9 @@ Do not assume probability outputs are calibrated to live market prevalence.
 .venv/bin/pytest -q tests/ml_lab
 ```
 
-`tests/ml_lab/test_freeze_dataset.py` covers the bootstrap chain and
-`tests/ml_lab/test_reference_pipelines.py` executes the reference pipelines
-on a synthetic fixture.
+Each bootstrap-chain script has its own test in `tests/ml_lab/` (for example
+`test_freeze_dataset.py`), and `tests/ml_lab/test_reference_pipelines.py`
+executes the reference pipelines on a synthetic fixture.
 
 ## Cold-start acceptance tasks
 

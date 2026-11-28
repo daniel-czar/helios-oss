@@ -111,8 +111,10 @@ def should_snapshot(pool, cycle_index):   # SamplingStrategy.should_snapshot
 ### Sparse writes
 
 A sampled pool gets a complete row with its accumulated metrics. A skipped
-pool gets no database write; its metrics keep accumulating in memory. LATE
-pools therefore get 1 row per 5 minutes instead of 20 rows.
+pool gets no database write; its metrics keep accumulating in memory.
+EARLY pools therefore get 1 row per minute instead of 4 rows. LATE_COOLDOWN
+lasts about one minute (`LATE_COOLDOWN_DURATION_MINUTES` = 1), so a LATE
+pool gets at most one snapshot before it goes INACTIVE.
 
 Dense writes, a row for every pool every cycle, were rejected: skipped
 pools would write metrics but retain old prices, which is more complex and
@@ -173,7 +175,7 @@ At shutdown it persists the final cycle_index, then closes connections.
   resolution for ML models. At 30 minutes it ages to EARLY_COOLDOWN:
   WebSocket events every 15s, a snapshot and DB write every 60s, a 75%
   reduction in RPC calls and DB rows. At 60 minutes it matures to
-  LATE_COOLDOWN: a snapshot and DB write every 300s, a 95% reduction.
+  LATE_COOLDOWN, and about a minute later it goes INACTIVE.
 - **Reference pool.** The SOL/USDC pool with status LATE_COOLDOWN and
   is_reference_pool: true still gets a snapshot every cycle, so USD pricing
   never goes stale.
@@ -181,10 +183,10 @@ At shutdown it persists the final cycle_index, then closes connections.
   spike together at cycles 0, 20, 40... With persistence the pipeline
   resumes from, for example, cycle_index=12,847 and the load stays
   naturally distributed, with no synchronisation spikes.
-- **Volume tracking.** A LATE pool trades 3 times in 5 minutes, and the
-  volume accumulates in memory: += $100 at minute 0, += $200 at minute 2,
-  += $150 at minute 4. At minute 5 the snapshot writes volume=$450 to the
-  DB. No trades are lost; they are aggregated differently.
+- **Volume tracking.** An EARLY pool trades 3 times in one minute, and the
+  volume accumulates in memory: += $100 at 0s, += $200 at 20s, += $150 at
+  40s. At 60s the snapshot writes volume=$450 to the DB. No trades are lost;
+  they are aggregated differently.
 
 ## Pitfalls
 
@@ -217,7 +219,7 @@ return (cycle_index % n) == 0
 **Limits of the design.** There is no per-pool frequency override. To
 sample a pool more often, keep it in ACTIVE status longer or set
 is_reference_pool=true (but only one is allowed); a per-pool sampling
-config is future work. LATE pools may miss brief price spikes, an
+config is future work. Sampled pools may miss brief price spikes, an
 acceptable trade-off for the cost savings; activity-triggered snapshots are
 future work.
 
@@ -250,12 +252,13 @@ helios_rpc_skipped_snapshots_total{status="ACTIVE"}  # Should be 0
  sum(rate(helios_rpc_snapshots_success_total[1h]))) * 100
 ```
 
-It is working when `helios_rpc_skipped_snapshots_total` increases and LATE
-pools have 5-minute timestamp gaps in the database.
+It is working when
+`helios_rpc_skipped_snapshots_total{status="EARLY_COOLDOWN"}` increases and
+EARLY_COOLDOWN pools have about 60-second timestamp gaps in the database.
 
 | Symptom | Cause and check |
 | :-- | :-- |
-| LATE pools are missing recent data | Sparse writes working correctly: LATE pools only write every 5 minutes. Timestamp gaps should be ~300s apart. |
+| EARLY pools are missing recent data | Sparse writes working correctly: EARLY pools only write every minute. Timestamp gaps should be ~60s apart. |
 | All pools sample at the same time after a restart | Cycle persistence not enabled or failed. Check ENABLE_CYCLE_INDEX_PERSISTENCE=true and that the pipeline_state table is accessible. |
 | Reference pool went stale | Migration not run or failed. Check: `SELECT is_reference_pool FROM pools WHERE pool_address='58oQ...'` |
 | Metrics show no skipped pools | Feature might be disabled. Check ENABLE_PER_STATUS_SAMPLING=true and that you have non-ACTIVE pools to skip. |
@@ -277,7 +280,8 @@ export SAMPLE_LATE_EVERY_M=1
 ## Implementation
 
 - **Config:** `helios/config.py`
-- **Metrics:** `helios/orchestrator/metrics.py`
+- **Metrics:** the skip counter is created in `FilterStage.__init__`
+  (`helios/orchestrator/pipeline/stages/filter_stage.py`)
 - **Core logic:** the sampling rule is `SamplingStrategy.should_snapshot`
   in `helios/orchestrator/strategies/sampling_strategy.py`. `FilterStage`
   (`helios/orchestrator/pipeline/stages/filter_stage.py`) applies it. Cycle

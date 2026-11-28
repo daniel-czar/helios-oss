@@ -35,9 +35,9 @@ waits `1s` when it finds no batch to process. Both values are constants in
 | `TRADING_WORKER_SLEEP_EMPTY_BATCH` | `1.0` seconds |
 
 The cadence describes how the worker loops behave while the services run.
-With `TRADING_ENABLED=false`, the default, the trading service starts no
-entry worker; `TRADING_WORKER_SLEEP_EMPTY_BATCH` applies once entries are
-enabled.
+With `TRADING_ENABLED=false`, the default, the trading service does not
+start its trading worker; `TRADING_WORKER_SLEEP_EMPTY_BATCH` applies once
+entries are enabled.
 
 ## Why 1 second
 

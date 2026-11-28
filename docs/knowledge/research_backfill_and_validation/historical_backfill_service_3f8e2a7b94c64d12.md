@@ -168,7 +168,7 @@ python -m helios.backfill.main \
 | :-- | :-- | :-- |
 | `--csv` | (required) | Path to operator-selected pool CSV |
 | `--dry-run` | false | Validate without persisting |
-| `--run-id` | none | Provenance tag for this run; rows carry an empty run id without it |
+| `--run-id` | none | Provenance tag on the run's `WriteContext`. Only `pipeline_write_meta` stores it, and the CLI builds its `PipelineDataAccess` without write-meta, so the tag is not stored. |
 | `--minutes` | 45 | Window duration to backfill per pool |
 | `--concurrency` | 25 | Pool-level parallelism |
 | `--incremental-window-flush` / `--no-incremental-window-flush` | on | Persist closed 15-second windows and timeseries rows during the run (recommended for `--minutes` above 1440) |
@@ -184,7 +184,8 @@ python -m helios.backfill.main \
 | `volume_windows_15s` | Aggregated 15-second volume windows |
 | `swap_transactions` | Individual parsed swaps (if `store_swap_transactions` available) |
 
-Every write carries provenance through `WriteContext`:
+Every write passes provenance in a `WriteContext`; `pool_timeseries` keeps
+the source as `collection_method`:
 
 ```python
 WriteContext(

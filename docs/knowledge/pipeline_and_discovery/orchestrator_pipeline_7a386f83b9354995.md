@@ -122,7 +122,7 @@ pools → `StageAbort` (graceful abort).
 
 Uses `SamplingStrategy.should_snapshot(status, cycle_index, is_reference, config)`
 to choose the pools to snapshot, sets `ctx.pools_sampled`, and increments
-`rpc_skipped_snapshots_total{status}` for each skip. Critical: on failure
+`skipped_snapshots_total{status}` for each skip. Critical: on failure
 it falls back to sample-all to ensure continuity.
 
 ### DecimalsStage (`stages/decimals_stage.py`)
@@ -145,7 +145,7 @@ batch. Calls `PoolSnapshotter.tick_with_prefetched(...)` when the prefetch
 is available, else `tick(...)`; a failed batch falls back to per-pool
 `tick()`. Adds `tx_count_15s` to each snapshot dict and turns it into a DB
 row via `_to_timeseries_row`. Non-critical: a snapshot error increments
-`rpc_snapshot_errors_total{reason="decode"}` and that pool is skipped.
+`snapshot_errors_total{reason="decode"}` and that pool is skipped.
 
 ### PersistenceStage (`stages/persistence_stage.py`)
 
@@ -188,17 +188,16 @@ notifications when enabled. Non-critical.
 
 ## Observability
 
-- The exporter adds the prefix `helios_rpc_` to the metric names below (for
-  example `helios_rpc_slot_lag`).
-- Counters: `rpc_snapshots_success_total` (snapshots persisted),
-  `rpc_snapshot_errors_total{reason}` (decode/persist errors),
-  `rpc_skipped_snapshots_total{status}` (sampling filter), and the DAL's
-  side-meta `pipeline_write_meta_total{status}` (from the DAL path, not the
-  orchestrator).
+- `MetricsFactory` registers the metric names below with the prefix
+  `helios_rpc_` (for example `helios_rpc_slot_lag`);
+  `helios_canary_guard_active` keeps its full name.
+- Counters: `snapshots_success_total` (snapshots persisted),
+  `snapshot_errors_total{reason}` (decode/persist errors) and
+  `skipped_snapshots_total{status}` (sampling filter).
 - Gauges: `slot_lag` (SyncStateStage), `monitored_pools` (TxDrainStage),
   and the canary guard `helios_canary_guard_active`.
-- Histograms: `rpc_stage_duration_seconds{stage}` (per-stage timings),
-  `rpc_cycle_duration_seconds` (end-to-end cycle time).
+- Histograms: `stage_duration_seconds{stage}` (per-stage timings),
+  `cycle_duration_seconds` (end-to-end cycle time).
 - Logs: structured INFO for the persistence summary, WARN on recoverable
   errors, DEBUG traces for aborts and low-value errors.
 

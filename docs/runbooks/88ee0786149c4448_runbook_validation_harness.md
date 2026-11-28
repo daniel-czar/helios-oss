@@ -130,6 +130,8 @@ these flags in the report but does not set them; each defaults to `false`:
 - `SKIP_LIQUIDITY_FRESHNESS_CHECK`
 - `SKIP_PRICE_FRESHNESS_CHECK`
 
+To test historical pools, export the three flags as `true` before the run.
+
 ## Expected output
 
 The console report looks like this:

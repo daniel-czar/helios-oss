@@ -124,6 +124,6 @@ stay in place defensively.
 ## References
 
 - Runtime guard: `helios/utils/native_runtime.py`
-- Regression coverage: `tests/ml_lab/test_faiss_omp_guard.py` and
-  `tests/prediction/test_model_loader.py`. There is no
-  `tests/utils/test_native_runtime.py`.
+- Regression coverage: `tests/prediction/test_model_loader.py` (the
+  LightGBM guard in `native_runtime`) and `tests/ml_lab/test_faiss_omp_guard.py`
+  (the FAISS-first import order in `pipeline_executor.py`).

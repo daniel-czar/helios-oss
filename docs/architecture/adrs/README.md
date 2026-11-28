@@ -31,10 +31,10 @@ ADRs are *normative* (they record what was decided). The wiki at [`docs/knowledg
 
 If you only need the current repo-declared truth, use this posture:
 
-- **Trading status:** new entries off by default (`TRADING_ENABLED=false`, `TRADING_DRY_RUN=true`); exits and position monitoring still run.
+- **Trading status:** new entries off by default (`TRADING_ENABLED=false`, `TRADING_DRY_RUN=true`); exits and position monitoring still run. `TRADING_DRY_RUN` skips entry buys only; exits and, with entries enabled, wallet-rebalance swaps execute.
 - **Prediction status:** independent of `TRADING_ENABLED`; the default runtime family is `legacy_prediction_set`, which loads the superseded XGB-040 pair.
 - **Next runtime architecture:** `decision_funnel_v1` scaffold, in the code.
-- **Activation status:** opt-in through `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`.
+- **Activation status:** off by default; `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1` selects it, and startup stops unless a promoted manifest in `model_registry` passes the activation verifier.
 - **Trading boundary:** exact singleton `[1]` is the live buy signal for any future activation; durable `[0]` rows are audit-only by default; retryable no-decision writes no terminal outbox row.
 - **Activation blockers:** promoted manifest/model/sidecar artifacts, registry/MODEL_DIR verifier proof, final A/B/C scoring and thresholds, final tie-break policy, final route-specific exit values, and deployment/runbook proof.
 

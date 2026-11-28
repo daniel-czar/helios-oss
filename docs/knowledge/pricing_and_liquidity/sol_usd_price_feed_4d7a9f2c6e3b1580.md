@@ -74,7 +74,7 @@ PriceOracle (helios/trading/price_oracle.py)
 └── Resolvers
     ├── get_best_effort_sol_usd() → Optional[Decimal]  # canary (pipeline) or shared committee path (trading)
     ├── get_canary_with_confidence() → (price, ts, confidence, pools_used)
-    └── get_sol_usd_display() → Decimal (UI only; may fall back to SOL_USD_FALLBACK_DISPLAY)
+    └── get_sol_usd_display() → Decimal (display and estimated SELL FX rate; may fall back to SOL_USD_FALLBACK_DISPLAY)
 ```
 
 Prices are `Decimal` rather than float for financial precision: this
@@ -113,7 +113,7 @@ Every 15 seconds (main pipeline cycle):
    a. Filters snapshots down to the configured committee (four SOL/USDC pools plus the chosen WSOL/USD1 pool).
    b. Enforces snapshot freshness and SOL/direct‑USD pool orientation.
    c. Aggregates prices via median + outlier rejection, with graceful degradation (5→4→3→2→1→0 pools).
-3. PriceOracle.update_canary() is called with price, timestamp, confidence, and pools_used.
+3. When the committee returns a price, PriceOracle.update_canary() is called with price, timestamp, confidence, and pools_used.
 
 Every 60 seconds (ops loop):
 1. Read the current canary via get_canary_with_confidence().
@@ -160,10 +160,13 @@ incorrect oracle output or a spurious pool exclusion, and misleading
 
 ### Fallback behaviour
 
-When the canary has no trustworthy price, the feed returns `None` rather
-than a degraded fallback. In the pipeline, the last good canary stays in use
-until `SOL_USD_CANARY_TTL_SECONDS` (default 300) expires; the trading service
-drops committee rows older than `ORACLE_POOL_FRESHNESS_SECONDS` (default 60).
+When the committee has no trustworthy price, the feed returns `None` rather
+than a degraded fallback. The pipeline and the trading service both drop
+committee rows older than `ORACLE_POOL_FRESHNESS_SECONDS` (default 60). The
+pipeline updates the canary only when the committee returns a price, so its
+last good canary stays in use for up to `SOL_USD_CANARY_TTL_SECONDS`
+(default 300). The trading service's price lapses once every committee row
+is older than 60 s.
 The key principle is *"Uncertainty should halt new actions, not force
 exits"*; see @doc[1573a11808a84090] for the complete fallback philosophy. By
 service:
@@ -171,10 +174,13 @@ service:
 - **Pipeline:** continues collecting data.
 - **Prediction:** skips WSOL-quoted pools, whose `liquidity_usd` stays `NULL`
   without a price.
-- **Trading:** skips SOL-quoted BUYs (`SOL_PRICE_UNAVAILABLE`). USDC- and
-  USD1-quoted entries continue under the default
-  `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled`, every BUY is
-  rejected (`capital_snapshot_unavailable`). Price-based exits on WSOL-quoted
+- **Trading:** SOL-quoted BUYs do not go ahead. They are skipped at
+  execution (`SOL_PRICE_UNAVAILABLE`) while the pool's latest `liquidity_usd`
+  is still set, and rejected by the risk engine (`liquidity_check_error`)
+  once it is `NULL`. USDC- and USD1-quoted entries continue under the default
+  `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled` and the default
+  `ENABLE_SOL_INPUT=true`, every BUY is rejected
+  (`capital_snapshot_unavailable`). Price-based exits on WSOL-quoted
   pools wait, and the max-hold-time exit still fires.
 
 During a Solana outage, committee snapshots go stale, the oracle can degrade
