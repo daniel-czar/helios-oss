@@ -23,8 +23,9 @@ production. Use it only after R&D/product has produced the promoted `decision_fu
 manifest, model and sidecar artifacts.
 
 > [!WARNING]
-> Trading is suspended. This runbook is a checklist of the work that remains,
-> not permission to activate production.
+> New trading entries are off by default (`TRADING_ENABLED=false`). This
+> runbook is a checklist of the work that remains, not permission to activate
+> production.
 
 ## Remaining work
 
@@ -76,7 +77,7 @@ and `dev/ml_lab/specs/decision_stacks/`, with
 5. If the verifier fails, do not activate. Fix the manifest, registry rows,
    artifact files, model contract, sidecar package or route topology, then
    rerun it.
-6. Deploy prediction first, with trading still suspended. Inspect the startup
+6. Deploy prediction first, with `TRADING_ENABLED=false`. Inspect the startup
    logs for manifest, model, sidecar, queue and topology verification.
 7. Only once prediction startup proof exists, make a separate trading go/no-go
    decision. Trading must still receive only exact singleton `[1]` buy

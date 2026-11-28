@@ -310,8 +310,8 @@ The logger (`helios/trading/logger.py`):
 
 ## Pitfalls
 
-- **Disabling SOL input.** At suspension, `ENABLE_SOL_INPUT` was part of the
-  production-standard runtime. Operators who disable it explicitly should
+- **Disabling SOL input.** `ENABLE_SOL_INPUT` defaults to `true`, as part of
+  the production-standard runtime. Operators who disable it explicitly should
   expect the live trading universe to contract back away from SOL-quoted
   pools.
 - **FX fields can be NULL.** A USDC-quoted trade records `fee_sol_lamports`

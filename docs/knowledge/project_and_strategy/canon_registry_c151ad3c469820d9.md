@@ -10,7 +10,7 @@ subsystem: project_and_strategy
 doc_role: reference
 canon_status: current
 doc_status: final
-summary: "The system's state at suspension: suspended trading posture, decision_funnel_v1 scaffold, activation blockers, and runtime anchors."
+summary: "The reference configuration: default trading posture, decision_funnel_v1 scaffold, activation blockers, and runtime anchors."
 tags: [canon, strategy, contract, runtime, registry]
 projects: [project_helios]
 code_paths:
@@ -40,25 +40,27 @@ links:
 
 # Helios canon registry
 
-This page records what Helios was doing at the suspension of trading: the
-trading posture, the intended next prediction architecture, the activation
-blockers, and the config and code anchors that together defined the
-canonical runtime. It replaced the current-canon half of the deprecated
-curated entry point and keeps that page's id. The historical-lineage half,
+This page describes the reference configuration, the code plus its shipped
+defaults: the trading posture, the intended next prediction architecture,
+the activation blockers, and the config and code anchors that together
+define the canonical runtime. It replaced the current-canon half of the
+deprecated curated entry point and keeps that page's id. The historical-lineage half,
 with the prior canon and superseded postures, is in
 [`history_and_superseded_paths/strategy_lineage_ab3ce7d792ba4636.md`](../history_and_superseded_paths/strategy_lineage_ab3ce7d792ba4636.md).
 
-## State at suspension
+## Reference configuration
 
-- Trading was suspended.
-- Prediction could still run for service health, startup, schema, metrics and
-  verifier checks, but not as an active trading-decision source.
-- `decision_funnel_v1` was the intended next production architecture
-  scaffold. It was not production-active and was not final model-quality
-  signoff.
-- The old deployed XGB artifacts were inactive and expected to be superseded.
+- New trading entries are off by default (`TRADING_ENABLED=false`,
+  `TRADING_DRY_RUN=true`); exits and position monitoring still run.
+- Prediction runs independently of `TRADING_ENABLED`, with the
+  `legacy_prediction_set` runtime family by default.
+- `decision_funnel_v1` is the intended next production architecture
+  scaffold. It runs only with `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`.
+- The `legacy_prediction_set` defaults name the superseded XGB-040 pair
+  (`frontier_model_xgb_buy_v1`). This distribution ships no trained
+  artifacts, and promoted decision-funnel artifacts are to replace the pair.
 
-Production activation was blocked on:
+Production activation needs:
 
 - promoted decision-funnel manifest/model/sidecar artifacts;
 - `model_registry` / `MODEL_DIR` verifier proof;
@@ -136,7 +138,7 @@ docs or the deployment runbook.
   `[1]` buy-only enforcement and fail-closed `entry_liquidity_usd` gating.
 - [helios/trading/tasks/monitor.py](../../../helios/trading/tasks/monitor.py)
   — legacy direct exit monitoring; the final decision-funnel route-exit values
-  were among the activation blockers.
+  are among the activation blockers.
 
 ### Schema and migrations
 
@@ -151,6 +153,6 @@ docs or the deployment runbook.
 
 - Staged `050` on disk is not canonical just because the file exists under
   `models/`.
-- The old XGB runtime bundle is not live trading truth just because the
-  artifact files still exist.
+- Artifact files on disk select nothing. `FRONTIER_RUNTIME_FAMILY` and the
+  artifact-name settings pick what prediction loads.
 - FAISS-era frontier assumptions are historical.

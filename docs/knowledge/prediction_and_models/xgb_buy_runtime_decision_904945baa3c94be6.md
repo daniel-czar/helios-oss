@@ -32,8 +32,8 @@ This page records the XGB buy-runtime promotion lane. The lane replaced the
 [LGBM buy-side canon](../history_and_superseded_paths/phase_3a3_buy_side_decision_13aa1777102012c6.md)
 and was itself superseded by the `decision_funnel_v1` scaffold: a future
 activation must promote decision-funnel artifacts and prove the verifier path
-instead of relying on these old XGB artifacts, which were inactive at
-suspension. For the posture at suspension, read
+instead of relying on these old XGB artifacts, which remain the
+`legacy_prediction_set` defaults. For the reference configuration, read
 [Decision Funnel V1 Current Posture](decision_funnel_v1_current_posture_cb98a884e28b374d.md).
 
 The promoted buy runtime was the frozen `xgb_buy_v1` pair, packaged as:

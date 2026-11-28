@@ -33,14 +33,11 @@ This page records the sell-side posture of the previously promoted XGB lane:
 direct, rules-only `4x + 6h timeout` exits. For the present posture, start
 with [Decision Funnel V1 Current Posture](../prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md).
 
-After the `decision_funnel_v1` scaffold closeout, the recorded posture was:
+In the reference configuration:
 
-- trading was suspended;
-- prediction could still run, for system health rather than for active
-  trading decisions;
-- the old deployed XGB artifacts and the `4x + 6h` XGB lane were inactive and
-  expected to be superseded;
-- the decision funnel's final route-specific exit values remained activation
+- new trading entries are off by default (`TRADING_ENABLED=false`);
+- the defaults this lane set, listed below, are still the code defaults;
+- the decision funnel's final route-specific exit values remain activation
   blockers.
 
 ## Defaults the lane set

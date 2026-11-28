@@ -10,7 +10,7 @@ subsystem: trading_and_execution
 doc_role: reference
 canon_status: current
 doc_status: draft
-summary: "Directional note on the 1s polling posture for prediction and trading workers, with current suspended-trading caveat."
+summary: "Directional note on the 1s polling posture for prediction and trading workers."
 tags: [trading, prediction, worker, polling, cadence]
 projects: [project_helios]
 code_paths:
@@ -35,20 +35,18 @@ waits `1s` when it finds no batch to process. Both values are constants in
 | `TRADING_WORKER_SLEEP_EMPTY_BATCH` | `1.0` seconds |
 
 The cadence describes how the worker loops behave while the services run.
-After trading was suspended, prediction could still run for system health,
-startup, schema, metrics and verifier checks, but it was no longer a source of
-trading decisions. A running 1s loop therefore shows only the service-loop
-posture.
+With `TRADING_ENABLED=false`, the default, the trading service starts no
+entry worker; `TRADING_WORKER_SLEEP_EMPTY_BATCH` applies once entries are
+enabled.
 
 ## Why 1 second
 
-The 1s cadence was a latency-first choice for the prior run, and acceptable
-there:
+The 1s cadence is a latency-first choice:
 
 - It cuts the avoidable wake-up latency between "eligible now" and "worker
   notices".
-- The private service instance had enough CPU and memory headroom for faster
-  polling.
+- The live deployment ran on a private service instance with enough CPU and
+  memory headroom for faster polling.
 - The trading worker already slept `1s` after non-empty batches, so the
   change mainly tightened the idle path; steady-state throughput semantics
   stayed the same.
@@ -56,8 +54,7 @@ there:
 ## Why it is not the end state
 
 The cadence is an explicit temporary posture; the architecture decision is
-still open. In a future active run it should be revisited once activation is
-proven.
+still open. It should be revisited once activation is proven.
 
 - Faster polling increases empty-loop churn against Postgres and RPC,
   especially on the trading worker's idle path.

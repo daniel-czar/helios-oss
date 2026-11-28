@@ -5,7 +5,7 @@ kind: architecture
 title: "Architecture Overview: Project Helios"
 created: 2025-11-12
 updated: 2026-11-28
-summary: "Helios runtime architecture as of its 2026 suspension: three services on PostgreSQL, the decision_funnel_v1 scaffold, Render deployment, observability, the Model Observatory and the ML Lab research control plane."
+summary: "Helios runtime architecture in the reference configuration: three services on PostgreSQL, the decision_funnel_v1 scaffold, Render deployment, observability, the Model Observatory and the ML Lab research control plane."
 links:
   - rel: see_also
     id: cb98a884e28b374d
@@ -26,33 +26,37 @@ links:
 Helios is a pre-production Solana trading system. Three services (data
 pipeline, prediction and trading) share one PostgreSQL database, which is
 both their durable storage and their transactional message bus. This page
-describes the runtime as of the system's suspension in 2026: what each
-service does, how the services connect, how they were deployed and observed,
-and where the offline ML Lab fits.
+describes the runtime in its reference configuration, the code plus its
+shipped defaults: what each service does, how the services connect, how they
+were deployed and observed, and where the offline ML Lab fits.
 
 To learn how to work in the code, read the
 [engineering primer](536ea7cf2baf447f_engineering_primer.md).
 
-## Status at suspension
+## Reference configuration
 
-Trading was intentionally suspended while the prediction architecture moved
-from the old XGB lane to the `decision_funnel_v1` scaffold.
+- New trading entries are off by default. With `TRADING_ENABLED=false` the
+  trading service starts no entry worker; exits and position monitoring
+  still run. `TRADING_DRY_RUN` defaults to `true`, which skips each buy even
+  with entries enabled.
+- The data pipeline and the prediction service run independently of
+  `TRADING_ENABLED`.
+- The prediction service runs the `legacy_prediction_set` runtime family by
+  default. That family loads the XGB-040 pair of the previous promotion
+  lane, `frontier_model_xgb_buy_v1` and
+  `frontier_threshold_gate_xgb_raw_balanced_040_v1`, through
+  `model_registry`. This distribution ships no trained artifacts, and
+  startup stops if either artifact is missing.
+- `decision_funnel_v1` is the intended next production architecture: a
+  scaffold, not an activated production model stack. It runs only with
+  `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`.
 
-- Data collection and enrichment from the Helius/RPC pipeline could continue.
-- The prediction service could still run for service health, startup,
-  schema, metrics and verifier checks.
-- No live trading decisions were active.
-- `decision_funnel_v1` was the intended next production architecture: a
-  scaffold, not an activated production model stack.
-
-Activation remained blocked on promoted decision-funnel manifest, model and
-sidecar artifacts; `model_registry` / `MODEL_DIR` verifier proof; final A/B/C
+Activation needs promoted decision-funnel manifest, model and sidecar
+artifacts; `model_registry` / `MODEL_DIR` verifier proof; final A/B/C
 scoring and thresholds; the final tie-break policy; final route-specific exit
 values; and deployment and runbook proof.
 
-The XGB pages remain useful lineage for the previous promotion lane. The old
-deployed XGB artifacts are inactive, were expected to be superseded, and made
-no live trading decisions at suspension.
+The XGB pages remain useful lineage for the previous promotion lane.
 
 The decision-funnel scaffold keeps these boundaries:
 
@@ -95,8 +99,8 @@ Further detail on the trading and prediction surfaces:
   evidence writing is always on.
 - **Runtime families.** The prediction service supports
   `legacy_prediction_set`, `frozen_t2_binary` and the new
-  `decision_funnel_v1` scaffold. The old XGB family remains for
-  compatibility and lineage and is no proof of active trading.
+  `decision_funnel_v1` scaffold. `legacy_prediction_set`, the default,
+  carries the old XGB family for compatibility and lineage.
 - **RPC failover (ADR-168).** Trading-side RPC, the wallet cache, startup
   signature verification and the shared SOL/USD oracle bootstrap all fail
   over per read across configured endpoints, with bounded retry budgets.
@@ -117,13 +121,13 @@ Further detail on the trading and prediction surfaces:
 
 1. The RPC pipeline discovers and tracks pools, enriches them, and persists
    snapshots and derived windows.
-2. While trading is suspended, the prediction service may run its health and
-   verifier paths. Under explicit `decision_funnel_v1` activation, it verifies
-   the manifest and writes terminal funnel outcomes to `predictions_outbox`.
-3. When trading is re-enabled, it claims only trading-claimable predictions,
-   evaluates the scam-gate predicate layer (ADR-165; serving off by default,
-   evidence writing always on), rejects anything outside the live
-   singleton-buy boundary, and executes approved trades.
+2. The prediction service runs independently of `TRADING_ENABLED`. Under
+   explicit `decision_funnel_v1` activation, it verifies the manifest and
+   writes terminal funnel outcomes to `predictions_outbox`.
+3. With `TRADING_ENABLED=true`, trading claims only trading-claimable
+   predictions, evaluates the scam-gate predicate layer (ADR-165; serving
+   off by default, evidence writing always on), rejects anything outside the
+   live singleton-buy boundary, and executes approved trades.
 4. Direct-swap execution routes through the AMM-specific builder under
    `helios/trading/direct_swap/builders/`. Pumpswap pools support the
    cashback claim path per ADR-167.
@@ -141,7 +145,7 @@ Render was the target platform for the tracked deployment shape.
 | Render service | Type | Start command or contents | Metrics port |
 | :-- | :-- | :-- | :-- |
 | `helios-pipeline` | private service | `python -m helios.orchestrator.rpc_main` | `9002` |
-| `helios-prediction` | private service | `python -m helios.prediction.main`; may run for health and runtime checks while trading is suspended | `9001` |
+| `helios-prediction` | private service | `python -m helios.prediction.main` | `9001` |
 | `helios-trading` | private service | `python -m helios.trading.main`; activation stays blocked until the deployment and runbook proof is complete | `9000` |
 | `helios-prometheus` | private service | repo-owned scrape config under `deploy/observability/prometheus/`; persistent disk-backed TSDB under `/var/data` | — |
 | `helios-grafana` | web service | repo-owned provisioning under `deploy/observability/grafana/`; operator dashboards and baseline alerts | — |

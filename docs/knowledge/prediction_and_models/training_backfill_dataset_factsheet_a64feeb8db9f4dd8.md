@@ -141,9 +141,9 @@ each run’s `yaml/backfill_summary.yaml`; those summaries are withheld.
 
 ## Database tables
 
-At suspension the dataset lived primarily in Postgres (Render), public
-schema, in the tables below. A pool is a Solana AMM pool identified by `pool_address`,
-which most tables call `pool_id`.
+The dataset is stored in Postgres, public schema, in the tables below. A
+pool is a Solana AMM pool identified by `pool_address`, which most tables
+call `pool_id`.
 
 ### `pools`
 

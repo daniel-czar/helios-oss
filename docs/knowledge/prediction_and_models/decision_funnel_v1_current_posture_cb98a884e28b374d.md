@@ -48,13 +48,13 @@ shape, validation surfaces and trading boundary are in place; the final
 production artifacts and policy values are not. The scaffold exists to make
 the next activation auditable.
 
-## Status at suspension
+## Reference configuration
 
-Trading was suspended. The prediction service could still run for service
-health, startup, schema, metrics and verifier checks, but it was not a
-trading-decision source. The previously deployed XGB artifacts were old and
-inactive, made no live trading decisions, and were expected to be superseded
-by promoted decision-funnel artifacts.
+New trading entries are off by default (`TRADING_ENABLED=false`). The
+prediction service runs the `legacy_prediction_set` runtime family by
+default, which loads the superseded XGB-040 pair; the scaffold runs only with
+`FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`. Promoted decision-funnel
+artifacts are to replace the XGB pair.
 
 ## What the scaffold provides
 
@@ -108,7 +108,7 @@ Production activation is blocked until all of these are true:
 The XGB pages are lineage. They explain the previous repo-declared XGB
 promotion lane, its raw-threshold companion and the faithful `4x + 6h`
 posture. Where a historical section says "current XGB", it means current for
-that earlier promotion lane, not the trading posture described above.
+that earlier promotion lane.
 
 ## Reading order
 
@@ -124,4 +124,4 @@ For the posture, read:
    only once the promoted artifacts exist.
 5. The prediction and trading worker cadence page,
    `docs/knowledge/trading_and_execution/prediction_and_trading_worker_polling_cadence_63d5cc492facf982.md`,
-   for questions about worker loops while trading was suspended.
+   for questions about worker loops.

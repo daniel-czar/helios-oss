@@ -18,14 +18,14 @@ code_paths:
 links:
   - rel: see_also
     id: c151ad3c469820d9
-    note: "Canon registry: the system's state at suspension"
+    note: "Canon registry: the reference configuration"
 ---
 
 # Helios knowledge base
 
 This wiki explains how Helios works, one subsystem at a time. Pages describe
-the code in the present tense; operational state is described as it stood
-when trading was suspended in 2026.
+the code and its shipped defaults, the reference configuration, in the
+present tense.
 
 The wiki is *explanatory*. Normative decisions live in the
 [ADRs and architecture docs](../architecture/), and operational procedures
@@ -33,9 +33,9 @@ in the [runbooks](../runbooks/).
 
 ## Where to start
 
-- **What was the system doing when it stopped?** The
+- **What does the reference configuration run?** The
   [canon registry](project_and_strategy/canon_registry_c151ad3c469820d9.md).
-- **Was the decision funnel ever activated?** The
+- **Does the decision funnel run by default?** The
   [decision funnel v1 posture](prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md):
   scaffold versus activation.
 - **A question about one subsystem?** Go straight to its lane below.
@@ -48,7 +48,7 @@ The eleven lanes mirror the codebase.
 
 | Lane | Covers | Code paths |
 | :-- | :-- | :-- |
-| [`project_and_strategy/`](project_and_strategy/README.md) | Runtime posture at suspension, repo scope, the project-wide canon registry | `helios/config.py`, private artifact lineage |
+| [`project_and_strategy/`](project_and_strategy/README.md) | The reference configuration, repo scope, the project-wide canon registry | `helios/config.py`, private artifact lineage |
 | [`runtime_and_services/`](runtime_and_services/README.md) | Three-service topology, configuration, Postgres as message bus | `helios/orchestrator/`, `helios/config.py` |
 | [`data_and_contracts/`](data_and_contracts/README.md) | Schema, table ownership, cross-service contracts, evolution rules | `helios/database/`, `helios/schemas/`, `scripts/migrations/` |
 | [`pipeline_and_discovery/`](pipeline_and_discovery/README.md) | RPC pipeline, discovery, decoder registry, lifecycle, sampling, the reaper mechanism | `helios/orchestrator/rpc_pipeline_orchestrator.py`, `helios/collectors/`, `helios/decoders/` |

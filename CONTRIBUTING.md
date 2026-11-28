@@ -16,9 +16,9 @@ tags:
 
 # Contributing to Helios
 
-Helios is published as a reference release of a suspended trading system.
-Issues and pull requests are welcome. Review is best-effort, and there is no
-committed roadmap or response time.
+Helios is published as a reference release. Issues and pull requests are
+welcome. Review is best-effort, and there is no committed roadmap or response
+time.
 
 ## Before you open an issue
 

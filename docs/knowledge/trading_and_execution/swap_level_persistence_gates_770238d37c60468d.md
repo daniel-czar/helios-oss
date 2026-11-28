@@ -174,7 +174,7 @@ Settle these before changing any flag:
    script.
 2. **Trader-window asymmetry.** Should trader windows mirror the swap path
    with a per-pool gate, or should global writes be accepted? At the
-   monitoring scale before suspension, global writes to
+   monitoring scale observed in production, global writes to
    `unique_traders_windows` may be acceptable if the table has suitable
    retention; without retention they become a long-term cost.
 3. **Purpose of `pool_traders`.** Is cumulative per-pool, per-trader history

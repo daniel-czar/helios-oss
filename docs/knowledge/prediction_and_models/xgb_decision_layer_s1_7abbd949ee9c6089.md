@@ -34,10 +34,8 @@ links:
 
 This page records the S1 contract of the XGB promotion lane. The lane
 replaced the LGBM/conformal/`2x + 6h` canon and was itself superseded by the
-`decision_funnel_v1` scaffold; its old deployed artifacts were inactive at
-suspension. The page makes no claim that Render, the production database or
-active trading were using these artifacts at suspension. For the posture at
-suspension, read
+`decision_funnel_v1` scaffold. Its runtime pair remains the default of the
+`legacy_prediction_set` runtime family. For the reference configuration, read
 [Decision Funnel V1 Current Posture](decision_funnel_v1_current_posture_cb98a884e28b374d.md).
 
 The artifact names and checksums referred to here describe the historical

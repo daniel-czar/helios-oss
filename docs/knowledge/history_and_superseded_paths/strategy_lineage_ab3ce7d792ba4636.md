@@ -25,7 +25,7 @@ LGBM/conformal canon to the XGB contract. The runtimes it describes no longer
 apply. It is the historical half of the former curated entry point
 (`c151ad3c469820d9`); the
 [canon registry](../project_and_strategy/canon_registry_c151ad3c469820d9.md)
-records the state at suspension.
+describes the reference configuration.
 
 ## The superseded LGBM decision pages
 
@@ -50,4 +50,4 @@ runbook landed, those became authoritative.
 The XGB contract that replaced the LGBM canon used the XGB lane, a
 raw-threshold gate, `4x + 6h` exits and `entry_liquidity_usd >= 5000`. The
 [canon registry](../project_and_strategy/canon_registry_c151ad3c469820d9.md)
-records the state at suspension.
+describes the reference configuration.

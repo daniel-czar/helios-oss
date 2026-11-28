@@ -10,7 +10,7 @@ subsystem: project_and_strategy
 doc_role: index
 canon_status: current
 doc_status: final
-summary: "Repo-level scope, suspended trading posture, decision_funnel_v1 scaffold, glossary, and the project-wide canon registry."
+summary: "Repo-level scope, the reference configuration, decision_funnel_v1 scaffold, glossary, and the project-wide canon registry."
 tags: [project, strategy, canon, glossary, helios]
 projects: [project_helios]
 code_paths:
@@ -18,13 +18,13 @@ code_paths:
 links:
   - rel: see_also
     id: c151ad3c469820d9
-    note: "Canon registry: the system's state at suspension"
+    note: "Canon registry: the reference configuration"
 ---
 
 # Project & Strategy
 
-This lane answers "what was the system doing when trading was suspended?" It
-owns repo-level scope, the suspended trading posture, the boundary between the
+This lane answers "what does the reference configuration run?" It owns
+repo-level scope, the default trading posture, the boundary between the
 decision-funnel scaffold and its activation, and the project-wide canon
 registry. It states *what* the contract is; the lanes under "Lives elsewhere"
 say *how* the models and the execution code implement it.
@@ -33,7 +33,7 @@ say *how* the models and the execution code implement it.
 
 | Page | Role | What it answers |
 | :-- | :-- | :-- |
-| [Helios Canon Registry — Current Strategy and Runtime](canon_registry_c151ad3c469820d9.md) | `reference` | The state at suspension: trading suspended, prediction run only for health, the scaffold not active, the activation blockers, the code anchors. Keeps the id `c151ad3c469820d9` of the deprecated curated entry point. |
+| [Helios Canon Registry — Current Strategy and Runtime](canon_registry_c151ad3c469820d9.md) | `reference` | The reference configuration: entries off by default, the default runtime family, the opt-in scaffold, the activation blockers, the code anchors. Keeps the id `c151ad3c469820d9` of the deprecated curated entry point. |
 | [Decision Funnel V1 Current Posture](../prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md) | `reference`, in `prediction_and_models/` | Model-runtime scaffold versus production activation. |
 | [Reconciliation Note — 2026-04-30 (post-v0.10.0 capability wave)](reconciliation_2026-04-30_c809e9afdb6540d6.md) | `concept`, historical | After `v0.10.0`, ADR-165..169 added five decisions; the canonical S1 contract from ADR-164 was unchanged. |
 | [Reconciliation Note — 2026-04-24 (XGB promotion contract pass)](reconciliation_2026-04-24_ec6e2c044f8b465d.md) | `concept`, historical | The XGB promotion contract freeze: ADR-164 as canonical overlay; no-FAISS `xgb_buy_v1`; singleton raw-threshold gate; direct `4x + 6h`. |

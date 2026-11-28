@@ -10,7 +10,7 @@ subsystem: trading_and_execution
 doc_role: index
 canon_status: current
 doc_status: final
-summary: "Signal claiming, suspended trading posture, execution architecture, position lifecycle, transaction submission, and exit posture lineage."
+summary: "Signal claiming, the default trading posture, execution architecture, position lifecycle, transaction submission, and exit posture lineage."
 tags: [trading, execution, signal, position, swap, amm, jito]
 projects: [project_helios]
 code_paths:
@@ -26,8 +26,8 @@ how a position is managed until exit: signal claiming (`SKIP LOCKED`), the
 three-phase transaction pattern (Claim → Execute → Reconcile), position
 enrichment, the price-monitor task, direct AMM swap builders, MEV-protected
 submission through Jito and Helius, multi-currency trading, and sell-side
-posture lineage. Trading was suspended in 2026: the pages describe execution
-mechanics, and the activation boundary is in
+posture lineage. New entries are off by default (`TRADING_ENABLED=false`):
+the pages describe execution mechanics, and the activation boundary is in
 [Decision Funnel V1 Current Posture](../prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md).
 
 ## Pages
@@ -38,7 +38,7 @@ mechanics, and the activation boundary is in
 | [Direct AMM Swap Builders Architecture](direct_amm_swap_builders_7e01f9e795e849b4.md) | `concept` | The direct on-chain swap path that bypasses Jupiter; per-AMM builders. |
 | [Jito/Helius Sender Integration](jito_helius_sender_integration_f8f8603743d84b21.md) | `concept` | MEV-protected submission: Jito tips, the Helius Sender path, fallback to standard RPC. |
 | [Multi-Currency Trading (USDC + SOL)](multi_currency_trading_3d7535bb537549eb.md) | `concept` | Trading in USDC or SOL with USD as the unit of account; wallet caches; metric semantics. |
-| [XGB Sell-Side Posture](xgb_sell_side_posture_f2b5bb162072995b.md) | `reference`, superseded | The inactive XGB lane's direct `4x + 6h` sell posture. |
+| [XGB Sell-Side Posture](xgb_sell_side_posture_f2b5bb162072995b.md) | `reference`, superseded | The superseded XGB lane's direct `4x + 6h` sell posture. |
 | [USD1 Settlement Operations](usd1_settlement_operations_f3c000c1566f4769.md) | `reference` | Running USD1 as a stable rail alongside USDC. |
 | [Swap-Level Persistence Gates](swap_level_persistence_gates_770238d37c60468d.md) | `reference` | The three independent gates on per-swap persistence, and how to enable it. |
 | [Prediction and Trading Worker Polling Cadence](prediction_and_trading_worker_polling_cadence_63d5cc492facf982.md) | `reference` | The 1s polling posture of both workers, and why it should be revisited. |

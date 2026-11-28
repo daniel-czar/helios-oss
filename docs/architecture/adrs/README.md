@@ -4,7 +4,7 @@ alias: "evoke profit immense siren nerve silk"
 kind: index
 title: "Helios Architecture Decision Records"
 created: 2026-05-04
-updated: 2026-05-11
+updated: 2026-11-28
 domain: technical
 subsystem: project_and_strategy
 doc_role: index
@@ -31,10 +31,10 @@ ADRs are *normative* (they record what was decided). The wiki at [`docs/knowledg
 
 If you only need the current repo-declared truth, use this posture:
 
-- **Trading status:** suspended.
-- **Prediction status:** may run for health, startup, schema, metrics, and verifier checks, not active trading decisions.
-- **Next runtime architecture:** `decision_funnel_v1` scaffold, ready for PR/merge discussion.
-- **Activation status:** not production-active; not final model-quality signoff.
+- **Trading status:** new entries off by default (`TRADING_ENABLED=false`, `TRADING_DRY_RUN=true`); exits and position monitoring still run.
+- **Prediction status:** independent of `TRADING_ENABLED`; the default runtime family is `legacy_prediction_set`, which loads the superseded XGB-040 pair.
+- **Next runtime architecture:** `decision_funnel_v1` scaffold, in the code.
+- **Activation status:** opt-in through `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`.
 - **Trading boundary:** exact singleton `[1]` is the live buy signal for any future activation; durable `[0]` rows are audit-only by default; retryable no-decision writes no terminal outbox row.
 - **Activation blockers:** promoted manifest/model/sidecar artifacts, registry/MODEL_DIR verifier proof, final A/B/C scoring and thresholds, final tie-break policy, final route-specific exit values, and deployment/runbook proof.
 
@@ -58,9 +58,9 @@ When the question is about **XGB lineage**, read the tracked XGB strategy docs a
 - [`xgb_buy_runtime_decision`](../../knowledge/prediction_and_models/xgb_buy_runtime_decision_904945baa3c94be6.md)
 - [`xgb_sell_side_posture`](../../knowledge/trading_and_execution/xgb_sell_side_posture_f2b5bb162072995b.md)
 
-When the question is about **how prior XGB strategy was expressed in runtime, deployment, and compatibility**, read ADR-164 and ADR-149 next, but treat the XGB artifact contract as inactive lineage after the decision-funnel scaffold closeout.
+When the question is about **how prior XGB strategy was expressed in runtime, deployment, and compatibility**, read ADR-164 and ADR-149 next, but treat the XGB artifact contract as superseded lineage after the decision-funnel scaffold closeout.
 
-For **lineage and rationale** behind older choices, use the older ADRs, but do not let XGB-era ADR text override the current suspended-trading and decision-funnel posture.
+For **lineage and rationale** behind older choices, use the older ADRs, but do not let XGB-era ADR text override the reference configuration and the decision-funnel posture.
 
 Chronological private release records are not included in this reference
 release.
@@ -83,7 +83,7 @@ The decisions that still describe today's platform architecture, with strategy n
 
 | ADR | Title | Note |
 |---|---|---|
-| [Decision Funnel V1 Current Posture](../../knowledge/prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md) | Decision-funnel scaffold posture | Trading suspended; scaffold ready for PR/merge discussion; production activation blocked. |
+| [Decision Funnel V1 Current Posture](../../knowledge/prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md) | Decision-funnel scaffold posture | New entries off by default; scaffold in the code and opt-in; production activation blocked. |
 | [ADR-149](adr-149-render-tiny-live-deployment-contract_2adc1b367ccf80ea.md) | Render Tiny-Live Deployment Contract | Three Render workers remain the deployment shape; XGB artifact assumptions need refreshed decision-funnel activation proof. |
 | [ADR-164](adr-164-repo-declared-xgb-promotion-contract_e24486da7c8e3e9c.md) | Repo-Declared XGB Promotion Contract | Superseded XGB lineage after decision-funnel scaffold closeout. |
 
@@ -106,7 +106,7 @@ Older ADRs that are still worth trusting as part of today's architecture.
 
 Decisions preserved for lineage. The system either no longer behaves this way, or behaves more narrowly than the original ADR described.
 
-- **[ADR-017](adr-017-simple-execution-approach_812436a6ebfb98d2.md)** — Simple Execution Approach. *Historical only.* The live system is no longer a single-entry-point cron-oriented deployment.
+- **[ADR-017](adr-017-simple-execution-approach_812436a6ebfb98d2.md)** — Simple Execution Approach. *Historical only.* Helios is no longer a single-entry-point cron-oriented deployment.
 - **[ADR-022](adr-022-deployment-platform_84d1e693d398a86d.md)** — Deployment Platform. *Narrowed.* Render is still the platform; cron scheduling is no longer the deployment summary.
 - **[ADR-038](adr-038-prediction-service-execution-model_dc1fc4a08dc74b4a.md)** — Prediction Service Execution Model. *Narrowed.* Service split exists; canonical live trading path no longer depends on delayed exit enrichment for its default exit contract.
 - **[ADR-040](adr-040-faiss-feature-generation-within-feature-builder_6287b72d45952959.md)** — FAISS Feature Generation within Feature Builder. *Historical for canonical runtime.* No longer the active frontier-runtime dependency.

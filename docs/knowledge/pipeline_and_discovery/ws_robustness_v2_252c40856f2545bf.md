@@ -177,8 +177,7 @@ If any check fails, search the logs for `ERROR/CRITICAL` with `WS_HANDOFF`,
 `ENHANCED_DISCOVERY_UNHEALTHY`, `ENHANCED_DISCOVERY_SELF_HEAL`,
 `ENHANCED_DISCOVERY_FATAL` or heartbeat tags.
 
-Typical values under normal conditions, as observed in production before
-suspension:
+Typical values under normal conditions, as observed in production:
 
 | Metric | Normal |
 | :-- | :-- |

@@ -23,14 +23,14 @@ This lane covers the runtime model surface: the `decision_funnel_v1`
 scaffold, frontier model lineage, sidecar and model artifact contracts,
 threshold gates, dense feature-window assembly, and how model output maps to
 the singleton-`[1]` trading boundary. Start here to learn what is scaffold and
-what was production-active.
+what runs by default.
 
 ## Pages
 
 | Page | Role | What it answers |
 | :-- | :-- | :-- |
-| [Decision Funnel V1 Current Posture](decision_funnel_v1_current_posture_cb98a884e28b374d.md) | `reference` | What the scaffold provides, and what blocked activation at suspension. |
-| [XGB Decision Layer S1](xgb_decision_layer_s1_7abbd949ee9c6089.md) | `reference`, superseded | The S1 contract of the inactive XGB promotion lane. |
+| [Decision Funnel V1 Current Posture](decision_funnel_v1_current_posture_cb98a884e28b374d.md) | `reference` | What the scaffold provides, and what blocks its activation. |
+| [XGB Decision Layer S1](xgb_decision_layer_s1_7abbd949ee9c6089.md) | `reference`, superseded | The S1 contract of the superseded XGB promotion lane. |
 | [XGB Buy Runtime Decision](xgb_buy_runtime_decision_904945baa3c94be6.md) | `reference`, superseded | XGB source lineage, its artifact pair and the raw-threshold gate. |
 | [Dense 15s ML Frame — Option B Assemble-on-Read](dense_15s_assemble_on_read_10e6b76ed21644d2.md) | `concept` | Why dense 15s frames are assembled on read instead of stored as a persisted grid. |
 | [Dense 15s Trader Metrics — ML Retraining Semantics](dense_15s_trader_metrics_ml_semantics_be09c427ef662d8d.md) | `concept` | Which trader count matches a 15s swap window; the mixing hazard before retraining. |

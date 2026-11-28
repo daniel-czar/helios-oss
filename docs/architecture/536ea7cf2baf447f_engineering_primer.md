@@ -14,9 +14,9 @@ This primer gives engineers a working mental model of Helios: the problem it
 was built for, the runtime flows to keep in your head, and the contracts and
 invariants to respect when you change code. The
 [architecture overview](da3349d4a7994708_architecture_overview.md) describes
-what the system is and where each part lives, including its status at
-suspension; for implementation detail, follow its links to the knowledge base
-and runbooks.
+what the system is and where each part lives, including its reference
+configuration; for implementation detail, follow its links to the knowledge
+base and runbooks.
 
 ## The problem and the thesis
 
@@ -45,9 +45,10 @@ The technical approach rests on three pillars:
    trading service's view of the world. It is optimised for the precision
    and provenance of on-chain data: decoders, windowed metrics and labels.
 2. **A strict decision contract.** `decision_funnel_v1` is the intended
-   production scaffold behind the existing prediction facade; it is not
-   production-active. Exact singleton `[1]` remains the live buy signal for
-   any future activation.
+   production scaffold behind the existing prediction facade; it runs only
+   with `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1`, and the default is
+   `legacy_prediction_set`. Exact singleton `[1]` remains the live buy
+   signal for any future activation.
 3. **Crash-safe execution.** Database-backed two-phase reservation of
    capital, a three-phase transaction pattern that keeps DB locks short,
    mark-then-execute exits, a scam-gate predicate layer (ADR-165) and
@@ -188,9 +189,11 @@ The entry point is `helios.prediction.main`. It has two workers:
   exit targets and archetypes, and updates the same row.
 
 Models are stored and versioned in the `model_registry` table and loaded by
-`ModelLoader` with SHA-256 checksum verification. The old XGB bundle is
-inactive lineage. The `decision_funnel_v1` scaffold validates a promoted
-manifest, model artifacts and sidecar packages before startup activation.
+`ModelLoader` with SHA-256 checksum verification. The default
+`legacy_prediction_set` family loads the superseded XGB-040 bundle
+(`frontier_model_xgb_buy_v1`). The `decision_funnel_v1` scaffold validates
+a promoted manifest, model artifacts and sidecar packages before startup
+activation.
 Active funnel outcomes still collapse to the existing storage-facing
 contract: `[1]` claimable buy, `[0]` audit-only no-buy, or a retryable
 no-terminal state.
