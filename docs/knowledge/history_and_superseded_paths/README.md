@@ -4,7 +4,7 @@ alias: "hen tomorrow mad motor pigeon clever"
 kind: index
 title: "History & Superseded Paths"
 created: 2026-05-04
-updated: 2026-05-11
+updated: 2026-11-28
 domain: technical
 subsystem: history_and_superseded_paths
 doc_role: index
@@ -18,47 +18,40 @@ code_paths: []
 
 # History & Superseded Paths
 
-## Charter
+This lane keeps the substantive narratives about decisions and runtimes that
+**no longer describe today's truth**. Read it for *why we changed*; pages in
+other lanes link here where the lineage matters.
 
-This lane preserves substantive narratives about decisions and runtimes that **no longer describe today's truth**. Read pages here for *why we changed*, not for *how things work now*. Current pages in other lanes link here when lineage is load-bearing.
+Every content page here has `canon_status: historical`. This index has
+`canon_status: current` because it is a live navigation surface.
 
-The lane's index page itself has `canon_status: current` (it is a live navigation surface), but every content page in this lane should have `canon_status: historical`.
+## Pages
 
-## Near-MECE seams
+| Page | Role | What it records |
+| :-- | :-- | :-- |
+| [Strategy Lineage — How Helios Got to the XGB Contract](strategy_lineage_ab3ce7d792ba4636.md) | `concept` | The bridge from the LGBM/conformal canon to the XGB contract, via the `2x + 6h` and `0.52` decision documents. |
+| [DecisionLayer S1 Decision](decision_layer_s1_9b796ccd690dcd5d.md) | `concept` | The LGBM/conformal/`2x` decision layer; superseded by XGB, now lineage behind the decision-funnel scaffold. |
+| [Phase 3A3 Buy-Side Decision](phase_3a3_buy_side_decision_13aa1777102012c6.md) | `concept` | The earlier LGBM buy-side canon and its `0.52` research anchor. |
+| [Sell-Side Decision](sell_side_decision_ed074925614fcbf5.md) | `concept` | The prior `2x + 6h` sell-side canon. |
+| [Token Timeseries Deprecation Rationale](token_timeseries_deprecation_61450f4703dd4ab2.md) | `concept` | Why `token_timeseries` existed, and why it no longer does. |
+| [FAISS macOS ARM64 — libomp Gotcha Guide](faiss_macos_arm64_gotchas_cbec655570cc42e4.md) | `reference` | Triple-libomp segfault patterns. The runtime no longer uses FAISS; the guards still matter in `dev/ml_lab/` and the model loader. |
 
-- **Looks adjacent but lives elsewhere — tombstone redirect stubs:** the very thin "this page moved to X" stubs that Phase 3 of the wiki migration leaves at old paths → those live at the *old path*, not in this lane. They have `work_status: obsolete` and `kind: note`. This lane carries only substantive historical narratives.
-- **Looks adjacent but lives elsewhere — currently-active strategy contract:** see [`project_and_strategy/`](../project_and_strategy/README.md). That lane states what is true *now*.
+## Lives elsewhere
 
-## Current pages
+| Topic | Where |
+| :-- | :-- |
+| Redirect stubs ("this page moved to X") | At the old path, with `kind: note` and `work_status: obsolete`. This lane carries only substantive narratives. |
+| The strategy contract in force | [`project_and_strategy/`](../project_and_strategy/README.md) |
+| The decisions themselves | The [ADR Index](../../architecture/adrs/README.md) and the individual ADR docs; this lane carries the narrative explanations. |
 
-This lane carries pages with `canon_status: historical`.
+The lane holds no runbooks and tracks no code paths: the code it describes is
+gone or rewritten, and code that a historical page mentions belongs to another
+lane.
 
-- `concept` (historical): [Strategy Lineage — How Helios Got to the Current XGB Contract](strategy_lineage_ab3ce7d792ba4636.md) — bridge narrative covering prior LGBM/conformal canon, the XGB promotion lane, and the `2x + 6h` / `0.52` decision documents.
-- `concept` (historical): [DecisionLayer S1 Decision](decision_layer_s1_9b796ccd690dcd5d.md) — prior LGBM/conformal/`2x` decision-layer canon (later superseded by XGB, now lineage behind the decision-funnel scaffold).
-- `concept` (historical): [Phase 3A3 Buy-Side Decision](phase_3a3_buy_side_decision_13aa1777102012c6.md) — earlier LGBM buy-side canon, `0.52` research anchor.
-- `concept` (historical): [Sell-Side Decision](sell_side_decision_ed074925614fcbf5.md) — prior sell-side canon.
-- `concept` (historical): [Token Timeseries Deprecation Rationale](token_timeseries_deprecation_61450f4703dd4ab2.md) — why `token_timeseries` existed and why it doesn't.
-- `reference` (historical): [FAISS macOS ARM64 — libomp Gotcha Guide](faiss_macos_arm64_gotchas_cbec655570cc42e4.md) — triple-libomp segfault patterns. Runtime no longer uses FAISS.
-
-## Related architecture (non-wiki)
-
-- *(historical ADR material lives in `docs/architecture/4e1579c664b94791_ADRs.md` and individual ADR docs; this lane only carries narrative explanations, not decisions themselves)*
-
-## Related runbooks
-
-- *(none — superseded runbooks belong in `docs/_archive/runbooks/` if archived, not here)*
-
-## Code paths
-
-- *(none — by definition the code is gone or rewritten; if a historical page references code, it lives in another lane)*
-
-## Authoring notes for historical pages
+## Authoring historical pages
 
 - Set `canon_status: historical`.
-- Set `doc_status: final` — historical pages are frozen by definition.
-- Omit `code_paths` (no live code surface to track).
-- Add a short top-of-page banner stating *what replaced this* and a link to the current canonical page.
-
-## Known gaps
-
-- Lane is currently empty pending Phase 3/4 migrations.
+- Set `doc_status: final`; historical pages are frozen.
+- Omit `code_paths`.
+- Open with a short statement of what replaced the page, linking to the
+  current canonical page.

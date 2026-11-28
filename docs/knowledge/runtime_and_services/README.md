@@ -3,7 +3,7 @@ id: 3a8cbf7283224e60
 kind: index
 title: "Runtime & Services"
 created: 2026-05-04
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: runtime_and_services
 doc_role: index
@@ -19,39 +19,39 @@ code_paths:
 
 # Runtime & Services
 
-## Charter
+This lane explains where Helios's services run and how they talk to each
+other: the three-service topology (Pipeline, Prediction, Trading), the config
+and feature-flag surface, and the "Postgres as message bus" pattern that
+coordinates them.
 
-This lane explains how Helios's services are arranged and how they communicate at runtime. It covers the three-service topology (Pipeline, Prediction, Trading), the config and feature-flag surface, and the "Postgres as message bus" coordination pattern that ties them together. Read this lane to understand *where things run* and *how they talk to each other*.
+The lane has no pages of its own. The runtime topology is described in
+`docs/architecture/`, and the current truth for config is `helios/config.py`.
 
-## Near-MECE seams
+## Where to read
 
-- **Looks adjacent but lives elsewhere — DB schema and table ownership:** which tables exist, what they own → see [`data_and_contracts/`](../data_and_contracts/README.md). This lane treats Postgres as a message bus pattern; the schema itself is owned by `data_and_contracts`.
-- **Looks adjacent but lives elsewhere — deployment topology and observability surfaces:** how services are deployed, scaled, and monitored → see [`observability_and_operations/`](../observability_and_operations/README.md).
+| Topic | Read |
+| :-- | :-- |
+| Three-service decomposition and control flow | [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md) |
+| Runtime flows and the contracts each service respects | [Engineering Primer](../../architecture/536ea7cf2baf447f_engineering_primer.md) |
+| Service bring-up paths | [Phase 1 Observability Stack Runbook](../../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md) |
+| Config and feature flags | `helios/config.py` (`AppConfig`) |
 
-## Current pages
+## Lives elsewhere
 
-*Lane is currently sparse. The runtime topology is well-described in `docs/architecture/`; this lane will host explanatory companions over time. No pending migrations from the legacy KB at Phase 1.*
+| Topic | Lane |
+| :-- | :-- |
+| DB schema and table ownership | [`data_and_contracts/`](../data_and_contracts/README.md). This lane treats Postgres as a message-bus pattern; that lane owns the schema. |
+| How services are deployed, scaled and monitored | [`observability_and_operations/`](../observability_and_operations/README.md) |
+| The Solscan-era runtime | [`history_and_superseded_paths/`](../history_and_superseded_paths/README.md); [Token Timeseries Deprecation](../history_and_superseded_paths/token_timeseries_deprecation_61450f4703dd4ab2.md) covers the Solscan-era data model. |
 
-## Related architecture (non-wiki)
+## Code
 
-- [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md) — three-service decomposition, control flow
-- [Engineering Primer](../../architecture/536ea7cf2baf447f_engineering_primer.md)
-
-## Related runbooks
-
-- [Phase 1 Observability Stack Runbook](../../runbooks/cafefb74ec1cad32_phase1_observability_stack_runbook.md) — covers service bring-up paths
-
-## Code paths
-
-- `helios/orchestrator/` — RPC pipeline orchestrator entrypoints
+- `helios/orchestrator/` — RPC pipeline orchestrator entry points
 - `helios/config.py` — `AppConfig` and feature flags
 - `helios/__init__.py` — top-level package shape
 
-## Historical / superseded
-
-- See [`history_and_superseded_paths/`](../history_and_superseded_paths/README.md) for the Solscan-era pipeline runtime narrative.
-
 ## Known gaps
 
-- No standalone "Postgres as message bus" concept page yet. Candidate for a Phase 4 write-up once the wiki structure is settled.
-- Config/feature-flag reference page does not exist yet — current truth is `helios/config.py` itself.
+- No concept page on the "Postgres as message bus" pattern.
+- No config and feature-flag reference page; the current truth is
+  `helios/config.py` itself.

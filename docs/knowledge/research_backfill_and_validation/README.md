@@ -3,7 +3,7 @@ id: aeff0fd7cfe34d61
 kind: index
 title: "Research, Backfill & Validation"
 created: 2026-05-04
-updated: 2026-05-09
+updated: 2026-11-28
 domain: technical
 subsystem: research_backfill_and_validation
 doc_role: index
@@ -24,43 +24,47 @@ links:
 
 # Research, Backfill & Validation
 
-## Charter
+This lane covers the offline research and data plane: how training datasets
+are built, validated, reasoned about and turned into reproducible ML Lab
+artifacts. It covers the multi-AMM historical backfill service, the
+full-stack validation harness, dataset lineage and factsheets, ML Lab
+control-plane contracts, and parity mappings between live-pipeline and
+backfilled state.
 
-This lane covers the offline research and data plane — how training datasets are built, validated, reasoned about, and converted into reproducible ML Lab artifacts. It owns the historical backfill service (multi-AMM), the validation harness (full-stack pre-production checks), dataset lineage and factsheets, ML Lab control-plane contracts, and parity mappings between live-pipeline state and backfilled state.
+## Pages
 
-## Near-MECE seams
+| Page | Role | What it answers |
+| :-- | :-- | :-- |
+| [Historical Backfill Service](historical_backfill_service_3f8e2a7b94c64d12.md) | `concept` | Multi-AMM (Raydium V4/CPMM/CLMM, Meteora DAMM v2, Pumpswap) historical backfill: architecture and operations. |
+| [Validation Harness](validation_harness_386e3a5f17774a06.md) | `concept` | The full-stack pre-production run, its bypass flags, and why AMM venue checks belong in canary/staging/predeploy. |
+| [ML Lab Research Control Plane](ml-lab-control-plane_4e56fe4b26e51c70.md) | `reference` | The `dev/ml_lab` contract: semantic sidecars, package validation, temporal holdout evidence. |
+| [Backfill Run Summaries Factsheet](backfill_run_summaries_factsheet_f5d6e435dd55476a.md) | `reference` | The EDA-light HTML dashboards and YAML summaries for backfill runs, and how to reproduce them. |
+| [Parity Mapping — Monolith to Pipeline](parity_mapping_2e0dd84ba24e46ba.md) | `reference` | Where each function of the original monolithic orchestrator went in the staged pipeline. |
 
-- **Looks adjacent but lives elsewhere — live RPC pipeline:** see [`pipeline_and_discovery/`](../pipeline_and_discovery/README.md). Backfill writes the same tables but uses different sources and is offline.
-- **Looks adjacent but lives elsewhere — live model serving:** see [`prediction_and_models/`](../prediction_and_models/README.md). This lane covers offline ML Lab construction and proof; that lane covers the runtime model contract.
-- **Looks adjacent but lives elsewhere — schema and table ownership:** see [`data_and_contracts/`](../data_and_contracts/README.md).
+## Lives elsewhere
 
-## Current pages
+| Topic | Lane |
+| :-- | :-- |
+| The live RPC pipeline | [`pipeline_and_discovery/`](../pipeline_and_discovery/README.md). Backfill writes the same tables but is offline and uses different sources. |
+| Live model serving | [`prediction_and_models/`](../prediction_and_models/README.md). This lane covers offline ML Lab construction and proof; that lane covers the runtime model contract. |
+| Schema and table ownership | [`data_and_contracts/`](../data_and_contracts/README.md) |
 
-- `concept`: [Historical Backfill Service](historical_backfill_service_3f8e2a7b94c64d12.md) — multi-AMM (Raydium V4/CPMM/CLMM, Meteora DAMM v2, Pumpswap) historical backfill architecture and operations.
-- `concept`: [Validation Harness](validation_harness_386e3a5f17774a06.md) — full-stack pre-production validation flow; bypass flags; canary/staging/predeploy operational policy.
-- `reference`: [ML Lab Research Control Plane](ml-lab-control-plane_4e56fe4b26e51c70.md) — current `dev/ml_lab` contract, semantic sidecars, package validation, and temporal holdout evidence.
-- `reference`: [Backfill Run Summaries Factsheet](backfill_run_summaries_factsheet_f5d6e435dd55476a.md) — EDA-light HTML dashboards and YAML summaries; reproducibility.
-- `reference`: [Parity Mapping — Monolith to Pipeline](parity_mapping_2e0dd84ba24e46ba.md) — function-by-function decomposition of the original monolithic orchestrator.
-
-## Related architecture (non-wiki)
+## Related architecture and runbooks
 
 - [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md)
-
-## Related runbooks
-
 - [Validation Harness Runbook](../../runbooks/88ee0786149c4448_runbook_validation_harness.md)
 - [Prod-like Test DB Local Smoke Runbook](../../runbooks/ade47e7977151283_prod_like_test_db_local_smoke_runbook.md)
 
-## Code paths
+## Code
 
 - `helios/backfill/` — historical backfill workers
 - `helios/validation/` — validation harness
-- `dev/ml_lab/` — offline research control plane, specs, manifests, sidecar packages, temporal split proof, and pipeline runners
-
-## Historical / superseded
-
-- *(none currently)*
+- `dev/ml_lab/` — offline research control plane, specs, manifests, sidecar
+  packages, temporal split proof and pipeline runners
 
 ## Known gaps
 
-- A consolidated "dataset lineage" page (which features came from which collection method, with provenance flags) does not yet exist. Currently the lineage is implicit in the factsheet, ML Lab manifests, and the `pool_timeseries.collection_method` column.
+- No consolidated dataset-lineage page (which features came from which
+  collection method, with provenance flags). The lineage is implicit in the
+  factsheet, the ML Lab manifests and the `pool_timeseries.collection_method`
+  column.

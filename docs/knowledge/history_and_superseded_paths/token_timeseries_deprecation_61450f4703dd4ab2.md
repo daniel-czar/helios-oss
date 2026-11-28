@@ -3,7 +3,7 @@ id: 61450f4703dd4ab2
 kind: kb
 title: "Token Timeseries Deprecation — Why It Existed and Why We Don't Need It (historical)"
 created: 2025-11-22
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: history_and_superseded_paths
 doc_role: concept
@@ -15,58 +15,44 @@ projects: [project_helios]
 anchors:
   - id: 61450f4703dd4ab2-ARCH
     key: architecture
-    heading: "3. Why the Original Architecture Made Sense"
+    heading: "Why the original architecture made sense"
   - id: 61450f4703dd4ab2-BREAK
     key: breakdown
-    heading: "4. Why It Breaks Down for Memecoins"
+    heading: "Why it broke down for memecoins"
   - id: 61450f4703dd4ab2-MENTAL
     key: mental-model
-    heading: "6. The Mental Model Shift"
+    heading: "The mental model shift"
 ---
 
-# Knowledge Base – Token Timeseries Deprecation Rationale
+# Token timeseries deprecation
 
-## 0. Overview
+Helios originally kept token-wide metrics in `token_timeseries` alongside
+the pool-specific `pool_timeseries`. The split followed the Solscan API's
+data model. This page records why it made sense then, and why it became
+unnecessary and counterproductive once Helios worked from raw RPC data and
+traded only fresh memecoins: newly launched tokens, under 7 days old, with a
+single liquidity pool. The implementation of the deprecation and the
+retraining of ML models are out of scope.
 
-**Summary:**  
-This KB documents why Project Helios originally had separate token_timeseries alongside pool_timeseries (due to Solscan API's data model), and why this separation is unnecessary and counterproductive when working with raw RPC data for fresh memecoin trading.
+## Background
 
-**Scope:**  
-Historical architectural decision analysis, Solscan vs RPC data models, and the conceptual shift in understanding token-pool relationships for fresh memecoins.
+Helios first collected data through the Solscan Pro API, which provided two
+data types:
 
-**Non-goals:**  
-Implementation details of the deprecation; ML model retraining specifics.
+1. **Market/pool data** (`market_info`, `market_volume`): metrics specific to
+   one liquidity pool, such as reserves, volume and unique traders.
+2. **Token metadata** (`token_meta`): metrics aggregated across all pools and
+   holders of a token, such as holder count, canonical price and market cap.
 
----
+That API structure led to two tables: `pool_timeseries` for pool-specific
+data and `token_timeseries` for token-wide aggregates. The migration to RPC
+raised the question whether Helios still needed both.
 
-## 1. Definitions & Terminology
-- **Token-level data** — Aggregated metrics across all pools/holders for a token (holder count, canonical price, market cap)
-- **Pool-level data** — Metrics specific to a single liquidity pool (reserves, volume, unique traders)
-- **Fresh memecoins** — Newly launched tokens (<7 days old) with single liquidity pools
-- **Pre-aggregated API** — Service that provides computed/indexed data (Solscan)
-- **Raw on-chain data** — Direct blockchain state without aggregation (RPC)
+## Why the original architecture made sense
 
----
+**Solscan did expensive aggregation for us.** Its `token_meta` endpoint
+returned pre-computed values:
 
-## 2. Background & Context
-
-Project Helios initially used Solscan Pro API for data collection, which provided two distinct data types:
-1. **Market/Pool data** (`market_info`, `market_volume`) — pool-specific metrics
-2. **Token metadata** (`token_meta`) — token-wide aggregated metrics
-
-This API structure naturally led to a dual-table architecture:
-- `pool_timeseries` for pool-specific data
-- `token_timeseries` for token-wide aggregates
-
-When migrating to RPC, the question arose: do we still need both?
-
----
-
-## 3. Why the Original Architecture Made Sense
-
-### Solscan's Pre-Aggregated Convenience
-
-Solscan's `token_meta` endpoint provided:
 ```json
 {
   "holder": 34,           // Aggregated holder count across chain
@@ -79,70 +65,45 @@ Solscan's `token_meta` endpoint provided:
 }
 ```
 
-**This was expensive computation done for us!** Calculating holder count requires:
-- Enumerating all token accounts on-chain
-- Filtering for positive balances
-- Deduplicating by owner address
-- Counting unique owners
+A holder count alone requires enumerating all token accounts on-chain,
+filtering for positive balances, deduplicating by owner address and counting
+unique owners.
 
-### The Traditional Finance Mental Model
+**It matched the traditional finance model.** Security-level data (AAPL's
+overall market cap and total volume) sits apart from exchange-level data
+(AAPL on NYSE versus NASDAQ: exchange-specific volume, bid/ask). That made
+sense for tokens that might trade on several DEXs.
 
-The dual-table structure mirrored traditional markets:
-- **Security-level data**: AAPL's overall metrics (market cap, total volume)
-- **Exchange-level data**: AAPL on NYSE vs NASDAQ (exchange-specific volume, bid/ask)
+**It separated concerns.** `token_timeseries` carried holder growth, the
+overall price trend and market cap evolution; `pool_timeseries` carried
+pool-specific liquidity, transaction count and local price. Joining the two
+enriched pool data with token-wide context.
 
-This made intuitive sense when thinking about tokens that might trade on multiple DEXs.
+## Why it broke down for memecoins
 
-### Logical Separation of Concerns
+**A fresh memecoin has one pool.** For the first 24-48 hours it trades in a
+single Raydium pool. If it succeeds it may gain more pools later; if it fails
+it dies in that pool. Under the fresh-tokens-only invariant, **the pool is the
+token's entire market**.
 
-With Solscan's data model:
-- `token_timeseries`: holder growth, overall price trend, market cap evolution
-- `pool_timeseries`: pool-specific liquidity, transaction count, local price
+**Holder count was the wrong signal.** Solscan's `holder: 34` counted every
+address holding any amount, including dust, dead wallets and forgotten
+positions. What matters for a fresh memecoin is `unique_traders_24h: 28`,
+the participants active in the last 24 hours, because it shows current
+attention. For tokens under 7 days old, holder count ≈ cumulative unique
+traders.
 
-The join between these tables enriched pool data with token-wide context.
+**Raw RPC data has no aggregates.** A token account (165 bytes) holds only
+mint, owner and amount; a mint account (82 bytes) holds only supply, decimals
+and authorities. There are no holder counts, USD prices or market caps.
+Replicating `token_meta` would have meant:
 
----
+1. calling `getProgramAccounts` for all token accounts (expensive);
+2. filtering and deduplicating them (memory-intensive);
+3. calculating weighted average prices (complex);
+4. all for data the ML models did not use.
 
-## 4. Why It Breaks Down for Memecoins
-
-### The Single Pool Reality
-
-Fresh memecoins have ONE defining characteristic:
-- **First 24-48 hours**: Single Raydium pool only
-- **If successful**: Maybe additional pools later
-- **If failing**: Dead in the single pool
-
-**For our invariant (fresh tokens only), pool IS the token's entire market.**
-
-### The Holder Count Illusion
-
-What Solscan gave us:
-- `holder: 34` — Total addresses holding any amount
-
-What actually matters for fresh memecoins:
-- `unique_traders_24h: 28` — Active participants in last 24h
-
-Why unique traders is better:
-- Holders includes dust amounts, dead wallets, forgotten positions
-- Unique traders shows actual current attention/activity
-- For fresh tokens (<7 days), holder count ≈ cumulative unique traders
-
-### Raw RPC Reality Check
-
-When we fetch on-chain data directly:
-- **Token Account** (165 bytes): Just mint, owner, amount
-- **Mint Account** (82 bytes): Just supply, decimals, authorities
-- **No aggregations!** No holder counts, no USD prices, no market caps
-
-To replicate Solscan's token_meta, we'd need to:
-1. Call `getProgramAccounts` for all token accounts (expensive!)
-2. Filter and deduplicate (memory intensive!)
-3. Calculate weighted average prices (complex!)
-4. All for data we don't actually use in ML models
-
----
-
-## 5. What We're "Losing" (And Why It Doesn't Matter)
+## What the deprecation gave up
 
 | Solscan Field | Usage in ML | Replacement | Impact |
 |---------------|-------------|-------------|---------|
@@ -154,19 +115,15 @@ To replicate Solscan's token_meta, we'd need to:
 | `metadata` | Display | Not needed for ML | No impact |
 | `supply` | None | Available if needed | No impact |
 
-### The Key Insight
+Helios used `token_timeseries` for exactly two things. **Price** was better
+derived from pool reserves, which are more accurate and real-time. **Holder
+count** was better replaced by unique traders, the more relevant signal.
+Everything else was stored but unused.
 
-**We were using token_timeseries for exactly TWO things:**
-1. **Price** — Better derived from pool reserves (more accurate, real-time)
-2. **Holder count** — Better replaced with unique_traders (more relevant signal)
+## The mental model shift
 
-Everything else was noise we were storing but not using.
+Old model (Solscan-influenced):
 
----
-
-## 6. The Mental Model Shift
-
-### Old Model (Solscan-Influenced)
 ```
 Token (global entity)
   ├── Has multiple pools (potentially)
@@ -179,7 +136,8 @@ Pool (trading venue)
   └── Subset of token's total activity
 ```
 
-### New Model (Reality-Based for Fresh Memecoins)
+New model (reality-based, for fresh memecoins):
+
 ```
 Pool (the entire market)
   ├── IS the token's market (only venue)
@@ -192,31 +150,25 @@ Token (just on-chain metadata)
   └── For fresh tokens: pool_metrics = token_metrics
 ```
 
-### The Conceptual Breakthrough
+For fresh memecoins with single pools, the pool is the token's market. This
+is not a simplification: it is more accurate than keeping an artificial
+separation between token and pool metrics that measure the same thing.
 
-**"For fresh memecoins with single pools, pool IS the token's market"**
+## Objections considered
 
-This isn't a compromise or simplification — it's actually MORE accurate than trying to maintain artificial separation between token and pool metrics when they're measuring the same thing.
+- **A token listed on several DEXs later.** By then it was no longer fresh
+  (under 7 days old) and fell outside the trading window; the ML models cared
+  only about the first hours and days.
+- **Lost holder-growth patterns.** Holder growth could be derived from
+  cumulative unique traders if needed; the models did not use it.
+- **Comparing tokens across pools.** Production quote filtering
+  (USDC/USD1/SOL) already made prices comparable, with no need for complex
+  normalization.
+- **Token-level metrics becoming important later.** They could be aggregated
+  from pool data. Empirically, pool-level signals were sufficient for
+  moonshot detection.
 
----
-
-## 7. FAQ
-
-**Q: What if a token gets listed on multiple DEXs later?**  
-A: By then it's no longer "fresh" (<7 days old) and outside our trading window. Our ML models only care about the first hours/days.
-
-**Q: Don't we lose historical holder growth patterns?**  
-A: For fresh tokens, holder growth ≈ cumulative unique traders. We can derive this if needed, but current models don't use it.
-
-**Q: What about comparing tokens across different pools?**  
-A: With the current production quote filtering (USDC/USD1/SOL), prices are already comparable. No need for complex normalization.
-
-**Q: Could token-level metrics become important later?**  
-A: If needed, we can aggregate from pool data. But empirically, pool-level signals are sufficient for moonshot detection.
-
----
-
-## 8. References
+## References
 
 - RFC: not distributed "Token Timeseries Strategy"
 - Proto-Spec: not distributed "Token Timeseries Strategy Implementation"

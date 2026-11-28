@@ -4,7 +4,7 @@ alias: "badge ability level oblige hundred check"
 kind: index
 title: "Helios Knowledge Base"
 created: 2026-04-13
-updated: 2026-08-03
+updated: 2026-11-28
 domain: technical
 subsystem: project_and_strategy
 doc_role: index
@@ -18,77 +18,70 @@ code_paths:
 links:
   - rel: see_also
     id: c151ad3c469820d9
-    note: "Legacy curated KB entrypoint — currently mixed-purpose, deprecated; will be split in Phase 3"
+    note: "Canon registry: the system's state at suspension"
 ---
 
-# Helios Knowledge Base
+# Helios knowledge base
 
-This is the entry point for `docs/knowledge/`. The wiki is organised by **subsystem** (eleven stable lanes mirroring the codebase), and within each lane every page declares its **doc role** (`index | concept | reference | glossary | bridge`) and **canon status** (`current | historical | mixed | superseded`).
+This wiki explains how Helios works, one subsystem at a time. Pages describe
+the code in the present tense; operational state is described as it stood
+when trading was suspended in 2026.
 
-If you need to know what is *true today* about Helios, start with `project_and_strategy/`. If you have a specific question about a subsystem, jump straight to its lane.
+The wiki is *explanatory*. Normative decisions live in the
+[ADRs and architecture docs](../architecture/), and operational procedures
+in the [runbooks](../runbooks/).
 
-## So what
+## Where to start
 
-- **Looking for the live strategy contract?** → [`project_and_strategy/`](project_and_strategy/README.md)
-- **Looking for the current scaffold-versus-activation answer?** → [`prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md`](prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md)
-- **Looking for runtime topology / config / message-bus pattern?** → [`runtime_and_services/`](runtime_and_services/README.md)
-- **Looking for schema and cross-service contracts?** → [`data_and_contracts/`](data_and_contracts/README.md)
-- **Looking for how pools are discovered, decoded, and reaped?** → [`pipeline_and_discovery/`](pipeline_and_discovery/README.md)
-- **Looking for SOL/USD oracle, price resolver, reserve semantics?** → [`pricing_and_liquidity/`](pricing_and_liquidity/README.md)
-- **Looking for the frontier/exit models and feature contracts?** → [`prediction_and_models/`](prediction_and_models/README.md)
-- **Looking for signal claiming, swap execution, position lifecycle?** → [`trading_and_execution/`](trading_and_execution/README.md)
-- **Looking for safety screening, scam-gate, labeller?** → [`safety_and_quality_controls/`](safety_and_quality_controls/README.md)
-- **Looking for metrics surface, dashboards, ops parity?** → [`observability_and_operations/`](observability_and_operations/README.md)
-- **Looking for backfill, validation harness, dataset lineage, or ML Lab control-plane truth?** → [`research_backfill_and_validation/`](research_backfill_and_validation/README.md)
-- **Looking for *why* something used to be different?** → [`history_and_superseded_paths/`](history_and_superseded_paths/README.md)
+- **What was the system doing when it stopped?** The
+  [canon registry](project_and_strategy/canon_registry_c151ad3c469820d9.md).
+- **Was the decision funnel ever activated?** The
+  [decision funnel v1 posture](prediction_and_models/decision_funnel_v1_current_posture_cb98a884e28b374d.md):
+  scaffold versus activation.
+- **A question about one subsystem?** Go straight to its lane below.
+- **Why did something used to work differently?**
+  [`history_and_superseded_paths/`](history_and_superseded_paths/README.md).
 
----
+## Lanes
 
-## Lane index
+The eleven lanes mirror the codebase.
 
-| Lane | One-line | Code paths |
-|---|---|---|
-| [`project_and_strategy/`](project_and_strategy/README.md) | Current runtime posture, repo scope, project-wide canon registry. | `helios/config.py`, private artifact lineage |
-| [`runtime_and_services/`](runtime_and_services/README.md) | Three-service topology, config, Postgres-as-message-bus pattern. | `helios/orchestrator/`, `helios/config.py` |
-| [`data_and_contracts/`](data_and_contracts/README.md) | Schema, table ownership, cross-service contracts, evolution rules. | `helios/database/`, `helios/schemas/`, `scripts/migrations/` |
-| [`pipeline_and_discovery/`](pipeline_and_discovery/README.md) | RPC pipeline, discovery, decoder registry, lifecycle, sampling, reaper mechanism. | `helios/orchestrator/rpc_pipeline_orchestrator.py`, `helios/collectors/`, `helios/decoders/` |
-| [`pricing_and_liquidity/`](pricing_and_liquidity/README.md) | SOL/USD oracle, price resolver, reserve semantics, volume-leg selection. | `helios/pricing/`, `helios/calculators/` |
-| [`prediction_and_models/`](prediction_and_models/README.md) | Decision-funnel scaffold, frontier/exit model lineage, runtime contract, feature assembly. | `helios/prediction/`, `models/` |
-| [`trading_and_execution/`](trading_and_execution/README.md) | Signal claiming, three-phase execution, direct AMM swaps, Jito/Helius submission. | `helios/trading/`, `helios/trading/direct_swap/`, `helios/trading/tasks/` |
-| [`safety_and_quality_controls/`](safety_and_quality_controls/README.md) | Token safety, in-house security, labeller, scam-gate, reaper *policy*. | `helios/security/`, `helios/labeller/`, `helios/scam_gate/` |
-| [`observability_and_operations/`](observability_and_operations/README.md) | Prometheus metrics, Grafana, helios-dashboard, ops parity, deployment topology. | `helios/monitoring/`, `deploy/observability/` |
-| [`research_backfill_and_validation/`](research_backfill_and_validation/README.md) | Historical backfill, validation harness, dataset lineage, ML Lab control plane. | `helios/backfill/`, `helios/validation/`, `dev/ml_lab/` |
-| [`history_and_superseded_paths/`](history_and_superseded_paths/README.md) | Substantive narratives about decisions/runtimes that no longer apply. | *(none — code is gone)* |
+| Lane | Covers | Code paths |
+| :-- | :-- | :-- |
+| [`project_and_strategy/`](project_and_strategy/README.md) | Runtime posture at suspension, repo scope, the project-wide canon registry | `helios/config.py`, private artifact lineage |
+| [`runtime_and_services/`](runtime_and_services/README.md) | Three-service topology, configuration, Postgres as message bus | `helios/orchestrator/`, `helios/config.py` |
+| [`data_and_contracts/`](data_and_contracts/README.md) | Schema, table ownership, cross-service contracts, evolution rules | `helios/database/`, `helios/schemas/`, `scripts/migrations/` |
+| [`pipeline_and_discovery/`](pipeline_and_discovery/README.md) | RPC pipeline, discovery, decoder registry, lifecycle, sampling, the reaper mechanism | `helios/orchestrator/rpc_pipeline_orchestrator.py`, `helios/collectors/`, `helios/decoders/` |
+| [`pricing_and_liquidity/`](pricing_and_liquidity/README.md) | SOL/USD oracle, price resolver, reserve semantics, volume-leg selection | `helios/pricing/`, `helios/calculators/` |
+| [`prediction_and_models/`](prediction_and_models/README.md) | Decision-funnel scaffold, frontier/exit model lineage, runtime contract, feature assembly | `helios/prediction/`, `models/` |
+| [`trading_and_execution/`](trading_and_execution/README.md) | Signal claiming, three-phase execution, direct AMM swaps, Jito/Helius submission | `helios/trading/`, `helios/trading/direct_swap/`, `helios/trading/tasks/` |
+| [`safety_and_quality_controls/`](safety_and_quality_controls/README.md) | Token safety, in-house security, labeller, scam gate, reaper *policy* | `helios/security/`, `helios/labeller/`, `helios/scam_gate/` |
+| [`observability_and_operations/`](observability_and_operations/README.md) | Prometheus metrics, Grafana, helios-dashboard, ops parity, deployment topology | `helios/monitoring/`, `deploy/observability/` |
+| [`research_backfill_and_validation/`](research_backfill_and_validation/README.md) | Historical backfill, validation harness, dataset lineage, ML Lab control plane | `helios/backfill/`, `helios/validation/`, `dev/ml_lab/` |
+| [`history_and_superseded_paths/`](history_and_superseded_paths/README.md) | Decisions and runtimes that no longer apply, and why | none; the code is gone |
 
----
+`models/` and `deploy/` are not included in this distribution.
 
-## How this wiki is organised
+## Page metadata
 
-Every page carries five wiki-specific frontmatter fields beyond the unified schema baseline:
+Besides the common frontmatter, every page carries five wiki fields:
 
-- `subsystem` — which of the 11 lanes the page belongs to (must match the directory).
-- `doc_role` — the page's job: `index | concept | reference | glossary | bridge`.
-- `canon_status` — system-truth alignment: `current | historical | mixed | superseded`.
-- `code_paths` — repo-relative paths that, when changed, suggest reviewing this page.
-- `review_after` — optional ISO date, soft freshness marker.
+| Field | Meaning |
+| :-- | :-- |
+| `subsystem` | the lane the page belongs to; must match its directory |
+| `doc_role` | the page's job: `index`, `concept`, `reference`, `glossary` or `bridge` |
+| `canon_status` | how the page relates to system truth: `current`, `historical`, `mixed` or `superseded` |
+| `code_paths` | repo-relative paths whose changes should prompt a review of the page |
+| `review_after` | optional ISO date, a soft freshness marker |
 
-The full contract lives in a private schema document that is not distributed
-with this repository; the frontmatter fields visible on each page are
-self-describing.
+The full schema contract is private and not distributed; the fields on each
+page describe themselves.
 
-## Migration provenance
+## Provenance
 
-The knowledge-base structure was filled out under a private migration plan
-that is not distributed. Every page now lives in its lane folder, under the
-same page id it had at its old flat path. The former curated entrypoint's
-current-canon content lives in the
-[canon registry](project_and_strategy/canon_registry_c151ad3c469820d9.md)
-under `project_and_strategy/`, and its historical lineage lives under
-`history_and_superseded_paths/`.
-
-## Architecture and runbooks are *not* part of this wiki
-
-- [`docs/architecture/`](../architecture/) — normative design and decision documents (ADRs, primers, architecture overviews). Linked from this wiki, not part of it.
-- [`docs/runbooks/`](../runbooks/) — operational procedures and recovery guidance. Linked from this wiki, not part of it.
-
-The wiki is *explanatory*. ADRs are *normative*. Runbooks are *operational*. Each surface keeps its own job.
+The structure was filled out under a private migration plan that is not
+distributed. Every page lives in its lane folder, under the page id it had
+at its old flat path. The former curated entrypoint's current-canon content
+lives in the
+[canon registry](project_and_strategy/canon_registry_c151ad3c469820d9.md),
+and its historical lineage under `history_and_superseded_paths/`.

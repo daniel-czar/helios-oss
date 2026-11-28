@@ -4,7 +4,7 @@ alias: "exact retire name evidence fade day"
 kind: kb
 title: "ML Lab Research Control Plane"
 created: 2026-05-09
-updated: 2026-05-09
+updated: 2026-11-28
 domain: technical
 subsystem: research_backfill_and_validation
 doc_role: reference
@@ -28,71 +28,109 @@ links:
     note: "Architecture overview"
 ---
 
-# ML Lab Research Control Plane
+# ML Lab research control plane
 
-## So What
+`dev/ml_lab/` is the offline research control plane for Helios. It is not a
+runtime service, and production code does not import it. Its job is to make
+research artifacts reproducible, typed, packageable and auditable before any
+runtime promotion is discussed.
 
-`dev/ml_lab/` is the offline research control plane for Helios. It is not a runtime service and production code does not import it; its job is to make research artifacts reproducible, typed, packageable, and auditable before any runtime promotion discussion starts.
+Since the May 2026 semantic-sidecar work, ML Lab keeps mechanical
+replayability, semantic permission, decision-stack routing, package
+validation and temporal-holdout evidence apart. Sidecar-like outputs are not
+interchangeable feature artifacts.
 
-The May 2026 semantic-sidecar work made this stricter. ML Lab now distinguishes mechanical replayability, semantic permission, decision-stack routing, package validation, and temporal-holdout evidence instead of treating all sidecar-like outputs as interchangeable feature artifacts.
-
-Verified on 2026-05-09:
+Spec validation passed on 2026-05-09:
 `PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/validate_specs.py --path dev/ml_lab/specs`
-passes with `1 sidecar recipes`, `1 semantic contracts`, and `1 decision
-stacks` loaded.
+loaded `1 sidecar recipes`, `1 semantic contracts` and `1 decision stacks`.
 
-## Current Contract
+## Contract
 
-- **Specs are the control plane.** YAML/JSON under `dev/ml_lab/specs/` and `dev/ml_lab/spec_sources/` declares datasets, labels, splits, features, models, pipelines, sweeps, replay contracts, filtered universes, sidecar recipes, semantic contracts, and decision stacks.
-- **Manifests are the artifact truth.** Dataset exports, representations, label views, splits, feature frames, sidecar states, sidecar frames, packages, models, predictions, decisions, and reports are immutable once materialized.
-- **Live-data access is bounded.** Only freeze/export steps should touch live DB or RPC systems; after freeze, dense grids, targets, labels, splits, features, sidecars, and pipelines operate on frozen local artifacts.
-- **Runtime integration is by frozen artifact, not import.** Runtime services consume promoted model bundles, prediction artifacts, metadata sidecars, registry entries, or replay-contract evidence. They do not reach into `dev/ml_lab/` at runtime.
+- **Specs are the control plane.** YAML and JSON under `dev/ml_lab/specs/`
+  and `dev/ml_lab/spec_sources/` declare datasets, labels, splits, features,
+  models, pipelines, sweeps, replay contracts, filtered universes, sidecar
+  recipes, semantic contracts and decision stacks.
+- **Manifests are the artifact truth.** Dataset exports, representations,
+  label views, splits, feature frames, sidecar states, sidecar frames,
+  packages, models, predictions, decisions and reports are immutable once
+  materialized.
+- **Live-data access is bounded.** Only freeze and export steps should touch
+  live DB or RPC systems. After the freeze, dense grids, targets, labels,
+  splits, features, sidecars and pipelines work on frozen local artifacts.
+- **Runtime integration is by frozen artifact, not import.** Runtime services
+  consume promoted model bundles, prediction artifacts, metadata sidecars,
+  registry entries or replay-contract evidence. They do not reach into
+  `dev/ml_lab/` at runtime.
 
-## Semantic Sidecars
+## Semantic sidecars
 
 The semantic-sidecar contract has four layers:
 
-- **Mechanical sidecar recipe:** stable algorithm, join keys, input columns, forbidden target columns, output schema, and replayable materialization behavior.
-- **Learned state and scored frame:** immutable fit-corpus provenance, score-corpus provenance, materialization mode, target-access audit, payload fingerprints, and exact state/frame refs.
-- **Semantic contract:** component role, funnel position, decision power, packageability, feature-time class, score-time permission, source-component refs, and output feature names.
-- **Decision-stack contract:** stage order, consumed population, route policy, terminal no-touch/kill/abstain behavior, emitted columns, and denominator reconciliation.
+- **Mechanical sidecar recipe:** stable algorithm, join keys, input columns,
+  forbidden target columns, output schema and replayable materialization
+  behaviour.
+- **Learned state and scored frame:** immutable fit-corpus and score-corpus
+  provenance, materialization mode, target-access audit, payload fingerprints
+  and exact state and frame refs.
+- **Semantic contract:** component role, funnel position, decision power,
+  packageability, feature-time class, score-time permission, source-component
+  refs and output feature names.
+- **Decision-stack contract:** stage order, consumed population, route policy,
+  terminal no-touch/kill/abstain behaviour, emitted columns and denominator
+  reconciliation.
 
-Use the official commands rather than hand-assembled JSON:
+Build and check sidecars with the official commands, not hand-assembled JSON:
 
 ```bash
 PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/materialize_sidecar.py ...
 PYTHONPATH=. .venv/bin/python dev/ml_lab/scripts/validate_sidecar_package.py ...
 ```
 
-The package gate recomputes fingerprints and validates lifecycle, fit/score export disjointness, target-blind audits, semantic permission, route evidence, terminal-reason evidence, and denominator accounting. Feature frames may consume sidecar outputs only through a passed package, and their manifests record both sidecar-frame and package lineage.
+The package gate recomputes fingerprints and validates lifecycle, fit/score
+export disjointness, target-blind audits, semantic permission, route evidence,
+terminal-reason evidence and denominator accounting. A feature frame may
+consume sidecar outputs only through a passed package, and its manifest
+records both the sidecar-frame and the package lineage.
 
-## Temporal Holdout Evidence
+## Temporal holdout evidence
 
-The split system now separates `seeded_holdout` from `temporal_holdout`.
+The split system separates `seeded_holdout` from `temporal_holdout`.
 
-- `seeded_hash_ratio` remains the seeded split policy.
-- `chronological_cut` is the temporal policy.
-- Temporal V1 uses frozen raw `pool_metadata.created_time` joined by `pool_address`, fixed UTC half-open boundaries, fail-closed null/malformed timestamp handling, and a target-free assignment audit.
-- `SplitManifest` must carry `validation_evidence_kind: temporal_holdout` for chronological claims, complete boundary evidence, partition ranges, assignment payload fingerprint, and raw-source lineage.
-- Package validation rejects temporal claims unless the score split manifest and assignment payload prove the chronological split from frozen raw membership and metadata.
+- `seeded_hash_ratio` is the seeded split policy; `chronological_cut` is the
+  temporal policy.
+- Temporal V1 uses frozen raw `pool_metadata.created_time` joined by
+  `pool_address`, fixed UTC half-open boundaries, fail-closed handling of null
+  or malformed timestamps, and a target-free assignment audit.
+- For a chronological claim, `SplitManifest` must carry
+  `validation_evidence_kind: temporal_holdout`, complete boundary evidence,
+  partition ranges, the assignment payload fingerprint and raw-source lineage.
+- Package validation rejects a temporal claim unless the score split manifest
+  and assignment payload prove the chronological split from frozen raw
+  membership and metadata.
 
-Do not call a seeded split temporal, even if the evaluated export is time-bounded. Temporal claims require manifest-backed `chronological_cut` proof.
+Do not call a seeded split temporal, even when the evaluated export is
+time-bounded. A temporal claim needs manifest-backed `chronological_cut`
+proof.
 
-## Human Gates
+## Train eligibility
 
-Train eligibility is intentionally explicit. A sealed/scored export may be evaluated without approval, but it may enter a successor fit corpus only after:
+A sealed or scored export may be evaluated without approval. It may enter a
+successor fit corpus only when
 
 ```text
 dev/ml_lab/datasets/<dataset_id>/exports/<export_id>/train_eligibility/manifest.json
 ```
 
-exists with `status: train_eligible` and `approved_by: <maintainer>`.
+exists with `status: train_eligible` and `approved_by: <maintainer>`. Without
+that manifest, successor fitting stops; good metrics do not imply approval.
 
-Missing train eligibility is a stop gate for successor fitting, not an invitation to infer approval from good metrics.
+## Entry points
 
-## Primary Entry Points
-
-- [ML Lab README](../../../dev/ml_lab/README.md) — workspace contract, capability surface, semantic sidecar commands, and bootstrap flow.
-- [ML Lab Context](../../../dev/ml_lab/CONTEXT.md) — operating rules, safe reuse, and unsafe assumptions.
-- [ML Lab Operator Guide](../../../dev/ml_lab/context/operator_guide.md) — canonical commands, quality gates, smoke runs, and sidecar package commands.
-- [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md) — system-level placement of ML Lab as an offline peer of runtime services.
+- [ML Lab README](../../../dev/ml_lab/README.md) — workspace contract,
+  capability surface, semantic sidecar commands and bootstrap flow.
+- [ML Lab Context](../../../dev/ml_lab/CONTEXT.md) — operating rules, safe
+  reuse and unsafe assumptions.
+- [ML Lab Operator Guide](../../../dev/ml_lab/context/operator_guide.md) —
+  canonical commands, quality gates, smoke runs and sidecar package commands.
+- [Architecture Overview](../../architecture/da3349d4a7994708_architecture_overview.md)
+  — system-level placement of ML Lab as an offline peer of runtime services.

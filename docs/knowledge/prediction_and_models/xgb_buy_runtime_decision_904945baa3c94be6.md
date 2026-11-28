@@ -4,7 +4,7 @@ alias: "motion enforce huge elegant net vessel"
 kind: note
 title: "XGB Buy Runtime Decision (Superseded Lineage)"
 created: 2026-04-24
-updated: 2026-08-03
+updated: 2026-11-28
 domain: technical
 subsystem: prediction_and_models
 doc_role: reference
@@ -27,74 +27,61 @@ links:
     note: "Superseded LGBM buy-side canon"
 ---
 
-# So what
+# XGB buy runtime (superseded)
 
-This page is superseded lineage. It records the previous XGB buy-runtime promotion lane, not the current active trading-decision source.
+This page records the XGB buy-runtime promotion lane. The lane replaced the
+[LGBM buy-side canon](../history_and_superseded_paths/phase_3a3_buy_side_decision_13aa1777102012c6.md)
+and was itself superseded by the `decision_funnel_v1` scaffold: a future
+activation must promote decision-funnel artifacts and prove the verifier path
+instead of relying on these old XGB artifacts, which were inactive at
+suspension. For the posture at suspension, read
+[Decision Funnel V1 Current Posture](decision_funnel_v1_current_posture_cb98a884e28b374d.md).
 
-Current posture after the `decision_funnel_v1` scaffold closeout:
-
-- Trading is suspended.
-- Prediction may still run for system health, not active trading decisions.
-- The old deployed XGB artifacts are inactive and expected to be superseded.
-- `decision_funnel_v1` is the intended next production architecture scaffold, but is not production-active.
-
-For present-tense truth, start with [Decision Funnel V1 Current Posture](decision_funnel_v1_current_posture_cb98a884e28b374d.md).
-
-The superseded promoted buy runtime was the frozen `xgb_buy_v1` pair packaged as:
+The promoted buy runtime was the frozen `xgb_buy_v1` pair, packaged as:
 
 - `frontier_model_xgb_buy_v1:v1.0`
 - `frontier_threshold_gate_xgb_raw_balanced_040_v1:v1.0`
 
-This path preserves the existing trading interface while changing the runtime semantics honestly: the canonical companion is a raw-threshold gate, not a conformal singleton/ambiguity wrapper.
+The lane kept the existing trading interface and changed the runtime
+semantics honestly: its canonical companion was a raw-threshold gate rather
+than a conformal singleton/ambiguity wrapper. Trading needed no new interface
+or database column to consume it.
 
-Distribution boundary: the artifact names and checksums below describe the
-historical private runtime. Trained models and runtime bundles are not included
-in this reference release.
+The artifact names and checksums below describe the historical private
+runtime. Trained models and runtime bundles are not included in this
+reference release.
 
-# Frozen Source Lineage
+## Frozen source lineage
 
-- source run: withheld
-- source model artifact: withheld
-- source prediction artifact: withheld
-- feature frame: `behavior_trajectory_t15_v1`
-- filtered universe: `behavior_trajectory_t15_v1_entryliq_ge_5000_v1`
-- label view: `r_realizable_scam_v1`
-- policy row: `xgb_raw_balanced_040`
+| Item | Value |
+| :-- | :-- |
+| Source run, source model artifact, source prediction artifact | withheld |
+| Feature frame | `behavior_trajectory_t15_v1` |
+| Filtered universe | `behavior_trajectory_t15_v1_entryliq_ge_5000_v1` |
+| Label view | `r_realizable_scam_v1` |
+| Policy row | `xgb_raw_balanced_040` |
 
-# Superseded Runtime Artifacts
+## Runtime artifacts
 
-- model artifact:
-  - name: `frontier_model_xgb_buy_v1`
-  - checksum: `0803ad0e36c6d450d2b5030ab2352593059550e4fcf0953f6d097cb2d5fef241`
-- companion artifact:
-  - name: `frontier_threshold_gate_xgb_raw_balanced_040_v1`
-  - checksum: `33676103526d7ee91eca119b0b8acc3b4d3347b91503bcf1dc5af6452caf7a0a`
-  - `companion_kind: binary_threshold_gate_v1`
-  - threshold: `0.40`
-- shared feature-order artifact:
-  - name: `feature_order`
-  - checksum: `8a0ad455500f3bf79b8507088afa22e51912572bdc83449f80e91ada726fb4f0`
+| Role | Name | Checksum |
+| :-- | :-- | :-- |
+| Model | `frontier_model_xgb_buy_v1` | `0803ad0e36c6d450d2b5030ab2352593059550e4fcf0953f6d097cb2d5fef241` |
+| Companion (`companion_kind: binary_threshold_gate_v1`, threshold `0.40`) | `frontier_threshold_gate_xgb_raw_balanced_040_v1` | `33676103526d7ee91eca119b0b8acc3b4d3347b91503bcf1dc5af6452caf7a0a` |
+| Shared feature order | `feature_order` | `8a0ad455500f3bf79b8507088afa22e51912572bdc83449f80e91ada726fb4f0` |
 
-# Superseded Runtime Semantics
+## Runtime semantics
 
-- `PredictionEngine` still produces:
-  - `buy_probability`
-  - `buy_prediction_set`
-  - `entry_liquidity_usd`
-- The superseded XGB gate was explicit:
-  - score `< 0.40` -> `buy_prediction_set == [0]`
-  - score `>= 0.40` -> `buy_prediction_set == [1]`
-- There is no canonical ambiguous middle band on this path.
-- `ENTRY_ELIGIBILITY_MIN_LIQUIDITY_USD=5000.0` remains a hard fail-closed lesson, not a tuning knob to loosen.
+- `PredictionEngine` still produces `buy_probability`, `buy_prediction_set`
+  and `entry_liquidity_usd`.
+- The gate was explicit: score `< 0.40` gave `buy_prediction_set == [0]`;
+  score `>= 0.40` gave `buy_prediction_set == [1]`. The path had no canonical
+  ambiguous middle band.
+- `ENTRY_ELIGIBILITY_MIN_LIQUIDITY_USD=5000.0` is a hard fail-closed floor;
+  never loosen it as a tuning knob.
 
-# Staged Alternate
+## Staged alternate
 
-- `frontier_threshold_gate_xgb_raw_default_050_v1` uses the same model bundle with threshold `0.50`.
-- In the historical private runtime it was intentionally:
-  - staged on disk only
-  - non-canonical
-  - absent from current verifier and registration truth
-
-# Practical Implication
-
-Trading did not need a new interface or a new DB column to consume the XGB lane. After the decision-funnel scaffold, this remains lineage: future activation must promote decision-funnel artifacts and prove the verifier path instead of relying on these old XGB artifacts.
+`frontier_threshold_gate_xgb_raw_default_050_v1` used the same model bundle
+with threshold `0.50`. In the historical private runtime it was deliberately
+staged on disk only, non-canonical, and absent from the then-current verifier
+and registration truth.

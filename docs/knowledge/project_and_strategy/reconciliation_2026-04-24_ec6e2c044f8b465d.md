@@ -3,7 +3,7 @@ id: ec6e2c044f8b465d
 kind: note
 title: "Reconciliation Note — 2026-04-24 (XGB promotion contract pass)"
 created: 2026-05-04
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: project_and_strategy
 doc_role: concept
@@ -18,25 +18,45 @@ links:
     note: "ADR README (curated index)"
 ---
 
-# Reconciliation Note — 2026-04-24 (XGB promotion contract pass)
+# Reconciliation note — 2026-04-24 (XGB promotion contract pass)
 
-> **Snapshot.** This page records the reconciliation between the ADR ledger and current code, tracked strategy docs, model artifacts, and the repo-side XGB promotion contract frozen on `2026-04-24`. It is `canon_status: historical` because it describes a specific past reconciliation pass. For the present-tense contract, see the [ADR README](../../architecture/adrs/README.md).
+This note records the reconciliation of 2026-04-24 between the ADR ledger and
+current code, tracked strategy docs, model artifacts and the repo-side XGB
+promotion contract frozen on `2026-04-24`. For the present-tense contract, see
+the [ADR README](../../architecture/adrs/README.md).
 
-## Repo-default canon at the time of this pass
+## Canon at the time
 
-For present-tense repo-default strategy and deployment truth, the pass treats [ADR-164](../../architecture/adrs/adr-164-repo-declared-xgb-promotion-contract_e24486da7c8e3e9c.md) as the canonical overlay on top of the older ledger, with [ADR-149](../../architecture/adrs/adr-149-render-tiny-live-deployment-contract_2adc1b367ccf80ea.md) still carrying the Render worker-topology contract.
+For repo-default strategy and deployment truth, the pass treated
+[ADR-164](../../architecture/adrs/adr-164-repo-declared-xgb-promotion-contract_e24486da7c8e3e9c.md)
+as the canonical overlay on top of the older ledger.
+[ADR-149](../../architecture/adrs/adr-149-render-tiny-live-deployment-contract_2adc1b367ccf80ea.md)
+still carried the Render worker-topology contract and was the active
+deployment contract (`canon_status: current`).
 
-[ADR-146](../../architecture/adrs/adr-146-canonical-live-s1-contract_1743b17884c16162.md) through [ADR-148](../../architecture/adrs/adr-148-direct-s1-exit-defaults-and-legacy-enrichment-compatibility_20ebc222e34a5af8.md) ([ADR-147](../../architecture/adrs/adr-147-runtime-conformal-threshold-companion-semantics_a9ac1e36b1df83aa.md) is the middle entry) are preserved as the earlier LGBM/conformal overlay (`canon_status: historical`); ADR-149 is the active deployment contract (`canon_status: current`).
+[ADR-146](../../architecture/adrs/adr-146-canonical-live-s1-contract_1743b17884c16162.md)
+through
+[ADR-148](../../architecture/adrs/adr-148-direct-s1-exit-defaults-and-legacy-enrichment-compatibility_20ebc222e34a5af8.md)
+([ADR-147](../../architecture/adrs/adr-147-runtime-conformal-threshold-companion-semantics_a9ac1e36b1df83aa.md)
+is the middle entry) were preserved as the earlier LGBM/conformal overlay
+(`canon_status: historical`).
 
 The private chronological release ledger, including the pre-`1.0` version
 line, is not included in this reference release.
 
-## Specific findings recorded by the pass
+## Findings
 
-- Underlying buy lineage for the current repo-default contract is the frozen no-FAISS `xgb_buy_v1` family.
-- Canonical live entry contract is `prediction_set == [1] and entry_liquidity_usd >= 5000`.
-- Canonical XGB runtime semantics are raw-threshold singleton gating; the older conformal middle band is compatibility-only.
-- Canonical repo-default exit contract is direct `4x + 6h`.
-- Active runtime bundle names are `frontier_model_xgb_buy_v1` and `frontier_threshold_gate_xgb_raw_balanced_040_v1`.
-- Render remains the deployment platform, but the active posture is a worker-based tiny-live stack with repo-bundled `models/` artifacts; older cron/FAISS-era phrasing is historical.
-- The exit model and legacy exit enrichment path remain available for compatibility, but they are not the canonical live contract.
+- The underlying buy lineage for the repo-default contract was the frozen
+  no-FAISS `xgb_buy_v1` family.
+- The canonical live entry contract was
+  `prediction_set == [1] and entry_liquidity_usd >= 5000`.
+- The canonical XGB runtime semantics were raw-threshold singleton gating;
+  the older conformal middle band was compatibility-only.
+- The canonical repo-default exit contract was direct `4x + 6h`.
+- The active runtime bundle names were `frontier_model_xgb_buy_v1` and
+  `frontier_threshold_gate_xgb_raw_balanced_040_v1`.
+- Render remained the deployment platform, with a worker-based tiny-live stack
+  and repo-bundled `models/` artifacts; older cron/FAISS-era phrasing was
+  historical.
+- The exit model and the legacy exit enrichment path remained available for
+  compatibility but were not the canonical live contract.

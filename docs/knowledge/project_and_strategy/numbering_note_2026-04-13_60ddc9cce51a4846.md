@@ -3,7 +3,7 @@ id: 60ddc9cce51a4846
 kind: note
 title: "Numbering Note — 2026-04-13 (ADR renumbering pass)"
 created: 2026-05-04
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: project_and_strategy
 doc_role: concept
@@ -18,27 +18,34 @@ links:
     note: "ADR README (curated index) — renumbering data also encoded as previous_decision_numbers on each renumbered per-ADR file"
 ---
 
-# Numbering Note — 2026-04-13 (ADR renumbering pass)
+# Numbering note — 2026-04-13 (ADR renumbering pass)
 
-> **Snapshot.** This page records the rationale and full mapping of the
-> 2026-04-13 ADR renumbering pass. It is `canon_status: historical` because it
-> describes a specific past pass. The structured equivalent lives in the
-> `previous_decision_numbers` frontmatter field on each renumbered ADR. The
-> private ADR-ledger implementation workbench is not included in this reference
-> release.
+This note records why the ADR renumbering pass of 2026-04-13 was needed and
+gives its full old-to-new mapping. The structured equivalent is the
+`previous_decision_numbers` frontmatter field on each renumbered ADR. The
+private ADR-ledger implementation workbench is not included in this reference
+release.
 
-## What this pass did
+## What the pass did
 
-The ledger previously contained duplicate ids for `ADR-113`, `ADR-121`, and `ADR-139`. Two renumbering moves resolved the duplicates:
+The ledger contained duplicate ids for `ADR-113`, `ADR-121` and `ADR-139`.
+Two renumbering moves resolved the duplicates:
 
-- The token-age RPC block was renumbered from `ADR-113` through `ADR-122` to `ADR-150` through `ADR-159`.
-- The standalone reserve-based `price_per_token` decision was renumbered from `ADR-139` to `ADR-160`.
+- The token-age RPC block moved from `ADR-113` through `ADR-122` to `ADR-150`
+  through `ADR-159`.
+- The standalone reserve-based `price_per_token` decision moved from
+  `ADR-139` to `ADR-160`.
 
-The later current-state ids (`ADR-113` for uncertain price data, `ADR-121` for unified pricing/liquidity, and `ADR-139` through `ADR-145` for coordinated launch detection / validation) were left stable to minimise downstream churn.
+The pass left the later current-state ids stable to minimise downstream
+churn: `ADR-113` for uncertain price data, `ADR-121` for unified
+pricing/liquidity, and `ADR-139` through `ADR-145` for coordinated launch
+detection / validation.
 
-This means **ADR-120 and ADR-122 are intentional gaps in the current numbering** — those numbers were renumbered to ADR-157 and ADR-159 respectively, and the originals are preserved on the moved files via the `previous_decision_numbers` frontmatter field.
+As a result, **ADR-120 and ADR-122 became intentional gaps** in the numbering.
+Those numbers moved to ADR-157 and ADR-159, and the moved files keep the
+originals in `previous_decision_numbers`.
 
-## Renumbered ADR Map
+## Renumbered ADR map
 
 | Old id | New id | Title |
 | --- | --- | --- |

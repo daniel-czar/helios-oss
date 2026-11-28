@@ -4,7 +4,7 @@ alias: "slide shed cancel shallow recall pledge"
 kind: kb
 title: "Decision Funnel V1 Current Posture"
 created: 2026-05-11
-updated: 2026-05-11
+updated: 2026-11-28
 domain: technical
 subsystem: prediction_and_models
 doc_role: reference
@@ -40,69 +40,88 @@ links:
     note: "Decision funnel v1 activation runbook"
 ---
 
-# Decision Funnel V1 Current Posture
+# Decision funnel v1 posture
 
-## So what
+`decision_funnel_v1` is the intended next production architecture for Helios
+prediction: a scaffold, not an activated production model stack. The runtime
+shape, validation surfaces and trading boundary are in place; the final
+production artifacts and policy values are not. The scaffold exists to make
+the next activation auditable.
 
-`decision_funnel_v1` is the intended next production architecture scaffold for Helios prediction. It is ready for PR/merge discussion as a scaffold, not production-active and not final model-quality signoff.
+## Status at suspension
 
-The current operational posture remains deliberately conservative:
-
-- Trading is suspended.
-- Prediction may still run for service health, startup, schema, metrics, and verifier checks, but not as an active trading-decision source.
-- The previously deployed XGB artifacts are old, inactive, and expected to be superseded by promoted decision-funnel artifacts.
-- The scaffold exists to make the next activation auditable; it does not by itself activate a production model stack.
+Trading was suspended. The prediction service could still run for service
+health, startup, schema, metrics and verifier checks, but it was not a
+trading-decision source. The previously deployed XGB artifacts were old and
+inactive, made no live trading decisions, and were expected to be superseded
+by promoted decision-funnel artifacts.
 
 ## What the scaffold provides
 
-The branch introduces a first-class `decision_funnel_v1` runtime family behind the existing prediction service facade:
+The scaffold adds a first-class `decision_funnel_v1` runtime family behind the
+existing prediction service facade:
 
 - explicit runtime-family policy in `helios/utils/frontier_runtime_contract.py`
-- manifest-first startup and activation verification in `helios/prediction/main.py` and `helios/prediction/funnel/activation.py`
-- an in-process `DecisionFunnelRunner` owned by `helios/prediction/funnel/runner.py`
-- typed contracts for hard gates, sidecars, model stages, arbitration, terminal decisions, and route metadata
+- manifest-first startup and activation verification in
+  `helios/prediction/main.py` and `helios/prediction/funnel/activation.py`
+- an in-process `DecisionFunnelRunner` owned by
+  `helios/prediction/funnel/runner.py`
+- typed contracts for hard gates, sidecars, model stages, arbitration,
+  terminal decisions and route metadata
 - `queue_disposition` on `predictions_outbox`
 - `prediction_funnel_attempts` for retryable non-terminal no-decision state
-- route-specific exit metadata propagation without exposing funnel trace/provenance internals to trading
+- route-specific exit metadata propagation that does not expose funnel
+  trace or provenance internals to trading
 - bounded topology metrics and a private activation verifier
-
-This is a scaffold because the runtime shape, validation surfaces, and trading boundary are in place, while final production artifacts and policy values are not.
 
 ## Trading boundary
 
-The trading boundary remains intentionally simple:
-
-- Only exact singleton `[1]` is the live buy signal.
-- Durable `[0]` rows are audit-only by default via `queue_disposition='audit_only'`.
-- Retryable topology, data, sidecar, model, or infrastructure no-decision paths do not write terminal outbox rows; they update retry state through `prediction_funnel_attempts`.
-- Trading consumes resolved route-exit metadata only after it is valid; it does not consume the funnel graph, traces, sidecar internals, or model-stage provenance.
+- Only exact singleton `[1]` remains the live buy signal for any future
+  activation.
+- Durable `[0]` rows are audit-only by default, through
+  `queue_disposition='audit_only'`.
+- Retryable topology, data, sidecar, model or infrastructure no-decision
+  paths write no terminal outbox rows; they update retry state in
+  `prediction_funnel_attempts`.
+- Trading consumes resolved route-exit metadata only once it is valid. It
+  never consumes the funnel graph, traces, sidecar internals or model-stage
+  provenance.
 
 ## Activation blockers
 
-Production activation remains blocked until all of these are true:
+Production activation is blocked until all of these are true:
 
-- promoted decision-funnel manifest, model, and sidecar artifacts exist
-- `model_registry` rows and `MODEL_DIR` paths prove those artifacts are reachable and checksummed
-- the decision-funnel verifier passes against the intended production database and deployed artifact directory
-- final A/B/C scoring artifacts and thresholds are approved
-- final tie-break policy is approved
-- final route-specific exit values are approved
-- deployment and runbook proof show the intended runtime family, manifest, registry rows, and service behavior; use `docs/runbooks/c0dffc6a1fb59387_decision_funnel_v1_activation_runbook.md` for the compact activation checklist
+- promoted decision-funnel manifest, model and sidecar artifacts exist;
+- `model_registry` rows and `MODEL_DIR` paths prove those artifacts are
+  reachable and checksummed;
+- the decision-funnel verifier passes against the intended production
+  database and deployed artifact directory;
+- the final A/B/C scoring artifacts and thresholds are approved;
+- the final tie-break policy is approved;
+- the final route-specific exit values are approved;
+- deployment and runbook proof show the intended runtime family, manifest,
+  registry rows and service behavior. The compact activation checklist is
+  `docs/runbooks/c0dffc6a1fb59387_decision_funnel_v1_activation_runbook.md`.
 
-Until then, `decision_funnel_v1` is a merge-discussion scaffold only.
+## Relationship to the XGB pages
 
-## Relationship to XGB docs
-
-The XGB pages remain useful lineage. They explain the previous repo-declared XGB promotion lane, raw-threshold companion, and faithful `4x + 6h` posture. They should not be read as saying that old XGB artifacts are currently making live trading decisions.
-
-When a page says "current XGB" in a historical section, read it as current for that earlier promotion lane, not the active trading posture after this scaffold closeout.
+The XGB pages are lineage. They explain the previous repo-declared XGB
+promotion lane, its raw-threshold companion and the faithful `4x + 6h`
+posture. Where a historical section says "current XGB", it means current for
+that earlier promotion lane, not the trading posture described above.
 
 ## Reading order
 
-For present-tense posture, read:
+For the posture, read:
 
 1. This page.
-2. The canon registry at `docs/knowledge/project_and_strategy/canon_registry_c151ad3c469820d9.md`.
-3. The architecture overview at `docs/architecture/da3349d4a7994708_architecture_overview.md`.
-4. The activation runbook at `docs/runbooks/c0dffc6a1fb59387_decision_funnel_v1_activation_runbook.md` only when the promoted artifacts exist.
-5. The prediction/trading cadence page if the question is about worker loops while trading is suspended.
+2. The canon registry at
+   `docs/knowledge/project_and_strategy/canon_registry_c151ad3c469820d9.md`.
+3. The architecture overview at
+   `docs/architecture/da3349d4a7994708_architecture_overview.md`.
+4. The activation runbook at
+   `docs/runbooks/c0dffc6a1fb59387_decision_funnel_v1_activation_runbook.md`,
+   only once the promoted artifacts exist.
+5. The prediction and trading worker cadence page,
+   `docs/knowledge/trading_and_execution/prediction_and_trading_worker_polling_cadence_63d5cc492facf982.md`,
+   for questions about worker loops while trading was suspended.

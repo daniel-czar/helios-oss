@@ -3,7 +3,7 @@ id: 11fc4557732f4570
 kind: kb
 title: "Unique Trader Windows & HLL — 15s Micro-windows and 24h Rollups"
 created: 2025-11-20
-updated: 2026-05-04
+updated: 2026-11-28
 domain: technical
 subsystem: prediction_and_models
 doc_role: concept
@@ -20,102 +20,90 @@ links:
     note: "KB: RPC Ingestion & Filters (pipeline overview)"
 ---
 
-# Knowledge Base – Unique Trader Windows & HLL
+# Unique trader windows and HLL
 
-## 0. Overview
+Helios counts unique traders per pool over two horizons: 15-second
+micro-windows for burstiness and a rolling 24-hour window for sustained
+interest. The counts proxy attention and organic activity, and serve as
+predictive features and operational signals. To keep memory and throughput
+stable at scale, the 24-hour count uses HyperLogLog (HLL) and exact mode has
+safety caps.
 
-This KB explains how Helios tracks unique traders per pool over two horizons: 15‑second micro‑windows and a 24‑hour rolling window. It covers design goals, implementation (HLL vs exact sets), safety caps, persistence semantics, and configuration.
+This page covers `UniqueTraderCollector` and how the orchestrator attaches
+the counts. Model features built on them are out of scope.
 
-Scope: UniqueTraderCollector mechanics and orchestrator attachment. Out of scope: model features using these signals.
+## Per-pool state
 
----
+- `current_15s_window`: exact set of addresses in the current window
+- `rolling_24h_windows`: closed 15-second windows of the past day
+- `unique_traders_15s`: count in the current window
+- `unique_traders_24h`: HLL estimate or exact union size
 
-## 1. Definitions & Terminology
-- 15s window — A rolling, per‑pool time bucket capturing activity at 15‑second resolution.
-- 24h rollup — Distinct trader count aggregated over the last 24 hours.
-- HLL — HyperLogLog, a memory‑efficient sketch for approximate distinct counting.
-- Cap — Upper bound on unique addresses stored per 15s window when HLL is off.
+The 24-hour count has two modes:
 
----
+- **HLL on (preferred):** one sketch per pool; memory about O(1) in address
+  cardinality.
+- **HLL off (fallback):** exact union of the rolling windows and the current
+  window; memory grows with traffic.
 
-## 2. Background & Motivation
-- Unique trader counts proxy attention and organic activity; they are predictive features and operational signals.
-- Two horizons are needed: near‑real‑time (15s) for burstiness and coarse (24h) for sustained interest.
-- Memory and throughput must be stable at scale, hence HLL for 24h and safety caps for exact mode.
+The 15-second windows stay exact because they are small, precise
+micro-signals; HLL avoids O(N) memory across about 5760 windows per pool per
+day.
 
----
+## How it works
 
-## 3. Core Concepts & Model
-- Per‑pool state maintains:
-  - current_15s_window (exact set of addresses)
-  - rolling_24h_windows (closed 15s windows over the past day)
-  - unique_traders_15s (count in current window)
-  - unique_traders_24h (either HLL estimate or exact union size)
-- 24h calculation modes:
-  - HLL ON (preferred): one HLL sketch per pool; memory ~O(1) vs address cardinality.
-  - HLL OFF (fallback): exact union across rolling 24h windows + current window (memory grows with traffic).
+- **Ingestion.** Subscribe to `logsSubscribe` per pool, filter swap
+  `ray_log`, fetch the full transaction and take the fee payer as the
+  trader; then update the current window and the 24-hour structures.
+- **Rotation.** Window starts align to floor(now, 15s). On rotation the
+  current window joins the rolling list and windows older than 24 hours are
+  pruned.
+- **Cap (HLL off only).** If `UNIQUE_TRADER_WINDOW_CAP > 0` and a window
+  reaches the cap, the window is marked `capped`, `TRADER_WINDOW_CAPPED` is
+  logged once, and further addresses for it are dropped (the processed count
+  still increments). This bounds memory; under sustained capping the 24-hour
+  union becomes a lower bound. Capping affects the model only when HLL is
+  off; with HLL on, the 24-hour count stays approximately accurate and
+  micro-windows still show bursts.
+- **24-hour rollup.** HLL on: add the fee payer to the sketch and set
+  `unique_traders_24h = len(sketch)`. HLL off: exact union over the rolling
+  windows plus the current window.
+- **Persistence.** On an orchestrator trigger, closed 15-second windows are
+  written as aggregate rows (counts, not sets), idempotent through an
+  in-memory key `(pool_id, window_start)`, in batches with a chunked retry
+  fallback; errors are tracked best-effort. With HLL on, persisted windows'
+  address sets are then cleared (`addresses_cleared=true`); the sketch keeps
+  the 24-hour distinct information.
+- **Attachment.** The orchestrator reads `unique_traders_15s` and
+  `unique_traders_24h` and attaches them to snapshots persisted into
+  `pool_timeseries` when available. The collector keeps the 24-hour count
+  in memory; the orchestrator attaches it to snapshots.
 
----
+## Configuration
 
-## 4. How It Works (Mechanics)
-- Ingestion
-  - Subscribe to `logsSubscribe` per pool; filter swap `ray_log`; fetch full transaction; extract fee payer (trader).
-  - Update current 15s window and 24h structures.
+| Setting | Type | Meaning |
+| :-- | :-- | :-- |
+| `USE_HLL_FOR_24H` | bool | HLL for the 24-hour count (preferred). Default True. |
+| `HLL_ERROR_RATE` | float | HLL relative error, e.g. 0.02; lower costs more memory. |
+| `UNIQUE_TRADER_WINDOW_CAP` | int | Per-window cap when HLL is off; 0 disables it. |
+| `PERSIST_TRADER_WINDOWS` | bool | Persist 15-second trader windows (count rows, not raw sets). Default False. |
+| `MEMORY_THRESHOLD_MB` | int | Warn when internal structures exceed this rough memory estimate. |
 
-- 15s window rotation
-  - Aligns start to floor(now, 15s). On rotation, moves current window to rolling list and prunes windows older than 24h.
-  - Stores exact set of addresses for micro‑window fidelity.
+## Pitfalls
 
-- Cap behavior (when HLL is OFF)
-  - If `UNIQUE_TRADER_WINDOW_CAP > 0` and window size ≥ cap, the window is marked `capped`, logs `TRADER_WINDOW_CAPPED` once, and additional addresses are dropped for that window (processed count still increments).
-  - Prevents runaway memory; 24h union becomes a lower bound under sustained capping.
+- With HLL off, caps reduce 24-hour accuracy under sustained overflow; use
+  HLL unless you are debugging exactness.
+- Rotation and pruning rely on local time alignment; use a monotonic time
+  source.
+- Persistence retries in chunks. The idempotency set prevents duplicates,
+  but partial failures can delay visibility.
+- HLL needs the `hyperloglog` import; without it the collector logs the
+  fallback and uses exact mode.
 
-- 24h rollup
-  - HLL ON: add fee payer to HLL sketch and set `unique_traders_24h = len(sketch)`.
-  - HLL OFF: exact union over rolling windows + current window.
+## References
 
-- Persistence
-  - Periodically (orchestrator trigger), persist closed 15s trader windows to DB (idempotent via in‑memory key: (pool_id, window_start)).
-  - Batch write with chunked retry fallback; track errors best‑effort.
-  - When HLL is ON, historical window address sets are cleared post‑persist (`addresses_cleared=true`) to reclaim memory; the HLL sketch retains the 24h distinct information.
-
-- Orchestrator Attachment
-  - The orchestrator reads `unique_traders_15s`/`24h` and attaches them to snapshots for persistence into `pool_timeseries` (when available).
-
----
-
-## 5. Configuration
-- `USE_HLL_FOR_24H` (bool): enable HLL for 24h distinct counts (preferred). Default True.
-- `HLL_ERROR_RATE` (float): HLL relative error (e.g., 0.02). Lower = more memory.
-- `UNIQUE_TRADER_WINDOW_CAP` (int): cap per 15s window when HLL is OFF. 0 disables.
-- `PERSIST_TRADER_WINDOWS` (bool): persist 15s trader windows to DB (rows with counts, not raw sets). Default False.
-- `MEMORY_THRESHOLD_MB` (int): log a warning if internal structures exceed this rough memory estimate.
-
----
-
-## 6. Pitfalls & Gotchas
-- With HLL OFF, caps reduce 24h union accuracy under sustained overflow; use HLL unless debugging exactness.
-- Window rotation and pruning rely on local time alignment; ensure monotonic time source.
-- Persistence errors are retried in chunks; idempotency set avoids duplication but partial failures may delay visibility.
-- HLL availability depends on `hyperloglog` import; collector logs fallback to exact mode if unavailable.
-
----
-
-## 7. FAQ
-- Q: Why HLL for 24h but exact for 15s?  
-  A: 15s windows are small and precise micro‑signals; HLL avoids O(N) memory across ~5760 windows/day per pool.
-
-- Q: Does capping affect the model?  
-  A: Only when HLL is OFF. With HLL ON, the 24h count remains approximate‑accurate and micro‑windows still reflect bursts.
-
-- Q: What exactly is persisted?  
-  A: 15s windows as aggregate rows (counts, not sets). 24h distinct is kept in‑memory for orchestrator attachment.
-
----
-
-## 8. References
 - Collector: `helios/collectors/unique_trader_collector.py`
-- Orchestrator attachment: `helios/orchestrator/rpc_pipeline_orchestrator.py` (snapshot assembly)
-- Related Proto: not distributed
+- Orchestrator attachment: `helios/orchestrator/rpc_pipeline_orchestrator.py`
+  (snapshot assembly)
+- Related proto: not distributed
 - Ingestion overview: @doc[2d548152c3f74999]
-
