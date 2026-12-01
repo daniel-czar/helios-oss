@@ -893,8 +893,9 @@ class AppConfig:
         # (get_sol_usd_display; fee USD via lamports_to_usd). With
         # VALIDATION_HARNESS_MODE=true it also stands in for the live price in
         # get_best_effort_sol_usd() and the snapshot liquidity USD. The
-        # default, 70.0, is a ballpark of the SOL price in December 2026; keep
-        # it near the market price.
+        # default, 70.0, is a ballpark of the SOL price in December 2026; set
+        # the SOL_USD_FALLBACK_DISPLAY environment variable to keep it near
+        # the market price.
         try:
             self.SOL_USD_FALLBACK_DISPLAY = float(
                 os.getenv("SOL_USD_FALLBACK_DISPLAY", "70.0")

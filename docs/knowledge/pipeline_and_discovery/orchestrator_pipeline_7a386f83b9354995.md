@@ -194,17 +194,24 @@ notifications when enabled. Non-critical.
 
 - `MetricsFactory` registers the metric names below with the prefix
   `helios_rpc_` (for example `helios_rpc_slot_lag`); a name that already
-  starts with `helios_`, such as the ops-loop gauge
-  `helios_sol_usd_divergence_pct`, keeps its full name.
+  starts with `helios_`, such as the ops-loop metrics
+  `helios_sol_usd_divergence_pct` and `helios_sol_usd_unavailable_total`,
+  keeps its full name.
 - Counters: `snapshots_success_total` (snapshots persisted),
-  `snapshot_errors_total{reason}` (decode/persist errors) and
-  `skipped_snapshots_total{status}` (sampling filter).
+  `snapshot_errors_total{reason}` (decode/persist errors),
+  `skipped_snapshots_total{status}` (sampling filter) and the ops-loop
+  counter `helios_sol_usd_unavailable_total` (loop cycles without a fresh
+  canary).
 - DAL counters: the orchestrator attaches the `rpc` factory to `DbCore`, so
   `PipelineDataAccess` emits `dal_writes_total{table,source}` and
   `dal_conflicts_total{table,source}` for `pool_timeseries` writes, and
   `dal_dedup_dropped_total{table,source}` for duplicate `swap_transactions`
-  rows. `pipeline_write_meta_total{status}` needs write meta, which the RPC
-  process does not enable.
+  rows, which the RPC process writes only with
+  `PERSIST_INDIVIDUAL_SWAPS=true` (default false).
+  `pipeline_write_meta_total{status}` needs write meta, which the RPC
+  process does not enable. `ReaperDataAccess` reads the same factory when it
+  emits `pools_reaped_total{reason}` and, in reaper dry run only, the gauge
+  `reaper_candidates`.
 - Gauges: `slot_lag` (SyncStateStage), `monitored_pools` (TxDrainStage),
   and the ops-loop gauge `helios_sol_usd_divergence_pct`, which is always 0.
 - Histograms: `stage_duration_seconds{stage}` (per-stage timings),

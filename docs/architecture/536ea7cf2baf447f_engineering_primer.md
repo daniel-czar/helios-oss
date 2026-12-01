@@ -256,9 +256,11 @@ while risk and PnL stay in USD.
 ### Token safety
 
 `TokenSafetyChecker` runs the pre-trade token checks. It reads mint account
-fields (freeze authority, mint authority, Token-2022 extensions) and
-empirical honeypot signals from swap history. These in-house checks replace
-the earlier external providers (TokenSniffer, RugCheck).
+fields (freeze authority, mint authority, Token-2022 extensions) and blocks
+when the mint account cannot be read (`mint_info_unavailable`). Its
+empirical honeypot check reads `swap_transactions`, which the pipeline fills
+only with `PERSIST_INDIVIDUAL_SWAPS=true` (default false). These in-house
+checks replace the earlier external providers (TokenSniffer, RugCheck).
 `SECURITY_CHECK_ENABLED` (default true) is the master switch.
 
 ### Live decision contract
