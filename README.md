@@ -148,7 +148,7 @@ operator's capital scale, no entry-side edge cleared the bar for deployment,
 and trading was suspended.
 
 The paper,
-[*The Limits of Predictability in Memecoin Launches: Evidence from High-Frequency Solana On-Chain Data*](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link),
+[*Structural Predictability Without Winner Selection: Evidence from High-Frequency On-Chain Solana Launch Data*](https://drive.google.com/file/d/1th9m04Zop0y5d9lhAuB9SVniVVTFv-8e/view?usp=drive_link),
 reports the full results on 37,460 launches and more than 200 million
 high-frequency observations.
 
