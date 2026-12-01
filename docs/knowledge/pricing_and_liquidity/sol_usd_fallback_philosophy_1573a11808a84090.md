@@ -103,11 +103,10 @@ Each service responds without special handling:
 
 - **Pipeline service.** Continues collecting all available data, logs the
   degraded state without halting, and keeps a heartbeat showing "alive but
-  degraded". Collection is not decision-making. A swap whose USD leg is WSOL
-  is left unpriced, as backfill does: `volume_usd` is `None`, so volume
-  windows leave it out, and the pool's live snapshots carry zero 15 s
-  volume. The labeller's initial-liquidity check returns no value for WSOL
-  pools.
+  degraded". Collection is not decision-making. Live volume for a swap whose
+  USD leg is WSOL is valued at `SOL_USD_FALLBACK_DISPLAY`, so the pool's
+  volume windows keep rotating; backfill leaves the same swap unpriced. The
+  labeller's initial-liquidity check returns no value for WSOL pools.
 - **Prediction service.** A frontier candidate needs a non-null
   `liquidity_usd` in its last `pool_timeseries` row at or before its cutoff.
   For WSOL-quoted pools that value stays `NULL` without the SOL price, so a
@@ -149,8 +148,9 @@ async def get_sol_usd_display() -> Decimal:
     return await get_best_effort_sol_usd() or SOL_USD_FALLBACK_DISPLAY
 ```
 
-The code also uses this constant for fee USD when `lamports_to_usd` has no
-price, for Jito tip sizing and for the estimated SELL FX rate.
+The code also uses this constant when `lamports_to_usd` has no price (fee
+USD and live WSOL-leg `volume_usd`), for Jito tip sizing and for the
+estimated SELL FX rate.
 
 ## The canary's role
 

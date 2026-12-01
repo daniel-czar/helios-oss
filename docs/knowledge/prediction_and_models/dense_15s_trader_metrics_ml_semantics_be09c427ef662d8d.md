@@ -221,12 +221,12 @@ differently from `unique_traders_15s`:
   `pool_timeseries.unique_traders_15s` if the dense frame mixes sources. Do
   not diagnose this as a PumpSwap AMM quirk until you have checked
   `volume_windows_15s.unique_traders`.
-- `pool_timeseries.volume_15s_usd` is the volume calculator's current
-  window when that window is the cycle's window (`slot_time` floored to
-  15 s), and 0 otherwise: for an idle pool, for a window whose swaps were
-  all unpriced, and for a busy pool whose calculator had already rotated
-  into the next window. It can therefore match
-  `volume_windows_15s.volume_usd` in some rows and be 0 in others.
+- `pool_timeseries.volume_15s_usd` can match `volume_windows_15s.volume_usd`
+  in some rows and not in others, because snapshot timing and window
+  rotation interact. The volume calculator's window rotates only when a
+  priced swap arrives, so the snapshots of an idle pool repeat its last
+  window's volume until its next swap; `volume_windows_15s` has no row for
+  those windows, and the dense frame reads `pool_timeseries` there.
 - `swap_transactions` is the most raw reconstructable surface when
   populated, but persistence gates mean it may not exist for every live
   pool or window.

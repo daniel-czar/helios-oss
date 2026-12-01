@@ -175,7 +175,8 @@ The key principle is *"Uncertainty should halt new actions, not force
 exits"*; see @doc[1573a11808a84090] for the complete fallback philosophy. By
 service:
 
-- **Pipeline:** continues collecting data.
+- **Pipeline:** continues collecting data. Live WSOL-leg volume is valued
+  at `SOL_USD_FALLBACK_DISPLAY`.
 - **Prediction:** skips WSOL-quoted pools, whose `liquidity_usd` stays `NULL`
   without a price.
 - **Trading:** SOL-quoted BUYs do not go ahead. They are skipped at
@@ -211,7 +212,7 @@ no external price on the live path there is nothing to diverge from.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `ENABLE_SOL_USD_CANARY` | true | Starts the ops loop that persists `sol_usd_oracle_*` state (needs a reference-pool row); the oracle stage runs regardless |
-| `SOL_USD_FALLBACK_DISPLAY` | 70.0 | Fallback price when the oracle has none: display, estimated SELL FX rate, fee USD (`lamports_to_usd`), Jito tips (see @doc[1573a11808a84090]) |
+| `SOL_USD_FALLBACK_DISPLAY` | 70.0 | Fallback price when the oracle has none: display, estimated SELL FX rate, fee USD and live WSOL-leg volume (`lamports_to_usd`), Jito tips (see @doc[1573a11808a84090]) |
 | `ORACLE_POOL_FRESHNESS_SECONDS` | configured in `AppConfig` | Max age for committee pool snapshots |
 | `MAX_ORACLE_OUTLIER_DEVIATION` | configured in `AppConfig` | Max deviation from median when aggregating 3+ pools |
 | `MAX_ORACLE_POOL_DEVIATION` | configured in `AppConfig` | Max deviation between 2 pools when only two remain |

@@ -41,7 +41,6 @@ from helios.orchestrator.pipeline.stages.side_collector_sync_stage import (
 )
 from helios.orchestrator.state.cycle_state import CycleState
 from helios.constants import WSOL_MINT_ADDRESS, USDC_MINT_ADDRESS
-from helios.utils.time_windows import window_15s_anchor
 
 pytestmark = pytest.mark.integration
 
@@ -217,8 +216,6 @@ def _make_volume_collector() -> MagicMock:
             "volume_24h_usd": Decimal("55000"),
             "swap_count_24h": 1200,
             "swap_count_15s": 3,
-            # The calculator's current window is the cycle's window.
-            "window_start": window_15s_anchor(_SLOT_TIME),
         }
     )
     vol.add_pool = AsyncMock()

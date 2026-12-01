@@ -889,8 +889,9 @@ class AppConfig:
         # a live price. Buy sizing and entry paths use get_best_effort_sol_usd(),
         # which returns None when uncertain. This constant sizes the Jito tip
         # cap (JitoAdapter.get_effective_sol_price), sets the estimated FX rate
-        # for SOL-quoted SELLs, and feeds display and logging
-        # (get_sol_usd_display; fee USD via lamports_to_usd). With
+        # for SOL-quoted SELLs, feeds display and logging
+        # (get_sol_usd_display), and values fee USD and live WSOL-leg volume
+        # through lamports_to_usd. With
         # VALIDATION_HARNESS_MODE=true it also stands in for the live price in
         # get_best_effort_sol_usd() and the snapshot liquidity USD. The
         # default, 70.0, is a ballpark of the SOL price in December 2026; set

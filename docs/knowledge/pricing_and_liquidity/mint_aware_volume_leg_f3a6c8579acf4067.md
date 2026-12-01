@@ -196,14 +196,13 @@ leg semantics as the per-swap aggregation.
            amount_ui = Decimal(leg.amount_raw) / Decimal(10 ** leg.decimals)
            usd = amount_ui
        elif leg.mint == WSOL_MINT_ADDRESS:
-           sol_usd = await self.price_oracle.get_best_effort_sol_usd()
-           if sol_usd is not None:
-               amount_sol = Decimal(leg.amount_raw) / Decimal(10 ** leg.decimals)
-               usd = amount_sol * sol_usd
+           usd = await self.price_oracle.lamports_to_usd(leg.amount_raw)
    ```
 
-   A WSOL leg is priced only with a live SOL/USD quote from the oracle. When
-   the oracle has none, `usd` stays `None`.
+   `lamports_to_usd` falls back to `SOL_USD_FALLBACK_DISPLAY` (70.0) when the
+   oracle has no price, so a WSOL leg always gets a USD value. During a
+   SOL/USD outage, live WSOL volume is therefore valued at that fixed price,
+   and the pool's 15 s window keeps rotating.
 
 3. Takes `price_per_token` from `calculate_swap_price(...)`
    (`helios/utils/swap_pricing.py`).
@@ -217,23 +216,17 @@ leg semantics as the per-swap aggregation.
        swap.volume_usd = usd
    ```
 
-   A swap with no leg, a WSOL leg without a live SOL/USD price, or pricing
-   that raises an exception is marked unpriced: it gets `volume_usd = None`
-   and `is_valid = False`. `VolumeCollector._process_batch` drops it before
-   `VolumeCalculator.process_swap`, which also skips any swap without
-   `volume_usd`. An unpriced swap therefore does not advance the pool's 15 s
-   volume window. `PersistenceStage` writes zero 15 s volume to
-   `pool_timeseries` when the calculator's window is not the cycle's window,
-   so during a SOL/USD outage the snapshots of a WSOL-quoted pool carry zero
-   15 s volume.
+   A swap with no leg, or whose pricing raises an exception, is marked
+   unpriced: it gets `volume_usd = None` and `is_valid = False`, and
+   `VolumeCalculator.process_swap` skips it.
 
 For any pool that passes the filter and uses the same decoded swap data,
 backfill and live choose the same leg and amount through
-`select_base_currency_leg`. Only the source of the SOL/USD price for a WSOL
-leg differs: backfill reads `sol_usd_historical`, live uses the oracle, and
-both leave `volume_usd` as `None` when they have no price. Backfill then
-aggregates per window, while live aggregates in memory via
-`VolumeCalculator`. The leg and amount depend only
+`select_base_currency_leg`. The SOL/USD price for a WSOL leg differs:
+backfill reads `sol_usd_historical` and leaves `volume_usd` as `None` when it
+has no price, while live uses the oracle and falls back to
+`SOL_USD_FALLBACK_DISPLAY`. Backfill then aggregates per window, while live
+aggregates in memory via `VolumeCalculator`. The leg and amount depend only
 on mint membership, `SwapDirection` and raw amounts, never on `input_token` /
 `output_token`; this removes the dependency on decoder-specific token
 labelling. Those two fields remain useful for diagnostics and some pricing

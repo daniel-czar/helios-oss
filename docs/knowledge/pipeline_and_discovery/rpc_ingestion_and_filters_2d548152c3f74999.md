@@ -3,7 +3,7 @@ id: 2d548152c3f74999
 kind: kb
 title: "RPC Data Ingestion Modes (WebSocket vs HTTP) and Filters"
 created: 2025-11-17
-updated: 2026-12-01
+updated: 2026-11-28
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: concept
@@ -267,29 +267,19 @@ window boundaries are enforced as follows.
     (`VolumeCalculator._update_15s_window`, `._align_to_15s`); read:
     `helios/collectors/volume_collector.py` (`VolumeCollector.get_pool_volumes`);
     attach: `PersistenceStage.process`
-  - Because transactions in the new window drive the rotation, the unique
-    trader "current 15s" values reflect the active window at snapshot time
-    (typically just after the boundary). `tx_count_15s` reflects the fully
-    closed previous window, because of the counter's rotation loop.
-  - The 15 s volume is checked against the cycle's window. `PersistenceStage`
-    anchors `ctx.slot_time` to its 15-second window, as `MLGridStage` does,
-    and writes the calculator's 15 s volume only when the calculator's
-    current window starts there. Otherwise it writes zero 15 s volume and
-    keeps the counter's `tx_count_15s`. An idle pool, a pool whose swaps are
-    unpriced (a WSOL leg during a SOL/USD outage) and a busy pool whose
-    calculator has already rotated into the next window all get zero.
-    `slot_time` is the block time of the finalized slot, which trails the
-    cycle start by the finalization lag, so the cycle's window is normally
-    the one that has just closed.
-  - This hybrid design is acceptable for operational monitoring; keep it in
-    mind when reading near-boundary snapshots.
+  - Because swaps or transactions in the new window drive the rotation for
+    these two, their "current 15s" values reflect the active window at
+    snapshot time (typically just after the boundary). `tx_count_15s`
+    always reflects the fully closed previous window, because of the
+    counter's rotation loop. This hybrid design is acceptable for
+    operational monitoring; keep it in mind when reading near-boundary
+    snapshots.
 - **Merge and persist.** After the WS data is attached, snapshots include
   the state (vault reserves, price, tvl), `tx_count_15s`,
   `volume_15s_usd`/`buy`/`sell`, `unique_traders_15s` and 24h rollups where
   applicable. They are written in a single batch to `pool_timeseries`. When
-  the calculator's window is the cycle's window and both `tx_counter` and
-  `VolumeCollector` provide a count, `PersistenceStage` uses `max(...)` to
-  avoid a lower count.
+  both `tx_counter` and `VolumeCollector` provide a count,
+  `PersistenceStage` uses `max(...)` to avoid a lower count.
   Code: `helios/orchestrator/pipeline/stages/persistence_stage.py`
   (`PersistenceStage.process`)
 - **Optional alignment refinement.** The volume window anchor can align to
