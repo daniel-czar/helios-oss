@@ -150,10 +150,11 @@ class RpcPipelineOrchestrator:
         except Exception:
             _metrics_factory = None
 
-        # Attach the rpc factory to DbCore so PipelineDataAccess emits its DAL
-        # counters (helios_rpc_dal_*). PipelineDataAccess reads core._metrics
-        # at emit time; ReaperDataAccess copies it at construction, which
-        # happens before this point, so it does not see the factory.
+        # Attach the rpc factory to DbCore so the DALs emit their metrics
+        # (helios_rpc_dal_*, helios_rpc_pools_reaped_total,
+        # helios_rpc_reaper_candidates). PipelineDataAccess and
+        # ReaperDataAccess read core._metrics when they emit, so DALs built
+        # before this point see the factory.
         if _metrics_factory is not None:
             try:
                 self.core.set_metrics(_metrics_factory)

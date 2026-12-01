@@ -88,8 +88,14 @@ class ReaperDataAccess:
         """
         self.core = core
         self.logger = logging.getLogger(self.__class__.__name__)
-        # Optional metrics adapter (if provided by DbCore)
-        self.metrics = getattr(self.core, "_metrics", None)
+
+    def _metrics_adapter(self) -> Any:
+        """Return the metrics adapter attached to DbCore, or None.
+
+        Read when a metric is emitted: the RPC orchestrator attaches its
+        factory to DbCore after rpc_main builds this object.
+        """
+        return getattr(self.core, "_metrics", None)
 
     # ========== Manual Reaping ==========
     async def reap_manual(self) -> List[str]:
@@ -119,7 +125,7 @@ class ReaperDataAccess:
             addresses: List[str] = [str(r["pool_address"]) for r in (rows or [])]
             # Metrics (best-effort)
             try:
-                m = getattr(self, "metrics", None)
+                m = self._metrics_adapter()
                 if m and addresses:
                     if hasattr(m, "mk_counter"):
                         ctr = m.mk_counter(
@@ -243,7 +249,7 @@ class ReaperDataAccess:
                 )
             # Metrics (best-effort)
             try:
-                m = getattr(self, "metrics", None)
+                m = self._metrics_adapter()
                 if m and out:
                     if hasattr(m, "mk_gauge"):
                         g = m.mk_gauge("reaper_candidates", "Reaper candidates")
@@ -351,7 +357,7 @@ class ReaperDataAccess:
             addresses: List[str] = [str(r["pool_address"]) for r in (rows or [])]
             # Metrics (best-effort)
             try:
-                m = getattr(self, "metrics", None)
+                m = self._metrics_adapter()
                 if m and addresses:
                     if hasattr(m, "mk_counter"):
                         ctr = m.mk_counter(
@@ -720,7 +726,7 @@ class ReaperDataAccess:
             rows = await self.core._execute_query_async(query, params, fetch="all")
             addresses: List[str] = [str(r["pool_address"]) for r in (rows or [])]
             try:
-                m = getattr(self, "metrics", None)
+                m = self._metrics_adapter()
                 if m and addresses:
                     if hasattr(m, "mk_counter"):
                         ctr = m.mk_counter(
@@ -869,7 +875,7 @@ class ReaperDataAccess:
             # Metrics (best-effort)
             if success:
                 try:
-                    m = getattr(self, "metrics", None)
+                    m = self._metrics_adapter()
                     if m:
                         if hasattr(m, "mk_counter"):
                             ctr = m.mk_counter(

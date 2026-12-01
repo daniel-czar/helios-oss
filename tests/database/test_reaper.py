@@ -153,6 +153,51 @@ class TestReaperDataAccess:
         assert await dal.reap_manual() == ["pool_1"]
 
     @pytest.mark.asyncio
+    async def test_metrics_attached_after_construction_are_emitted(
+        self, mock_db_core: Any
+    ) -> None:
+        """The DAL reads DbCore's metrics adapter when it emits.
+
+        `rpc_main` builds the DAL before the RPC orchestrator attaches its
+        factory to `DbCore`, so the adapter arrives after construction.
+        """
+        mock_db_core._metrics = None
+        dal = ReaperDataAccess(mock_db_core)
+
+        reaped: list[tuple[str, int]] = []
+        candidates: list[int] = []
+
+        class _Counter:
+            def labels(self, *, reason: str) -> SimpleNamespace:
+                return SimpleNamespace(inc=lambda n: reaped.append((reason, int(n))))
+
+        metrics = SimpleNamespace(
+            mk_counter=lambda *_a, **_k: _Counter(),
+            mk_gauge=lambda *_a, **_k: SimpleNamespace(
+                set=lambda n: candidates.append(int(n))
+            ),
+        )
+        DbCore.set_metrics(mock_db_core, metrics)
+
+        mock_db_core._execute_query_async.return_value = [{"pool_address": "pool_1"}]
+        assert await dal.reap_manual() == ["pool_1"]
+
+        mock_db_core._execute_query_async.return_value = [
+            {"pool_address": "pool_a", "median_liq": 12.3, "valid_samples": 4}
+        ]
+        await dal.find_reapable_by_liquidity(
+            grace_minutes=15,
+            threshold_usd=Decimal("100.0"),
+            lookback_windows=20,
+            consec_windows=3,
+            min_valid_samples=2,
+            lookback_minutes=60,
+        )
+
+        assert reaped == [("manual", 1)]
+        assert candidates == [1]
+
+    @pytest.mark.asyncio
     async def test_reap_manual_propagates_query_error(
         self, reaper_dal: ReaperDataAccess, mock_db_core: Any
     ) -> None:
