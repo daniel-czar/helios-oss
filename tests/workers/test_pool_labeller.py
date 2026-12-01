@@ -807,6 +807,29 @@ class TestHighInitialLiquidityHeuristic:
         mock_price_oracle.get_best_effort_sol_usd.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_high_liq_values_wsol_in_sol_decimals_whatever_is_stored(
+        self, pool_labeller_with_oracle, mock_price_oracle
+    ):
+        """A stored quote_decimals of 0 must not inflate a WSOL amount by 10^9."""
+        assert pool_labeller_with_oracle._use_resolved_risk_mint is False
+        pool = {
+            "init_pc_amount": "10000000000",  # 10 SOL in lamports
+            "quote_mint": WSOL_MINT_ADDRESS,
+            "quote_decimals": 0,  # wrong stored value; legacy mode passes it through
+        }
+        params = {"threshold_usd": 50000}
+        mock_price_oracle.get_best_effort_sol_usd.return_value = Decimal("100")
+
+        result, evidence = await pool_labeller_with_oracle._eval_high_initial_liquidity(
+            pool, params
+        )
+
+        # 10 SOL at $100 = $1,000
+        assert result is False
+        assert evidence["usd_value"] == 1000.0
+        assert evidence["init_pc_amount_ui"] == 10.0
+
+    @pytest.mark.asyncio
     async def test_high_liq_uses_resolved_settlement_side_when_flag_enabled(
         self, mock_labeller_pipeline_dal, mock_labeller_config, mock_price_oracle
     ):

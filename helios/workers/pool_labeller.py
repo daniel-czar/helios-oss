@@ -515,6 +515,8 @@ class PoolLabeller:
                     "quote_mint": quote_mint,
                 }
             elif self._price_oracle:
+                # WSOL always has SOL_DECIMALS, whatever the pool row stores.
+                init_pc_ui = Decimal(init_pc_raw) / Decimal(10**SOL_DECIMALS)
                 # Live SOL/USD only; without it the value stays undetermined
                 # (no display fallback).
                 sol_usd = await self._price_oracle.get_best_effort_sol_usd()
