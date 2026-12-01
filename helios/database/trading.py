@@ -1425,13 +1425,14 @@ class TradingDataAccess:
     ) -> None:
         """Update security check results for a prediction.
 
-        Stores the full TokenSniffer response and status for audit trail.
+        Stores the full in-house token safety result and status for audit trail.
         Uses _json_sanitize to handle MagicMock objects in tests.
 
         Args:
             pool_address: Pool to update
             security_check_result: Full security check response (will be sanitized)
-            security_check_status: Status code ('pass', 'block', 'bypass')
+            security_check_status: Status code written by the caller
+                ('blocked' or 'completed')
             session: Optional transaction session
 
         Raises:
@@ -1439,7 +1440,8 @@ class TradingDataAccess:
 
         Note:
             The security_check_result is stored as JSONB for rich querying.
-            Status values: 'pass' (safe), 'block' (dangerous), 'bypass' (API error).
+            Status values written today (ReconciliationHandler): 'blocked' when the
+            entry result carries a block reason, otherwise 'completed'.
         """
         query = """
             UPDATE predictions_outbox

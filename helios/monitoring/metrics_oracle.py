@@ -51,7 +51,8 @@ sol_usd_oracle_pool_used_total = define_counter(
     ("pool",),
 )
 
-# Pools excluded from oracle computation and reasons (e.g., stale, peg_deviation, missing_price)
+# Pools excluded from oracle computation and reasons (missing_timestamp,
+# future_timestamp, stale, missing_price, unsupported_pair)
 sol_usd_oracle_pool_excluded_total = define_counter(
     "sol_usd_oracle",
     "helios_sol_usd_oracle_pool_excluded_total",

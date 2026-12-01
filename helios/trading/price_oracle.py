@@ -59,8 +59,9 @@ class PriceOracle:
     """Provides SOL/USD price conversions using multi-protocol on-chain oracle.
 
     This class receives SOL/USD prices from the RPC pipeline's MultiPoolOracleStage,
-    which aggregates data from a 4-pool committee (Raydium V4, Raydium CLMM,
-    Meteora DAMM v2, Orca Whirlpool). The price is stored in-memory (canary) and
+    which aggregates data from a five-pool committee (Raydium V4, Raydium CLMM,
+    Meteora DAMM v2 and Orca Whirlpool SOL/USDC pools, plus a Raydium CLMM
+    WSOL/USD1 pool). The price is stored in-memory (canary) and
     updated every 15 seconds.
 
     For trading decisions, returns None when price is unavailable to force explicit

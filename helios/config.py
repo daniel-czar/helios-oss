@@ -487,7 +487,9 @@ class AppConfig:
         self.PERSIST_TRADER_WINDOWS = (
             False  # Always false - trader windows not persisted
         )
-        # 24h unique traders via HyperLogLog when available; reduces memory footprint (ADR-102/Issue #18)
+        # 24h unique traders use exact sets. The collector can use a
+        # HyperLogLog sketch instead (ADR-097), but it is pinned off here and
+        # the `hyperloglog` package is not a dependency.
         self.USE_HLL_FOR_24H = False  # Always false - HLL not used for 24h
         self.MEMORY_THRESHOLD_MB = self._get_int_env_value("MEMORY_THRESHOLD_MB", 1000)
         self.HLL_ERROR_RATE = float(os.getenv("HLL_ERROR_RATE", "0.02"))
@@ -839,11 +841,13 @@ class AppConfig:
         )
 
         # ---------------------------------------------------------------------
-        # SOL/USD Reference Price Feed (External + Canary)
+        # SOL/USD Oracle (Canary) and Ops Loop
         # ---------------------------------------------------------------------
-        # Master feature toggles
-        # - ENABLE_SOL_USD_CANARY: compute and maintain an in-memory SOL/USD canary
-        #   price derived from the configured reference pool (Raydium SOL/USDC).
+        # - ENABLE_SOL_USD_CANARY: run the ops loop that copies the in-memory
+        #   oracle (canary) price, timestamp, confidence and pools used into
+        #   pipeline_state for ops/audit. It also needs a reference pool row.
+        #   The price itself comes from the five-pool on-chain committee
+        #   (MultiPoolOracleStage) and does not depend on this flag.
         self.ENABLE_SOL_USD_CANARY = self._get_bool_env_value(
             "ENABLE_SOL_USD_CANARY", True
         )
@@ -881,10 +885,14 @@ class AppConfig:
             "MAX_ORACLE_POOL_DEVIATION", 0.04
         )  # was 0.02
 
-        # Display-only fallback (NEVER used for trading decisions). When external
-        # and canary prices are both unavailable, UI/logs may use this constant
-        # to display an approximate value. Trading logic MUST always use
-        # get_best_effort_sol_usd() which returns None when uncertain.
+        # Fallback SOL/USD constant for when the oracle has no price; it is not
+        # a live price. Buy sizing and entry paths use get_best_effort_sol_usd(),
+        # which returns None when uncertain. This constant sizes the Jito tip
+        # cap (JitoAdapter.get_effective_sol_price), sets the estimated FX rate
+        # for SOL-quoted SELLs, and feeds display and logging
+        # (get_sol_usd_display; fee USD via lamports_to_usd). With
+        # VALIDATION_HARNESS_MODE=true it also stands in for the live price in
+        # get_best_effort_sol_usd() and the snapshot liquidity USD.
         try:
             self.SOL_USD_FALLBACK_DISPLAY = float(
                 os.getenv("SOL_USD_FALLBACK_DISPLAY", "200.0")

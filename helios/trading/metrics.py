@@ -126,7 +126,9 @@ class TradingMetricsManager:
             "critical_errors_total", "Critical errors", labelnames=("type",)
         )
         self.cnt_sniffer_events = factory.mk_counter(
-            "sniffer_events_total", "TokenSniffer events", labelnames=("event",)
+            "sniffer_events_total",
+            "Token safety check events (in-house checker)",
+            labelnames=("event",),
         )
         self.cnt_circuit_events = factory.mk_counter(
             "circuit_events_total",

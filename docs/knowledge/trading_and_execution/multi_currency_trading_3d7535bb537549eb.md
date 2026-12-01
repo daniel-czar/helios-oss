@@ -150,8 +150,8 @@ joined with `predictions_outbox.pending_tx_sig` and `open_positions`:
      whether to open a position and at what USD size. In `wallet_reconciled`
      mode it computes one shared `LiveBuyCapitalSnapshot` and reuses it for
      approval and final sizing.
-   - **Security:** `TradeScreener` runs external security checks
-     (TokenSniffer/RugCheck).
+   - **Security:** `TradeScreener` runs the in-house token safety checks
+     (`TokenSafetyChecker`).
    - **Reservation:**
      `BankrollManager.reserve_capital_atomic(trade_size_usd, pool_address)`
      creates the PENDING entry, as described under
