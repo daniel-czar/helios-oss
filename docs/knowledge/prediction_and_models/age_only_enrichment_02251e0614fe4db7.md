@@ -3,7 +3,7 @@ id: 02251e0614fe4db7
 kind: kb
 title: "Age-Only Enrichment & Lifecycle Exclusion (RPC)"
 created: 2025-11-20
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: prediction_and_models
 doc_role: concept
@@ -128,8 +128,9 @@ Code anchors:
   `MAX_TOKEN_AGE_FETCH_PAGES` (2) and `TOKEN_AGE_*_MINT_POSITION` are
   constants hard-coded in `AppConfig`; `TOKEN_AGE_GATING_ENABLED` is read
   from the environment (default `true`). With it `false`, discovery does not
-  set `potentially_established` and sets each verified pool `ACTIVE`
-  directly, outside lifecycle.
+  set `potentially_established` and makes no status change; it only records
+  the `would_*` decision metric. Pools keep the `ACTIVE` status they were
+  inserted with until lifecycle or another component demotes them.
 - Phase 2 cutover flag: `TOKEN_AGE_USE_RESOLVED_RISK_MINT` (default `true`).
 
 ### Monitoring
