@@ -1461,56 +1461,7 @@ class TestPredictionQueueAdditional:
 
 
 class TestTokenAndPoolSnapshotQueries:
-    """Tests for latest token price and pool snapshot queries."""
-
-    @pytest.mark.asyncio
-    async def test_get_latest_token_price_with_timestamp_returns_decimal(
-        self, trading_db, mock_core
-    ) -> None:
-        """Returns dict with Decimal price and timestamp."""
-        ts = datetime.utcnow()
-        mock_core._execute_query_async.return_value = {
-            "price": "0.1234",
-            "timestamp": ts,
-        }
-
-        result = await trading_db.get_latest_token_price_with_timestamp("token_123")
-
-        assert result == {"price": Decimal("0.1234"), "timestamp": ts}
-
-    @pytest.mark.asyncio
-    async def test_get_latest_token_price_with_timestamp_allows_null_price(
-        self, trading_db, mock_core
-    ) -> None:
-        """If latest row has null price, returns price=None with timestamp."""
-        ts = datetime.utcnow()
-        mock_core._execute_query_async.return_value = {"price": None, "timestamp": ts}
-
-        result = await trading_db.get_latest_token_price_with_timestamp("token_123")
-
-        assert result == {"price": None, "timestamp": ts}
-
-    @pytest.mark.asyncio
-    async def test_get_latest_token_price_with_timestamp_none_when_missing(
-        self, trading_db, mock_core
-    ) -> None:
-        """Returns None if no token_timeseries row exists."""
-        mock_core._execute_query_async.return_value = None
-        assert (
-            await trading_db.get_latest_token_price_with_timestamp("token_123") is None
-        )
-
-    @pytest.mark.asyncio
-    async def test_get_latest_token_price_with_timestamp_error_raises_query_error(
-        self, trading_db, mock_core
-    ) -> None:
-        """Wraps DB errors as QueryError."""
-        mock_core._execute_query_async.side_effect = Exception("db")
-        with pytest.raises(
-            QueryError,
-            match="Failed to get latest token price with timestamp for token token_123",
-        ):
-            await trading_db.get_latest_token_price_with_timestamp("token_123")
+    """Tests for latest pool snapshot queries."""
 
     @pytest.mark.asyncio
     async def test_get_latest_pool_snapshot_with_tokens_returns_row(
@@ -2619,7 +2570,6 @@ class TestLoggerFailureSurvival:
             ("commit_settlement_atomic", (Decimal("100"),)),
             ("get_latest_liquidity", ("pool",)),
             ("get_latest_liquidity_with_timestamp", ("pool",)),
-            ("get_latest_token_price_with_timestamp", ("token",)),
             ("get_latest_pool_snapshot_with_tokens", ("pool",)),
             ("get_latest_oracle_committee_snapshots", (["pool"],)),
             ("update_security_result", ("pool", {"score": 85}, "passed")),

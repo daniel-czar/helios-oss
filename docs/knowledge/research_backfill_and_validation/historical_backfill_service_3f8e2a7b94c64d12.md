@@ -3,7 +3,7 @@ id: 3f8e2a7b94c64d12
 kind: kb
 title: "Historical Backfill Service — Implementation Status & Operations Guide"
 created: 2025-11-27
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: research_backfill_and_validation
 doc_role: concept
@@ -89,7 +89,6 @@ Price derivation has two tiers:
 | `helios/backfill/orchestrator.py` | Main orchestrator with rate limiting, pool context resolution |
 | `helios/backfill/main.py` | CLI entrypoint with dry-run support |
 | `helios/backfill/historical_sol_usd_provider.py` | SOL/USD price lookup backed by the `sol_usd_historical` table |
-| `helios/backfill/sol_usd_cache.py` | CoinGecko SOL/USD price cache (no module in `helios/` imports it) |
 | `helios/backfill/__init__.py` | Package marker |
 | `helios/backfill/decoders/__init__.py` | Package marker |
 
@@ -101,8 +100,8 @@ selection corpus are withheld from this reference release.
 
 `BackfillOrchestrator` reads two environment variables:
 `BACKFILL_MAX_CONCURRENT_RPC` (default 25) and `BACKFILL_RPC_DELAY_MS`
-(default 25). The attributes of the same names in `helios/config.py` are
-fixed constants that the backfill does not read.
+(default 25). They are plain environment variables, read with `os.getenv`;
+`AppConfig` does not define them.
 
 The 25/25 defaults produced 429s on the Developer tier in
 a dry run (see [Validation](#validation)). The recommended per-tier settings:

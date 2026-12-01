@@ -4,7 +4,7 @@ alias: "garbage hood diamond smooth shop cart"
 kind: kb
 title: "Unified PriceResolver and Market-Data Liquidity"
 created: 2025-11-22
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
@@ -79,8 +79,8 @@ enforce upstream.
 
 | Setting | Meaning |
 | :-- | :-- |
-| `SOL_QUOTE_FRESHNESS_THRESHOLD` | First config attribute the resolver reads for its freshness TTL; it is missing from `AppConfig`. |
-| `LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS` | Second config attribute the resolver reads; `AppConfig` does not define it either, so resolver reads use a hard-coded 60 s unless the caller passes `freshness_ttl_seconds`. The resolver does not read the constant of this name in `helios/constants.py` (300); the price monitor uses that constant for its own cache. |
+| `PRICE_RESOLVER_FRESHNESS_TTL_SECONDS` (`helios/constants.py`, 60) | Freshness TTL for resolver reads unless the caller passes `freshness_ttl_seconds`; a negative value skips the check. The resolver reads no config attribute for its TTL. |
+| `LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS` (`helios/constants.py`, 300) | Bounds the price monitor's own price cache. The resolver does not read it. |
 | `ENABLE_TOKEN_TIMESERIES_READ` | Deprecated compatibility residue; it does not change the canonical runtime pricing path. |
 
 ## Failure modes

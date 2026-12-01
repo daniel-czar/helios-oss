@@ -194,7 +194,7 @@ with patch("helios.orchestrator.rpc_pipeline_orchestrator.logger") as mock_logge
 
 **Decimals persistence failure (lines 600-606)**:
 - Set `ENABLE_DECIMALS_PERSISTENCE=True`
-- Make `db.pipeline.update_token_decimals_bulk` raise
+- Make `db.pipeline.update_token_decimals_and_supply_bulk` raise
 - Verify cycle continues (error is suppressed)
 
 ### For Tier 3 Items (Nice to Have):

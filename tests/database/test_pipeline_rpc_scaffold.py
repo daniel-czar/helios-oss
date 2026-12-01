@@ -86,16 +86,6 @@ def test_store_pool_timeseries_batch_uses_rpc_collection_method(monkeypatch):
         assert rec[11] == "rpc"
 
 
-def test_update_token_decimals_bulk_sanitizes_and_upserts():
-    core = FakeCore()
-    dal = PipelineDataAccess(core)
-    updates = [("A", 6), ("B", 0), ("C", 25), ("", 9), ("D", "x"), ("E", 9)]
-    n = dal.update_token_decimals_bulk(updates)
-    # Valid updates: A(6), E(9)
-    assert n == 2
-    assert [a for a, _ in core.last_bulk.data] == ["A", "E"]
-
-
 def test_get_token_decimals_batch_dedup_and_error_path(monkeypatch):
     core = FakeCore()
     dal = PipelineDataAccess(core)

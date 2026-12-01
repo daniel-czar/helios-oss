@@ -1070,16 +1070,12 @@ class TestCircuitBreakersAndSlippageDefaults:
             _base_env(
                 JUPITER_CB_FAILURES="10",
                 JUPITER_CB_RECOVERY_SECONDS="120",
-                COINGECKO_CB_FAILURES="7",
-                COINGECKO_CB_RECOVERY_SECONDS="90",
             ),
             clear=True,
         ):
             config = AppConfig()
         assert config.JUPITER_CB_FAILURES == 10
         assert config.JUPITER_CB_RECOVERY_SECONDS == 120
-        assert config.COINGECKO_CB_FAILURES == 7
-        assert config.COINGECKO_CB_RECOVERY_SECONDS == 90
 
     def test_slippage_retry_base_defaults_to_max_slippage(self) -> None:
         with patch.dict(os.environ, _base_env(), clear=True):

@@ -2358,6 +2358,7 @@ class TestInitBehavior:
         """Enhanced discovery is initialized when enabled and warns if basic discovery overlaps."""
         cfg = _mk_config(
             POOL_DISCOVERY_ENABLE=True,
+            ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4=True,
             ENABLE_DISCOVERY_RAYDIUM_V4=True,
         )
         pipeline = MagicMock()

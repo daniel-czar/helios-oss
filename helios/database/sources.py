@@ -31,7 +31,7 @@ class WriteContext:
     Args:
         source: The primary source of the data (RPC_LIVE or BACKFILL).
         backfill_run_id: Optional UUID string identifying a specific backfill run.
-        price_provenance: Optional descriptor for price source (e.g., 'COINGECKO_SOL_USD').
+        price_provenance: Optional descriptor for price source (e.g., 'BITQUERY_DEX').
         lp_parsing_status: Optional status of liquidity provider parsing (e.g., 'DECODED').
         extras: Dictionary for any additional side-metadata.
     """

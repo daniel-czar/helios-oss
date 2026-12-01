@@ -1268,49 +1268,6 @@ class TradingDataAccess:
                 f"Failed to get latest liquidity with timestamp for pool {pool_address}"
             ) from e
 
-    async def get_latest_token_price_with_timestamp(
-        self, token_address: str
-    ) -> Optional[Dict[str, Any]]:
-        """Get latest token USD price with its timestamp for exit decisions.
-
-        Args:
-            token_address: The token mint address
-
-        Returns:
-            Dict with 'price' (Decimal) and 'timestamp' (datetime), or None if no data
-        """
-        query = """
-            SELECT price, timestamp
-            FROM token_timeseries
-            WHERE token_address = %s
-            ORDER BY timestamp DESC
-            LIMIT 1
-        """
-        try:
-            result = await self.core._execute_query_async(
-                query, (token_address,), fetch="one"
-            )
-            if result:
-                return {
-                    "price": (
-                        Decimal(str(result["price"]))
-                        if result["price"] is not None
-                        else None
-                    ),
-                    "timestamp": result["timestamp"],
-                }
-            return None
-        except Exception as e:
-            try:
-                self.logger.error(
-                    f"Failed to get latest token price with timestamp for token {token_address}: {e}"
-                )
-            except Exception:
-                pass
-            raise QueryError(
-                f"Failed to get latest token price with timestamp for token {token_address}"
-            ) from e
-
     async def get_latest_pool_snapshot_with_tokens(
         self,
         pool_address: str,

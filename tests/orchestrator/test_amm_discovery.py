@@ -62,9 +62,8 @@ def _make_config(**overrides):
         "CREATOR_FUNDING_POLICY_CONTRACT_VERSION": "v1",
         "CREATOR_FUNDING_SERVICE_WALLET_SET_VERSION": "v1",
         "CREATOR_FUNDING_JOB_BATCH_SIZE": 25,
-        # Canary toggles (not used in __init__ paths under test)
+        # Canary toggle (not used in __init__ paths under test)
         "ENABLE_SOL_USD_CANARY": False,
-        "ENABLE_CANARY_TIMESERIES": False,
     }
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -109,7 +108,8 @@ def test_duplicate_v4_warning_when_both_enabled(
 ):
     caplog.set_level(logging.WARNING)
     config = _make_config(
-        POOL_DISCOVERY_ENABLE=True,  # Enhanced
+        POOL_DISCOVERY_ENABLE=True,
+        ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4=True,  # Enhanced V4
         ENABLE_DISCOVERY_RAYDIUM_V4=True,  # Basic V4
         ENABLE_DISCOVERY_RAYDIUM_CLMM=False,
         ENABLE_DISCOVERY_METEORA_DAMM_V2=False,

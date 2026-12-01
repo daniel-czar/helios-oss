@@ -169,10 +169,10 @@ price plays three roles:
    committee cannot produce a trustworthy price, for example when all pools
    are stale or deeply inconsistent.
 
-External SOL/USD prices from CoinGecko (or a similar vendor) serve only
-offline/backfill tooling; `get_best_effort_sol_usd()` no longer uses them on
-the live trading path, and no divergence guard compares the canary with
-them. The canary's job is to
+External SOL/USD prices serve only offline backfill tooling (the Bitquery
+ingest into `sol_usd_historical`); `get_best_effort_sol_usd()` does not use
+them on the live trading path, and no divergence guard compares the canary
+with them. The canary's job is to
 provide a venue-aligned on-chain SOL/USD price and to signal uncertainty
 clearly by returning `None` instead of degrading to stale or vendor-only
 data.

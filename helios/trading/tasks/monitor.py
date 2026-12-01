@@ -304,11 +304,7 @@ class PriceMonitorTask:
                 if fx_rate is not None:
                     return fx_rate, True
 
-        fallback = getattr(
-            self.config,
-            "SOL_USD_FALLBACK_DISPLAY",
-            getattr(self.config, "SOL_USD_FALLBACK", None),
-        )
+        fallback = getattr(self.config, "SOL_USD_FALLBACK_DISPLAY", None)
         return self._coerce_positive_decimal(fallback), True
 
     async def _maybe_refresh_portfolio_metrics(self) -> None:

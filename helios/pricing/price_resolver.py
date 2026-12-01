@@ -8,7 +8,11 @@ from decimal import Decimal
 from typing import Any, Dict, Optional
 import logging
 
-from helios.constants import WS1_DIRECT_USD_MINT_ADDRESSES, WSOL_MINT_ADDRESS
+from helios.constants import (
+    PRICE_RESOLVER_FRESHNESS_TTL_SECONDS,
+    WS1_DIRECT_USD_MINT_ADDRESSES,
+    WSOL_MINT_ADDRESS,
+)
 from helios.database.trading import TradingDataAccess
 
 logger = logging.getLogger(__name__)
@@ -34,7 +38,8 @@ class PriceResolver:
         Args:
             trading: TradingDataAccess exposing async get_latest_pool_snapshot_with_tokens(pool_address).
             oracle: PriceOracle-like object exposing async get_best_effort_sol_usd().
-            config: AppConfig with freshness threshold values.
+            config: AppConfig. Kept for interface stability; the default
+                freshness TTL is PRICE_RESOLVER_FRESHNESS_TTL_SECONDS.
         """
         self.trading = trading
         self.oracle = oracle
@@ -85,7 +90,8 @@ class PriceResolver:
     ) -> Optional[Dict[str, Any]]:
         """Return structured token USD price if fresh and supported; otherwise None.
 
-        `freshness_ttl_seconds` overrides the config-derived TTL when provided.
+        `freshness_ttl_seconds` overrides the default TTL
+        (PRICE_RESOLVER_FRESHNESS_TTL_SECONDS, 60 s) when provided.
         Negative values explicitly bypass freshness enforcement for narrow
         validation/operator flows.
 
@@ -121,23 +127,11 @@ class PriceResolver:
         )
         ttl: int | None = None
         if not skip_freshness_check:
-            if freshness_ttl_seconds is not None:
-                ttl = freshness_ttl_seconds
-            else:
-                try:
-                    ttl = int(
-                        getattr(
-                            self.config,
-                            "SOL_QUOTE_FRESHNESS_THRESHOLD",
-                            getattr(
-                                self.config,
-                                "LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS",
-                                60,
-                            ),
-                        )
-                    )
-                except Exception:
-                    ttl = 60
+            ttl = (
+                freshness_ttl_seconds
+                if freshness_ttl_seconds is not None
+                else PRICE_RESOLVER_FRESHNESS_TTL_SECONDS
+            )
         age = (now - ts).total_seconds()
         if not skip_freshness_check and ttl is not None and age > max(0, ttl):
             try:

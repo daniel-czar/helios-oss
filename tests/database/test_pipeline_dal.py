@@ -508,37 +508,6 @@ class TestCheckMissingTokens:
         assert dal.check_missing_tokens(["a", "b"]) == ["b"]
 
 
-# ─── store_token_timeseries_batch ────────────────────────────────────────────
-
-
-class TestStoreTokenTimeseriesBatch:
-    def test_empty_list(self):
-        dal, _ = _make_dal()
-        assert dal.store_token_timeseries_batch([]) is True
-
-    def test_success(self):
-        dal, core = _make_dal(bulk_return=True)
-        rows = [{"token_address": "t1", "timestamp": NOW, "price": 1.5}]
-        assert dal.store_token_timeseries_batch(rows) is True
-        assert core.last_bulk.op == "token_timeseries"
-
-    def test_query_error_reraised(self):
-        dal, core = _make_dal()
-        core._execute_bulk_insert_optimized = lambda *a, **kw: (_ for _ in ()).throw(
-            QueryError("err")
-        )
-        with pytest.raises(QueryError):
-            dal.store_token_timeseries_batch([{"token_address": "t1"}])
-
-    def test_unexpected_error_wrapped(self):
-        dal, core = _make_dal()
-        core._execute_bulk_insert_optimized = lambda *a, **kw: (_ for _ in ()).throw(
-            RuntimeError("boom")
-        )
-        with pytest.raises(QueryError, match="Unexpected error"):
-            dal.store_token_timeseries_batch([{"token_address": "t1"}])
-
-
 # ─── Token age helpers ───────────────────────────────────────────────────────
 
 
@@ -1435,38 +1404,6 @@ class TestGetPoolsByStatusWithCollectionTs:
         assert dal.get_pools_by_status_with_collection_ts(["ACTIVE"]) == []
 
 
-# ─── upsert_reference_price ──────────────────────────────────────────────────
-
-
-class TestUpsertReferencePrice:
-    def test_success(self):
-        dal, core = _make_dal()
-        row = {
-            "ts": NOW,
-            "external_price": 150.5,
-            "canary_price": 150.3,
-            "diff_pct": 0.13,
-            "external_stale": False,
-            "canary_stale": False,
-        }
-        assert dal.upsert_reference_price(row) is True
-        assert "reference_prices" in core.last_query
-
-    def test_query_error_reraised(self):
-        dal, core = _make_dal()
-        core._execute_query = lambda *a, **kw: (_ for _ in ()).throw(QueryError("err"))
-        with pytest.raises(QueryError):
-            dal.upsert_reference_price({"ts": NOW})
-
-    def test_unexpected_error_wrapped(self):
-        dal, core = _make_dal()
-        core._execute_query = lambda *a, **kw: (_ for _ in ()).throw(
-            RuntimeError("boom")
-        )
-        with pytest.raises(QueryError, match="Unexpected error"):
-            dal.upsert_reference_price({"ts": NOW})
-
-
 # ─── update_pool_potentially_established ─────────────────────────────────────
 
 
@@ -2054,20 +1991,6 @@ class TestEnums:
 
 
 # ─── update_pools_last_collection_ts ─────────────────────────────────────────
-
-
-# ─── update_token_decimals_bulk (early-return paths) ─────────────────────────
-
-
-class TestUpdateTokenDecimalsBulkEarlyReturns:
-    def test_empty_list_returns_zero(self):
-        dal, _ = _make_dal()
-        assert dal.update_token_decimals_bulk([]) == 0
-
-    def test_all_filtered_returns_zero(self):
-        dal, _ = _make_dal()
-        # decimals out of range or non-int — all filtered
-        assert dal.update_token_decimals_bulk([("a", 0), ("b", 25), ("c", "x")]) == 0
 
 
 # ─── _int_default exception path (swap transactions) ────────────────────────
@@ -2770,32 +2693,6 @@ class TestGetTokenDecimalsBatchEdges:
         # params should only include non-empty, deduped addresses
         passed_addrs = core.last_params[0]
         assert "" not in passed_addrs
-
-
-# ─── update_token_decimals_bulk (error paths) ───────────────────────────────
-
-
-class TestUpdateTokenDecimalsBulkErrorPaths:
-    def test_query_error_reraised(self):
-        dal, core = _make_dal()
-        core._execute_bulk_upsert_with_results = lambda *a, **kw: (_ for _ in ()).throw(
-            QueryError("err")
-        )
-        with pytest.raises(QueryError):
-            dal.update_token_decimals_bulk([("addr1", 6)])
-
-    def test_unexpected_error_returns_zero(self):
-        dal, core = _make_dal()
-        core._execute_bulk_upsert_with_results = lambda *a, **kw: (_ for _ in ()).throw(
-            RuntimeError("boom")
-        )
-        assert dal.update_token_decimals_bulk([("addr1", 6)]) == 0
-
-    def test_none_results_returns_zero(self):
-        dal, core = _make_dal(upsert_return=None)
-        # Force the return value through directly
-        core._execute_bulk_upsert_with_results = lambda *a, **kw: None
-        assert dal.update_token_decimals_bulk([("addr1", 6)]) == 0
 
 
 # ─── store_pool_timeseries_batch (metrics conflict paths) ────────────────────

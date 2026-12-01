@@ -142,8 +142,6 @@ def _derive_raw_solana_rpc_endpoints(
 class AppConfig:
     """Centralized configuration management for Helios trading system."""
 
-    COINGECKO_API_KEY: str | None
-    COINGECKO_API_BASE_URL: str
     DUNE_API_KEY: str | None
     WORKER_ID: str | None
     PREDICTION_WORKER_BACKOFF_ENABLED: bool
@@ -238,14 +236,7 @@ class AppConfig:
         # =====================================================================
         # Only Jupiter remains as external dependency for trading
         self.JUPITER_API_KEY = os.getenv("JUPITER_API_KEY", "")
-        self.COINGECKO_API_KEY = os.getenv("COINGECKO_API_KEY")
         self.DUNE_API_KEY = os.getenv("DUNE_API_KEY")
-        self.COINGECKO_API_BASE_URL = (
-            os.getenv(
-                "COINGECKO_API_BASE_URL", "https://api.coingecko.com/api/v3"
-            ).strip()
-            or "https://api.coingecko.com/api/v3"
-        )
 
         # Helius (optional unless PIPELINE_PROVIDER=helius)
         self.HELIUS_API_KEY = os.getenv("HELIUS_API_KEY")
@@ -566,12 +557,6 @@ class AppConfig:
         self.DB_CONNECTION_TIMEOUT = self._get_float_env_value(
             "DB_CONNECTION_TIMEOUT", 5.0
         )
-        # Backfill RPC throttling (Developer tier-safe defaults)
-        # Backfill RPC throttling (hardcoded tuning constants)
-        self.BACKFILL_MAX_CONCURRENT_RPC = (
-            25  # Max concurrent RPC calls during backfill
-        )
-        self.BACKFILL_RPC_DELAY_MS = 25  # Delay between RPC calls in milliseconds
 
         # =====================================================================
         # PIPELINE SERVICE CONFIGURATION
@@ -859,13 +844,8 @@ class AppConfig:
         # Master feature toggles
         # - ENABLE_SOL_USD_CANARY: compute and maintain an in-memory SOL/USD canary
         #   price derived from the configured reference pool (Raydium SOL/USDC).
-        # - ENABLE_CANARY_TIMESERIES: persist external/canary snapshots to the
-        #   reference_prices table (1-minute buckets) for audit/ops.
         self.ENABLE_SOL_USD_CANARY = self._get_bool_env_value(
             "ENABLE_SOL_USD_CANARY", True
-        )
-        self.ENABLE_CANARY_TIMESERIES = self._get_bool_env_value(
-            "ENABLE_CANARY_TIMESERIES", True
         )
 
         # Timing configuration
@@ -1171,9 +1151,6 @@ class AppConfig:
         self.SOL_TRADE_PRICE_MAX_AGE_SECONDS = self._get_int_env_value(
             "SOL_TRADE_PRICE_MAX_AGE_SECONDS", 120
         )  # 2 min for BUY sizing
-        self.SOL_USD_FALLBACK = self._get_decimal_env_value(
-            "SOL_USD_FALLBACK", Decimal("150.0")
-        )  # Emergency fallback
 
         # Dust guards
         self.SOL_MIN_TRADE_LAMPORTS = self._get_int_env_value(
@@ -1364,13 +1341,6 @@ class AppConfig:
         )  # Default circuit breaker failures
         self.JUPITER_CB_RECOVERY_SECONDS = self._get_int_env_value(
             "JUPITER_CB_RECOVERY_SECONDS",
-            60,  # Default recovery seconds
-        )
-        self.COINGECKO_CB_FAILURES = self._get_int_env_value(
-            "COINGECKO_CB_FAILURES", 5
-        )  # Default circuit breaker failures
-        self.COINGECKO_CB_RECOVERY_SECONDS = self._get_int_env_value(
-            "COINGECKO_CB_RECOVERY_SECONDS",
             60,  # Default recovery seconds
         )
 

@@ -361,23 +361,20 @@ class RpcPipelineOrchestrator:
 
         # Enhanced discovery (multi‑AMM, log‑based)
         enhanced_registry: Dict[str, str] = {}
-        # Raydium V4 (default: follow POOL_DISCOVERY_ENABLE for backward compatibility)
-        if getattr(
-            config,
-            "ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4",
-            getattr(config, "POOL_DISCOVERY_ENABLE", False),
-        ):
+        # Per-AMM flags; the comments give the AppConfig defaults.
+        # Raydium V4 (on)
+        if getattr(config, "ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4", False):
             enhanced_registry[RAYDIUM_V4_PROGRAM_DEFAULT] = "raydium_v4"
-        # Raydium CLMM (disabled by default)
+        # Raydium CLMM (off)
         if getattr(config, "ENABLE_ENHANCED_DISCOVERY_RAYDIUM_CLMM", False):
             enhanced_registry[RAYDIUM_CLMM_PROGRAM_DEFAULT] = "raydium_clmm"
-        # Raydium CPMM (disabled by default)
+        # Raydium CPMM (on)
         if getattr(config, "ENABLE_ENHANCED_DISCOVERY_RAYDIUM_CPMM", False):
             enhanced_registry[RAYDIUM_CPMM_PROGRAM_DEFAULT] = "raydium_cpmm"
-        # Meteora DAMM v2 (disabled by default)
+        # Meteora DAMM v2 (off)
         if getattr(config, "ENABLE_ENHANCED_DISCOVERY_METEORA_DAMM_V2", False):
             enhanced_registry[METEORA_DAMM_V2_PROGRAM_DEFAULT] = "meteora_damm_v2"
-        # Pump.fun AMM (disabled by default)
+        # Pump.fun AMM (on)
         if getattr(config, "ENABLE_ENHANCED_DISCOVERY_PUMPSWAP_AMM", False):
             enhanced_registry[PUMPSWAP_AMM_PROGRAM_DEFAULT] = "pumpswap"
 
@@ -420,9 +417,7 @@ class RpcPipelineOrchestrator:
                 if getattr(
                     self.config, "ENABLE_DISCOVERY_RAYDIUM_V4", False
                 ) and getattr(
-                    self.config,
-                    "ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4",
-                    getattr(self.config, "POOL_DISCOVERY_ENABLE", False),
+                    self.config, "ENABLE_ENHANCED_DISCOVERY_RAYDIUM_V4", False
                 ):
                     logger.warning(
                         "Both Enhanced and basic discovery enabled for Raydium V4. "

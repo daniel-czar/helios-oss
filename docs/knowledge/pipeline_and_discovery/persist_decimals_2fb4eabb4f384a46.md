@@ -3,7 +3,7 @@ id: 2fb4eabb4f384a46
 kind: kb
 title: "Persist Mint Decimals in RPC Pipeline"
 created: 2025-11-22
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: reference
@@ -46,26 +46,28 @@ them to the database.
    - SELECT address, decimals FROM tokens WHERE address = ANY(%s)
    - Returns 0 for NULL/missing decimals.
 
-2) update_token_decimals_bulk(updates: list[tuple[str,int]]) -> int
-   (the decimals-only writer; `DecimalsStage` calls
-   `update_token_decimals_and_supply_bulk`, which has the same WHERE guard
-   plus supply)
+2) update_token_decimals_and_supply_bulk(updates: list[tuple[str,int,str]]) -> int
    - UPSERT with WHERE guard:
      ```sql
-     INSERT INTO tokens (address, decimals)
+     INSERT INTO tokens (address, decimals, supply)
      VALUES %s
      ON CONFLICT (address) DO UPDATE
      SET decimals = EXCLUDED.decimals,
+         supply = EXCLUDED.supply,
          updated_at = NOW()
-     WHERE tokens.decimals IS NULL OR tokens.decimals <= 0
+     WHERE tokens.decimals IS NULL
+        OR tokens.decimals <= 0
+        OR tokens.supply IS NULL
+        OR tokens.supply = '0'
      RETURNING address;
      ```
-   - Decimals sanitized to [1..24]. Returns number of rows affected.
+   - Decimals sanitized to [1..24]; a non-numeric supply drops the row, and a
+     missing supply is stored as `'0'`. Returns number of rows affected.
 
-The DbCore helper `_execute_bulk_upsert_with_results` passes 2-tuples
-`(address, decimals)` to `psycopg2.extras.execute_values` with `VALUES %s`.
-psycopg2 infers the template `(%s,%s)`, so none is given explicitly; the
-helper fetches and counts the RETURNING rows.
+The DbCore helper `_execute_bulk_upsert_with_results` passes 3-tuples
+`(address, decimals, supply)` to `psycopg2.extras.execute_values` with
+`VALUES %s`. psycopg2 infers the template `(%s,%s,%s)`, so none is given
+explicitly; the helper fetches and counts the RETURNING rows.
 
 ## Optional VolumeCollector hook
 

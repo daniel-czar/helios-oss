@@ -61,7 +61,7 @@ def _make_config(**overrides: object) -> SimpleNamespace:
         "SOL_QUOTED_TRADING_USE_DIRECT_EXITS": True,
         "SOL_QUOTED_TRADING_USE_FX_AWARE_ACCOUNTING": True,
         "SWAP_PROVIDER": "direct",
-        "SOL_USD_FALLBACK": Decimal("200.0"),
+        "SOL_USD_FALLBACK_DISPLAY": Decimal("200.0"),
     }
     if overrides.get("ENABLE_SOL_INPUT") is False:
         defaults["SOL_QUOTED_TRADING_USE_DIRECT_EXITS"] = False
@@ -765,7 +765,6 @@ async def test_execute_sell_sol_exit_uses_display_fallback_when_live_price_missi
             SWAP_PROVIDER="direct",
             SOL_QUOTED_TRADING_USE_FX_AWARE_ACCOUNTING=True,
             SOL_QUOTED_TRADING_USE_DIRECT_EXITS=True,
-            SOL_USD_FALLBACK=Decimal("175.5"),
             SOL_USD_FALLBACK_DISPLAY=Decimal("175.5"),
         )
     )

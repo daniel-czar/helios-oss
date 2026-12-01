@@ -67,8 +67,6 @@ def mock_app_config():
     config.HELIUS_RPC_URL = "https://test.helius-rpc.com"
     config.HELIUS_WSS_URL = "wss://test.helius-rpc.com"
     config.HELIUS_ENHANCED_API_BASE = "https://api-mainnet.helius-rpc.com/v0"
-    config.COINGECKO_API_KEY = None
-    config.COINGECKO_API_BASE_URL = "https://api.coingecko.com/api/v3"
     config.ENABLE_PIPELINE_WRITE_META = False
     config.SIDE_COLLECTOR_SYNC_CONCURRENCY = 25
     config.SIDE_COLLECTOR_SYNC_ADD_CAP = 250

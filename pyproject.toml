@@ -25,7 +25,7 @@ include = ["helios*"]
 
 [tool.coverage.run]
 branch = true
-source = ["helios", "deploy/observability/operator_console"]
+source = ["helios"]
 omit = [
   "*/tests/*",
   "*/migrations/*",

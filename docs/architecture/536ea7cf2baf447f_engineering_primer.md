@@ -4,7 +4,7 @@ alias: "fat inside video firm violin display"
 kind: knowledge
 title: "Engineering Primer: Project Helios"
 created: 2025-11-19
-updated: 2026-11-28
+updated: 2026-12-01
 summary: "Working mental model of Helios for engineers who read or change the code: the problem, the runtime flows, the contracts and invariants each service must respect."
 ---
 
@@ -148,8 +148,8 @@ confidence level. A background loop persists it to `pipeline_state`
 metrics expose price, confidence and pool participation.
 
 Live trading and pricing logic should treat this oracle as the single source
-of truth for SOL/USD. External vendors (e.g. CoinGecko) are for offline and
-backfill tools and non-critical conversions only.
+of truth for SOL/USD. The only external SOL/USD source is offline: the
+Bitquery ingest that fills `sol_usd_historical` for backfill.
 
 ### Labeller and reaper
 

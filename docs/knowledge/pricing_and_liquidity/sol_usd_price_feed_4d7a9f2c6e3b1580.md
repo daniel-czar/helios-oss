@@ -36,10 +36,12 @@ venue-aligned SOL/USD price. That price, the *canary*, is computed by
 service recomputes the same committee price in its own process from the
 committee pools' latest `pool_timeseries` rows.
 
-External vendor prices (CoinGecko or a similar source) are not part of the
-live decision path, and `get_best_effort_sol_usd()` does not consult them.
-They remain only for offline/backfill tooling. With no external price on the
-live path, there is no divergence guard comparing the canary with one.
+External vendor prices are not part of the live decision path, and
+`get_best_effort_sol_usd()` does not consult them. The only external SOL/USD
+source in the code is offline: `helios/scripts/ingest_historical_sol_usd.py`
+loads Bitquery prices into `sol_usd_historical` for backfill. With no
+external price on the live path, there is no divergence guard comparing the
+canary with one.
 
 This page covers the pipeline-owned price infrastructure, the ops loop, the
 trading pause and operational procedures. It does not cover ML model inputs,
@@ -126,7 +128,7 @@ Every 60 seconds (ops loop):
    helios_sol_usd_unavailable_total instead.
 3. Set helios_sol_usd_divergence_pct to 0. The loop never writes `trading:paused`.
 
-Note: External vendor fetches (CoinGecko) are confined to backfill/auxiliary paths. The ops loop no longer fetches external prices or writes to reference_prices.
+Note: The ops loop fetches no external price. No code writes the reference_prices table; the table and its migration remain.
 ```
 
 ## Current runtime behaviour
@@ -202,9 +204,7 @@ A missing SOL/USD price does not pause trading. It skips SOL-quoted BUYs one
 at a time (`SOL_PRICE_UNAVAILABLE`), as described under Fallback behaviour.
 
 The ops loop sets `helios_sol_usd_divergence_pct` to 0 on every cycle: with
-no external price on the live path there is nothing to diverge from. The
-`reference_prices` toggle `ENABLE_CANARY_TIMESERIES` is still defined in
-config, but no code reads it.
+no external price on the live path there is nothing to diverge from.
 
 ## Configuration
 
@@ -350,6 +350,11 @@ first, then restart the pipeline so the committee is re-resolved.
   metrics `helios_canary_guard_active` and
   `helios_canary_guard_would_trigger_total`, and the pause writer were then
   removed.
+- **Reference-price writer and CoinGecko cache removed.** The
+  `reference_prices` writer (`upsert_reference_price`) and its toggle
+  `ENABLE_CANARY_TIMESERIES` had no caller, and the CoinGecko cache
+  `helios/backfill/sol_usd_cache.py` had no importer; both were removed with
+  the `COINGECKO_*` settings.
 
 ## References
 

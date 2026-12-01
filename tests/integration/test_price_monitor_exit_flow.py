@@ -34,7 +34,6 @@ class _Cfg:
     SKIP_PRICE_FRESHNESS_CHECK = False
     ENABLE_SOL_INPUT = False
     SWAP_PROVIDER = "direct"
-    SOL_USD_FALLBACK_PRICE = Decimal("200.0")
     STOP_LOSS_PCT = Decimal("0.30")
 
 
@@ -233,10 +232,7 @@ async def test_process_positions_usd1_quote_uses_real_resolver_direct_usd(
     resolver = PriceResolver(
         trading=trading,
         oracle=oracle,
-        config=SimpleNamespace(
-            SOL_QUOTE_FRESHNESS_THRESHOLD=60,
-            LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS=60,
-        ),
+        config=SimpleNamespace(),
     )
     task, task_db, registry, trade_logger, metrics = _make_task(
         mock_db_core=mock_db_core,

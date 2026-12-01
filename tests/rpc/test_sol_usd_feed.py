@@ -20,13 +20,8 @@ def mock_config():
     conf.SOL_USD_CANARY_TTL_SECONDS = 300
     conf.REFPRICE_SNAPSHOT_INTERVAL_SECONDS = 1
     conf.ENABLE_SOL_USD_CANARY = True
-    conf.ENABLE_CANARY_TIMESERIES = True
-    conf.COINGECKO_API_BASE_URL = "https://mock"
-    conf.COINGECKO_CB_FAILURES = 3
-    conf.COINGECKO_CB_RECOVERY_SECONDS = 5
     conf.CB_HALF_OPEN_MAX_SUCCESSES = 1
     conf.PRICE_ORACLE_CACHE_TTL_SECONDS = 60
-    conf.SOL_USD_FALLBACK_PRICE = Decimal("200")
     conf.SOL_USD_FALLBACK_DISPLAY = 200.0
     conf.LAMPORTS_PER_SOL = 1_000_000_000
     # HTTP client timeout for price oracle

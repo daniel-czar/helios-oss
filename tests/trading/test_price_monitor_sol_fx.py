@@ -30,7 +30,6 @@ async def test_sol_quoted_sell_populates_exit_fx_metadata():
     config.SLIPPAGE_RETRY_CEILING_BPS = 200
     config.OPEN_POSITION_STATE_FLOOR_ENABLED = False
     config.POSITION_CLOSE_GRACE_PERIOD_MINUTES = 0
-    config.SOL_USD_FALLBACK = Decimal("42.0")
 
     db_core = MagicMock()
     # Transaction session context manager
