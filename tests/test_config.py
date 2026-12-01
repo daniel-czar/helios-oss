@@ -1541,12 +1541,24 @@ class TestAdditionalEdgeCases:
             "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2"
         ]
 
+    def test_sol_usd_fallback_display_default(self) -> None:
+        with patch.dict(os.environ, _base_env(), clear=True):
+            config = AppConfig()
+        assert config.SOL_USD_FALLBACK_DISPLAY == 70.0
+
+    def test_sol_usd_fallback_display_env_override(self) -> None:
+        with patch.dict(
+            os.environ, _base_env(SOL_USD_FALLBACK_DISPLAY="85.5"), clear=True
+        ):
+            config = AppConfig()
+        assert config.SOL_USD_FALLBACK_DISPLAY == 85.5
+
     def test_sol_usd_fallback_display_invalid_uses_default(self) -> None:
         with patch.dict(
             os.environ, _base_env(SOL_USD_FALLBACK_DISPLAY="nope"), clear=True
         ):
             config = AppConfig()
-        assert config.SOL_USD_FALLBACK_DISPLAY == 200.0
+        assert config.SOL_USD_FALLBACK_DISPLAY == 70.0
 
     def test_allowed_monitor_quotes_all_invalid_warns_and_falls_back(
         self, caplog: pytest.LogCaptureFixture

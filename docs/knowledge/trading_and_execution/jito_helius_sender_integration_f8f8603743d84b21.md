@@ -182,7 +182,7 @@ actual_tip = min(1_000_000, 10_000_000) = 1,000,000 lamports
 
 The SOL price comes from the shared `PriceOracle` (best-effort SOL/USD). Only
 when that is unavailable does `JitoAdapter.get_effective_sol_price()` fall
-back to `SOL_USD_FALLBACK_DISPLAY` (default 200.0, env-overridable, in
+back to `SOL_USD_FALLBACK_DISPLAY` (default 70.0, env-overridable, in
 `helios/config.py`). Update the fallback periodically.
 
 On the aggregator path, `TradeExecutor._calculate_trade_value_usd()` values a

@@ -75,7 +75,7 @@ each one to `true` in its own process unless the environment (shell or
 **Safety:** all flags default to `false` in `AppConfig`; only the harness
 process turns them on. The harness also sets `VALIDATION_HARNESS_MODE=true`
 for its process. That flag lets the SOL/USD price lookups fall back to
-`SOL_USD_FALLBACK_DISPLAY` (default 200.0) when no canary quote is available.
+`SOL_USD_FALLBACK_DISPLAY` (default 70.0) when no canary quote is available.
 The report records the state of all four flags.
 
 ## Usage

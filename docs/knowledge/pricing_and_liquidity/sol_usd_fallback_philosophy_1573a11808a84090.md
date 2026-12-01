@@ -140,7 +140,7 @@ prices in volatile crypto are meaningless, the chain creates false
 confidence in bad data, and it adds complexity without value.
 
 The one exception is a display fallback constant, `SOL_USD_FALLBACK_DISPLAY`
-(default 200.0):
+(default 70.0, a ballpark of the SOL price in December 2026):
 
 ```python
 async def get_sol_usd_display() -> Decimal:
