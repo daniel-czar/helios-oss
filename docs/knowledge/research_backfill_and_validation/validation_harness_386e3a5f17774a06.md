@@ -3,7 +3,7 @@ id: 386e3a5f17774a06
 kind: kb
 title: "Validation Harness — Full-Stack Pre-Production Testing"
 created: 2025-12-11
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: research_backfill_and_validation
 doc_role: concept
@@ -62,8 +62,9 @@ simulating the workers, for determinism and speed.
 ## Bypass flags
 
 Bypass flags switch off time-based guards so that historical data can be
-tested. Each flag below is its own environment variable. The harness does
-not set them; set them in the harness environment to bypass the guard:
+tested. Each flag below is its own environment variable. The harness sets
+each one to `true` in its own process unless the environment (shell or
+`.env`) already gives it a value, so an explicit `false` keeps that guard on:
 
 | Flag | Location | Effect |
 | :-- | :-- | :-- |
@@ -71,9 +72,9 @@ not set them; set them in the harness environment to bypass the guard:
 | `SKIP_LIQUIDITY_FRESHNESS_CHECK` | `trading/engine.py` | Bypasses the liquidity-data staleness rejection |
 | `SKIP_PRICE_FRESHNESS_CHECK` | `trading/tasks/monitor.py` | Skips price-data freshness validation |
 
-**Safety:** all flags default to `false`. The harness sets
-`VALIDATION_HARNESS_MODE=true` for its process. That flag does not enable the
-three bypasses. It lets the SOL/USD price lookups fall back to
+**Safety:** all flags default to `false` in `AppConfig`; only the harness
+process turns them on. The harness also sets `VALIDATION_HARNESS_MODE=true`
+for its process. That flag lets the SOL/USD price lookups fall back to
 `SOL_USD_FALLBACK_DISPLAY` (default 200.0) when no canary quote is available.
 The report records the state of all four flags.
 

@@ -9,6 +9,8 @@ These tests focus on orchestration logic and boundary interactions:
 
 from __future__ import annotations
 
+import os
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
@@ -17,6 +19,12 @@ import pytest
 
 from helios.validation.harness import PoolInput, ValidationHarness
 from helios.validation.report import EnhancedValidationResult, PhaseValidation
+
+_FRESHNESS_BYPASS_FLAGS = (
+    "SKIP_PREDICTION_TIME_WINDOW",
+    "SKIP_LIQUIDITY_FRESHNESS_CHECK",
+    "SKIP_PRICE_FRESHNESS_CHECK",
+)
 
 
 @pytest.fixture
@@ -30,8 +38,14 @@ def validation_config(mock_app_config: MagicMock) -> MagicMock:
 
 
 @pytest.fixture
-def harness_factory(validation_config: MagicMock):
-    """Create ValidationHarness with AppConfig patched to a stable mock."""
+def harness_factory(
+    validation_config: MagicMock,
+) -> Iterator[Callable[..., ValidationHarness]]:
+    """Create ValidationHarness with AppConfig patched to a stable mock.
+
+    The harness writes its settings into ``os.environ``; the environment is
+    restored after each test so they do not leak into later tests.
+    """
 
     def _make(
         *,
@@ -54,7 +68,8 @@ def harness_factory(validation_config: MagicMock):
                 output_path=output_path,
             )
 
-    return _make
+    with patch.dict(os.environ):
+        yield _make
 
 
 class TestPoolLoading:
@@ -132,10 +147,45 @@ class TestPoolLoading:
         db_url = "postgresql://user:pass@localhost:5432/validation"
         _ = harness_factory(csv_path=csv_path, db_url=db_url)
 
-        import os
-
         assert os.environ["DATABASE_URL"] == db_url
         assert os.environ["VALIDATION_HARNESS_MODE"] == "true"
+
+    def test_init_config_enables_freshness_bypasses(self, tmp_path: Path) -> None:
+        """The harness's own AppConfig sees the three SKIP_* bypasses as on."""
+        csv_path = tmp_path / "pools.csv"
+        csv_path.write_text("pool_address,creation_time\nPoolA,2024-01-01T00:00:00Z\n")
+
+        with patch.dict(os.environ):
+            for flag in _FRESHNESS_BYPASS_FLAGS:
+                os.environ.pop(flag, None)
+            harness = ValidationHarness(
+                csv_path=csv_path,
+                db_url="postgresql://user:pass@localhost:5432/validation",
+            )
+            env_values = {
+                flag: os.environ.get(flag) for flag in _FRESHNESS_BYPASS_FLAGS
+            }
+
+        assert env_values == {flag: "true" for flag in _FRESHNESS_BYPASS_FLAGS}
+        assert harness.config.VALIDATION_HARNESS_MODE is True
+        assert harness.config.SKIP_PREDICTION_TIME_WINDOW is True
+        assert harness.config.SKIP_LIQUIDITY_FRESHNESS_CHECK is True
+        assert harness.config.SKIP_PRICE_FRESHNESS_CHECK is True
+
+    def test_init_keeps_operator_value_for_freshness_bypass(
+        self, tmp_path: Path, harness_factory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An explicit operator value (shell or .env) wins over the harness default."""
+        monkeypatch.setenv("SKIP_PRICE_FRESHNESS_CHECK", "false")
+        monkeypatch.delenv("SKIP_LIQUIDITY_FRESHNESS_CHECK", raising=False)
+
+        csv_path = tmp_path / "pools.csv"
+        csv_path.write_text("pool_address,creation_time\nPoolA,2024-01-01T00:00:00Z\n")
+
+        _ = harness_factory(csv_path=csv_path)
+
+        assert os.environ["SKIP_PRICE_FRESHNESS_CHECK"] == "false"
+        assert os.environ["SKIP_LIQUIDITY_FRESHNESS_CHECK"] == "true"
 
 
 class TestRunOrchestration:
