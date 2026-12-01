@@ -113,7 +113,9 @@ database, which serves the three services as storage and as message bus.
 - Three-phase execution (claim → execute → reconcile) with
   `SELECT … FOR UPDATE SKIP LOCKED`
 - Circuit breakers per external API and mark-then-execute position exits
-- Pre-trade token screening through TokenSniffer and RugCheck
+- In-house pre-trade token screening that blocks mints with a freeze
+  authority or a Token-2022 transfer hook; its no-sells honeypot check needs
+  per-swap persistence, which is off by default
 
 ### Research control plane
 
