@@ -3,7 +3,7 @@ id: 4d7a9f2c6e3b1580
 kind: kb
 title: "Central SOL/USD Price Feed with Canary Guard"
 created: 2025-01-20
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
@@ -212,7 +212,7 @@ exist in config, for historical compatibility only (see Pitfalls).
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `ENABLE_SOL_USD_CANARY` | true | Starts the ops loop that persists `sol_usd_oracle_*` state (needs a reference-pool row); the oracle stage runs regardless |
-| `SOL_USD_FALLBACK_DISPLAY` | 200.0 | Fallback price when the oracle has none: display, `lamports_to_usd`, Jito tips (see @doc[1573a11808a84090]) |
+| `SOL_USD_FALLBACK_DISPLAY` | 200.0 | Fallback price when the oracle has none: display, estimated SELL FX rate, fee USD (`lamports_to_usd`), Jito tips (see @doc[1573a11808a84090]) |
 | `ORACLE_POOL_FRESHNESS_SECONDS` | configured in `AppConfig` | Max age for committee pool snapshots |
 | `MAX_ORACLE_OUTLIER_DEVIATION` | configured in `AppConfig` | Max deviation from median when aggregating 3+ pools |
 | `MAX_ORACLE_POOL_DEVIATION` | configured in `AppConfig` | Max deviation between 2 pools when only two remain |

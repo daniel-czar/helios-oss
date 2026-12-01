@@ -1573,8 +1573,13 @@ class VolumeCollector:
                     amount_ui = Decimal(leg.amount_raw) / Decimal(10**leg.decimals)
                     usd = amount_ui
                 elif leg.mint == WSOL_MINT_ADDRESS:
-                    # SOL leg: convert lamports to USD via oracle.
-                    usd = await self.price_oracle.lamports_to_usd(leg.amount_raw)
+                    # SOL leg: price only with a live SOL/USD quote. Without
+                    # one the swap stays unpriced, as in backfill; the display
+                    # fallback constant is never used for volume.
+                    sol_usd = await self.price_oracle.get_best_effort_sol_usd()
+                    if sol_usd is not None:
+                        amount_sol = Decimal(leg.amount_raw) / Decimal(10**leg.decimals)
+                        usd = amount_sol * sol_usd
 
             raw_vault_source = getattr(swap, "vault_source", None)
             vault_source: Literal["postTokenBalances", "ray_log", "none"]

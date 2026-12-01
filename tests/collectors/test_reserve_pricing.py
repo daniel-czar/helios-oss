@@ -13,9 +13,9 @@ from helios.constants import USDC_MINT_ADDRESS, WSOL_MINT_ADDRESS
 
 
 class DummyOracle:
-    async def lamports_to_usd(self, lamports: int) -> Decimal:
+    async def get_best_effort_sol_usd(self) -> Decimal:
         # 1 SOL = 100 USD for tests
-        return Decimal(lamports) / Decimal(10**9) * Decimal(100)
+        return Decimal(100)
 
     async def get_sol_usd_price(self) -> Decimal:
         return Decimal(100)

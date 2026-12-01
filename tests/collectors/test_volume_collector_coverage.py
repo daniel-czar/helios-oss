@@ -155,13 +155,13 @@ def _bad_get(*args, **kwargs):
 
 @pytest.mark.asyncio
 async def test_calculate_usd_value_ratio_only_and_sol_input_is_quote():
-    # Ratio-only: reserves disabled or zero; SOL quote with input as quote uses lamports_to_usd
+    # Ratio-only: reserves disabled or zero; SOL quote with input as quote uses the live SOL price
     ws = SimpleNamespace()
     rpc = SimpleNamespace()
     cfg = _collector_config(VOLUME_PRICE_FROM_RESERVES=False)
     price = SimpleNamespace(
         get_sol_usd_price=AsyncMock(return_value=Decimal("100")),
-        lamports_to_usd=AsyncMock(return_value=Decimal("0.5")),
+        get_best_effort_sol_usd=AsyncMock(return_value=Decimal("100")),
     )
     vc = VolumeCollector(ws, rpc, cfg, price)
 
@@ -185,7 +185,7 @@ async def test_calculate_usd_value_ratio_only_and_sol_input_is_quote():
     # ratio 10/2 = 5 → usd = 2*5 = 10
     assert swap_ratio.volume_usd == Decimal("10")
 
-    # SOL quote and input token is quote: use lamports_to_usd directly
+    # SOL quote and input token is quote: lamports x live SOL price
     swap_sol_quote = SimpleNamespace(
         base_mint="BaseMintFake",
         quote_mint=WSOL_MINT_ADDRESS,
@@ -198,7 +198,7 @@ async def test_calculate_usd_value_ratio_only_and_sol_input_is_quote():
         quote_decimals=9,
         pool_coin_after=0,
         pool_pc_after=0,
-        input_amount_raw=12345,
+        input_amount_raw=5_000_000,  # 0.005 SOL
         output_amount_raw=0,
     )
     await vc._calculate_usd_value(swap_sol_quote)
@@ -1374,7 +1374,7 @@ async def test_process_batch_and_flush_persistence_success():
     )
     price = SimpleNamespace(
         get_sol_usd_price=AsyncMock(return_value=Decimal("100")),
-        lamports_to_usd=AsyncMock(return_value=Decimal("0.01")),
+        get_best_effort_sol_usd=AsyncMock(return_value=Decimal("100")),
     )
     pipeline = SimpleNamespace(
         store_volume_windows=MagicMock(),
@@ -1455,7 +1455,7 @@ async def test_flush_persistence_batch_failure_and_chunks_logged():
     cfg = _collector_config(PERSIST_VOLUME_WINDOWS=True, PERSIST_INDIVIDUAL_SWAPS=False)
     price = SimpleNamespace(
         get_sol_usd_price=AsyncMock(return_value=Decimal("100")),
-        lamports_to_usd=AsyncMock(return_value=Decimal("0.01")),
+        get_best_effort_sol_usd=AsyncMock(return_value=Decimal("100")),
     )
 
     # First batch raises, then chunks succeed except one chunk
@@ -1490,7 +1490,7 @@ async def test_parse_swap_transaction_branches_and_calculate_usd_paths():
     cfg = _collector_config(VOLUME_PRICE_FROM_RESERVES=True)
     price = SimpleNamespace(
         get_sol_usd_price=AsyncMock(return_value=Decimal("100")),
-        lamports_to_usd=AsyncMock(return_value=Decimal("0.01")),
+        get_best_effort_sol_usd=AsyncMock(return_value=Decimal("100")),
     )
     vc = VolumeCollector(ws, rpc, cfg, price)
     # Stub parsers
@@ -1577,8 +1577,8 @@ async def test_parse_swap_transaction_branches_and_calculate_usd_paths():
         input_amount_raw=1_000_000_000,
         output_amount_raw=10,  # lamports for SOL leg
     )
-    await vc._calculate_usd_value(swap2)  # base->SOL leg, lamports_to_usd path
-    assert swap2.volume_usd > 0
+    await vc._calculate_usd_value(swap2)  # base->SOL leg, live SOL price path
+    assert swap2.volume_usd == Decimal("0.000001")  # 10 lamports at $100
 
     swap3 = SimpleNamespace(
         base_mint="BaseMintFake",
@@ -1839,7 +1839,7 @@ async def test_queue_filtering_and_get_decimals_fallback():
     cfg = _collector_config()
     price = SimpleNamespace(
         get_sol_usd_price=AsyncMock(return_value=Decimal("100")),
-        lamports_to_usd=AsyncMock(return_value=Decimal("0.01")),
+        get_best_effort_sol_usd=AsyncMock(return_value=Decimal("100")),
     )
     vc = VolumeCollector(ws, rpc, cfg, price)
     # enqueue with missing signature -> ignored

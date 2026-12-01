@@ -3,7 +3,7 @@ id: 1573a11808a84090
 kind: kb
 title: "SOL/USD Price Feed — Fallback Philosophy & System Behavior"
 created: 2025-01-20
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
@@ -103,7 +103,10 @@ Each service responds without special handling:
 
 - **Pipeline service.** Continues collecting all available data, logs the
   degraded state without halting, and keeps a heartbeat showing "alive but
-  degraded". Collection is not decision-making.
+  degraded". Collection is not decision-making. A swap whose USD leg is WSOL
+  is left unpriced (`volume_usd` is `None`, so volume windows leave it out),
+  as backfill does, and the labeller's initial-liquidity check returns no
+  value for WSOL pools.
 - **Prediction service.** A frontier candidate needs a non-null
   `liquidity_usd` in its last `pool_timeseries` row at or before its cutoff.
   For WSOL-quoted pools that value stays `NULL` without the SOL price, so a
@@ -145,9 +148,8 @@ async def get_sol_usd_display() -> Decimal:
     return await get_best_effort_sol_usd() or SOL_USD_FALLBACK_DISPLAY
 ```
 
-The code also uses this constant when `lamports_to_usd` has no price (fee
-USD, live WSOL-leg `volume_usd`, the labeller's initial-liquidity check), for
-Jito tip sizing and for the estimated SELL FX rate.
+The code also uses this constant for fee USD when `lamports_to_usd` has no
+price, for Jito tip sizing and for the estimated SELL FX rate.
 
 ## The canary's role
 

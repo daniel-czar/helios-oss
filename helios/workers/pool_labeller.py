@@ -508,10 +508,18 @@ class PoolLabeller:
             # Check if quote is a direct-USD stablecoin.
             if quote_mint in _LABELLER_DIRECT_USD_MINTS:
                 usd_value = init_pc_ui
+            elif quote_mint != WSOL_MINT_ADDRESS:
+                # Only WSOL converts through the SOL/USD price.
+                return None, {
+                    "error": "unsupported_quote_mint",
+                    "quote_mint": quote_mint,
+                }
             elif self._price_oracle:
-                # Convert via price oracle (e.g., SOL → USD)
-                # init_pc_raw is in lamports if quote is SOL
-                usd_value = await self._price_oracle.lamports_to_usd(init_pc_raw)
+                # Live SOL/USD only; without it the value stays undetermined
+                # (no display fallback).
+                sol_usd = await self._price_oracle.get_best_effort_sol_usd()
+                if sol_usd is not None:
+                    usd_value = init_pc_ui * sol_usd
             else:
                 # No oracle available, cannot determine USD value
                 return None, {"error": "no_price_oracle", "quote_mint": quote_mint}

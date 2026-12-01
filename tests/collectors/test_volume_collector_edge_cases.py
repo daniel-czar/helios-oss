@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from pathlib import Path
 
 from helios.collectors.volume_collector import VolumeCollector
+from helios.config import AppConfig
 from helios.schemas.volume import SwapTransaction, InstructionType, SwapDirection
 from helios.constants import (
     RAYDIUM_V4_PROGRAM_DEFAULT,
@@ -14,6 +15,7 @@ from helios.constants import (
     USDC_MINT_ADDRESS,
     USD1_MINT_ADDRESS,
 )
+from helios.trading.price_oracle import PriceOracle
 
 
 def _make_swap(**overrides):
@@ -57,7 +59,7 @@ def collector():
     )
     oracle = MagicMock()
     oracle.get_sol_usd_price = AsyncMock(return_value=Decimal("100"))
-    oracle.lamports_to_usd = AsyncMock(return_value=Decimal("10"))
+    oracle.get_best_effort_sol_usd = AsyncMock(return_value=Decimal("100"))
 
     c = VolumeCollector(None, None, config, oracle, None)
     return c
@@ -85,7 +87,9 @@ async def test_zero_base_reserve_safe_fallback(collector):
 @pytest.mark.asyncio
 async def test_oracle_failure_wsol(collector):
     """Ensure oracle failure for WSOL quote marks the swap unpriced without crashing."""
-    collector.price_oracle.lamports_to_usd.side_effect = Exception("Oracle Down")
+    collector.price_oracle.get_best_effort_sol_usd.side_effect = Exception(
+        "Oracle Down"
+    )
 
     swap = _make_swap(
         quote_mint=WSOL_MINT_ADDRESS,
@@ -122,7 +126,7 @@ async def test_dual_base_wsol_usdc_uses_stable_quote_without_oracle(collector):
 
     assert swap.volume_usd == Decimal("2.5")
     assert swap.is_valid is True
-    collector.price_oracle.lamports_to_usd.assert_not_awaited()
+    collector.price_oracle.get_best_effort_sol_usd.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -148,7 +152,7 @@ async def test_parse_swap_transaction_prefers_posttokenbalances_reserves():
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     vc.instruction_parser = SimpleNamespace(
@@ -231,7 +235,7 @@ async def test_parse_swap_transaction_prefers_vault_deltas_over_multi_raylog_amo
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     vc.instruction_parser = SimpleNamespace(
@@ -323,7 +327,7 @@ async def test_parse_swap_transaction_returns_none_when_meta_err_set():
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     pool_id = "POOLX"
@@ -359,7 +363,7 @@ async def test_parse_swap_transaction_returns_none_when_one_leg_has_zero_delta()
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     pool_id = "POOLX"
@@ -422,7 +426,7 @@ async def test_parse_swap_transaction_supports_cpi_inner_instructions_real_fixtu
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
     vc._get_decimals = AsyncMock(side_effect=[9, 6])  # type: ignore[method-assign]
 
@@ -520,7 +524,7 @@ async def test_parse_swap_transaction_supports_index_based_inner_instruction_sha
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
     vc._get_decimals = AsyncMock(side_effect=[9, 6])  # type: ignore[method-assign]
 
@@ -587,7 +591,7 @@ async def test_parse_swap_transaction_skips_multi_raylog_when_deltas_missing():
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     vc.instruction_parser = SimpleNamespace(
@@ -644,7 +648,7 @@ async def test_parse_swap_transaction_falls_back_to_ray_log_reserves_when_postto
         VOLUME_RESERVES_FROM_POSTTOKENBALANCES=True,
         VOLUME_BATCH_SIZE=1,
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     vc.instruction_parser = SimpleNamespace(
@@ -703,7 +707,7 @@ async def test_dust_swap_with_missing_reserves_produces_none_price():
         VOLUME_RATIO_PRICE_MIN_USD=Decimal("1"),
         VOLUME_RATIO_PRICE_MIN_SOL=Decimal("0.01"),
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     swap = _make_swap(
@@ -729,7 +733,7 @@ async def test_dust_swap_falls_back_to_reserves_when_available():
         VOLUME_RATIO_PRICE_MIN_USD=Decimal("1"),
         VOLUME_RATIO_PRICE_MIN_SOL=Decimal("0.01"),
     )
-    oracle = MagicMock(lamports_to_usd=AsyncMock(return_value=Decimal("0")))
+    oracle = MagicMock(get_best_effort_sol_usd=AsyncMock(return_value=Decimal("0")))
     vc = VolumeCollector(SimpleNamespace(), SimpleNamespace(), cfg, oracle)
 
     swap = _make_swap(
@@ -746,3 +750,56 @@ async def test_dust_swap_falls_back_to_reserves_when_available():
     await vc._calculate_usd_value(swap)
     assert swap.price_per_token == Decimal("1")
     assert swap.volume_usd == Decimal("0.5")
+
+
+def _pipeline_oracle_without_canary() -> PriceOracle:
+    """Pipeline-style PriceOracle (no committee reader) with no SOL/USD canary."""
+    config = AppConfig()
+    config.SOL_USD_CANARY_TTL_SECONDS = 300
+    config.SOL_USD_FALLBACK_DISPLAY = 200.0
+    # Set explicitly: another test can leave VALIDATION_HARNESS_MODE=true in the env.
+    config.VALIDATION_HARNESS_MODE = False
+    return PriceOracle(config)
+
+
+def _wsol_sell_of_one_sol() -> SwapTransaction:
+    return _make_swap(
+        quote_mint=WSOL_MINT_ADDRESS,
+        base_decimals=6,
+        quote_decimals=9,
+        direction=SwapDirection.BASE_TO_QUOTE,
+        input_amount_raw=1_000_000,
+        output_amount_raw=1_000_000_000,  # 1 SOL to the seller
+        input_amount_ui=Decimal("1"),
+        output_amount_ui=Decimal("1"),
+        pool_coin_after=1_000_000,
+        pool_pc_after=1_000_000_000,
+    )
+
+
+@pytest.mark.asyncio
+async def test_wsol_leg_is_unpriced_without_live_sol_price():
+    """Without a live SOL/USD price a WSOL leg stays unpriced, as in backfill."""
+    oracle = _pipeline_oracle_without_canary()
+    vc = VolumeCollector(None, None, _collector_config(), oracle, None)
+    swap = _wsol_sell_of_one_sol()
+
+    await vc._calculate_usd_value(swap)
+
+    assert swap.volume_usd is None
+    assert swap.is_valid is False
+    assert "base_currency_leg_unpriced" in swap.validation_errors
+
+
+@pytest.mark.asyncio
+async def test_wsol_leg_uses_live_sol_price():
+    """With a fresh canary the WSOL leg is valued at the canary price."""
+    oracle = _pipeline_oracle_without_canary()
+    oracle.update_canary(Decimal("150"), datetime.now(timezone.utc))
+    vc = VolumeCollector(None, None, _collector_config(), oracle, None)
+    swap = _wsol_sell_of_one_sol()
+
+    await vc._calculate_usd_value(swap)
+
+    assert swap.volume_usd == Decimal("150")
+    assert swap.is_valid is True
