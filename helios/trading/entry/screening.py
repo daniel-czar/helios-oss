@@ -132,6 +132,7 @@ class TradeScreener:
                 "has_transfer_hook": result.flags.has_transfer_hook,
                 "no_observed_sells": result.flags.no_observed_sells,
                 "sell_count_30m": result.flags.sell_count_30m,
+                "mint_info_unavailable": result.flags.mint_info_unavailable,
             },
             "provider": "inhouse",
         }

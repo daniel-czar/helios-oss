@@ -6,6 +6,7 @@ that leverages DecimalsCache/MintInfoProvider for contract-level checks
 and swap_transactions for empirical honeypot detection.
 
 Key safety rules:
+- mint account unavailable -> BLOCK trade (always, fail safe)
 - freezeAuthority present -> BLOCK trade
 - Token-2022 with TransferHook -> BLOCK trade
 - mintAuthority present -> WARN only (log, don't block)
@@ -80,6 +81,8 @@ class TokenSafetyFlags:
         has_transfer_hook: True if Token-2022 has TransferHook extension.
         no_observed_sells: True if empirical honeypot detected (many buys, no sells).
         sell_count_30m: Number of sell transactions in last 30 minutes.
+        mint_info_unavailable: True if the mint account could not be read; the
+            contract-level flags above are then unknown and the token is blocked.
     """
 
     has_mint_authority: bool = False
@@ -88,6 +91,7 @@ class TokenSafetyFlags:
     has_transfer_hook: bool = False
     no_observed_sells: bool = False
     sell_count_30m: int = 0
+    mint_info_unavailable: bool = False
 
 
 @dataclass
@@ -187,6 +191,11 @@ class TokenSafetyChecker:
         # Determine overall safety
         reasons: List[str] = []
 
+        # Fail safe: without the mint account no contract check ran, so block
+        # regardless of the per-check toggles.
+        if flags.mint_info_unavailable:
+            reasons.append("mint_info_unavailable")
+
         if flags.has_freeze_authority and self._block_on_freeze_authority:
             reasons.append("freeze_authority_present")
 
@@ -240,15 +249,9 @@ class TokenSafetyChecker:
             _log_best_effort(
                 self.logger, "warning", f"Mint info not in cache: {token_mint}"
             )
-            # Fail safe - assume worst case
-            return TokenSafetyFlags(
-                has_mint_authority=True,
-                has_freeze_authority=True,
-                is_token_2022=False,
-                has_transfer_hook=False,
-                no_observed_sells=False,
-                sell_count_30m=0,
-            )
+            # Fail safe: the authorities are unknown, so report the miss itself;
+            # check_token_safety blocks on it whatever the per-check toggles.
+            return TokenSafetyFlags(mint_info_unavailable=True)
 
         parsed = mint_info.get("parsed", {}).get("info", {})
         program = mint_info.get("owner", "")

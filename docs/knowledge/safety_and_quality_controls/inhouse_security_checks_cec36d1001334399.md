@@ -3,7 +3,7 @@ id: cec36d1001334399
 kind: kb
 title: "In-House Token Security Checks — Solana-Native Detection Architecture"
 created: 2025-12-10
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: safety_and_quality_controls
 doc_role: concept
@@ -134,6 +134,7 @@ enabled and out of dry run.
 | Token-2022 TransferHook | Mint account program and `extensions` array | Block the trade if Token-2022 and the TransferHook extension is present |
 | Mint authority | Mint account `mintAuthority` field | Log a warning; do not block |
 | Empirical honeypot | `swap_transactions` table (direction column: 1=sell, 2=buy) | Block the trade if 10+ buys and 0 sells in 30 min |
+| Mint account unavailable | The mint-account fetch fails or finds no account | Block the trade (`mint_info_unavailable`), whatever the block toggles (see Pitfalls) |
 
 In the trading worker the mint-account fields come from `MintInfoProvider`,
 which fetches the mint account over RPC (jsonParsed) on first use and caches
@@ -276,7 +277,7 @@ nothing per call.
 | :-- | :-- | :-- |
 | Clean token, at T+15m when the Frontier model signals BUY | `freezeAuthority` null, `mintAuthority` null, program `TokenkegQ...` (standard SPL); 47 sells and 89 buys in the last 30 min | `safe=True`; the trade proceeds |
 | Freeze authority (token `SKETCHY`) | `freezeAuthority` set | `safe=False`, `block_reasons=["freeze_authority_present"]`; the trade is skipped |
-| Token-2022 with TransferHook | Token-2022 program; extensions `[{"extension": "transferHook", "hookProgramId": "..."}]` | `safe=False`, `block_reasons=["token2022_transfer_hook"]`; the trade is skipped |
+| Token-2022 with TransferHook | Token-2022 program; extensions `[{"extension": "transferHook", "state": {"authority": "...", "programId": "..."}}]` | `safe=False`, `block_reasons=["token2022_transfer_hook"]`; the trade is skipped |
 | Token-2022 for metadata only | Token-2022 program; extensions `[{"extension": "metadataPointer", ...}]`; 23 sells, 41 buys | `safe=True`; Token-2022 alone does not block |
 | Empirical honeypot (pool `MNO345`) | Clean contract; 0 sells and 47 buys in the last 30 min | `safe=False`, `block_reasons=["empirical_honeypot_no_sells"]`; the trade is skipped |
 | Mint authority (pool `PQR678`) | `mintAuthority` set, otherwise clean; 12 sells, 28 buys | `safe=True`; the trade proceeds with a logged warning |
@@ -294,24 +295,26 @@ INFO - Token PQR678 has mint authority (warning only)
 
 - **Mint-info dependency.** The contract check needs the mint account.
   `MintInfoProvider` fetches it over RPC on a cache miss. If the fetch fails
-  or the account is not found, the check fails safe: it treats the mint as
-  having freeze authority, which blocks the trade with
-  `freeze_authority_present` while `BLOCK_ON_FREEZE_AUTHORITY=true`. These
-  misses are logged as warnings; monitor their frequency.
-- **Token-2022 extension formats.** Depending on RPC provider and encoding,
-  extensions arrive in one of two formats:
+  or the account is not found, the check fails safe: it sets
+  `mint_info_unavailable` and blocks the trade with `mint_info_unavailable`
+  whatever `BLOCK_ON_FREEZE_AUTHORITY` and `BLOCK_ON_TRANSFER_HOOK` say. The
+  authority and extension flags stay false, because they were not observed.
+  These misses are logged as warnings; monitor their frequency.
+- **Token-2022 extension format.** `MintInfoProvider` reads the mint with
+  `jsonParsed` encoding. The validator's account decoder serialises every
+  extension as an object tagged by `extension`, with its fields under
+  `state` (Agave `UiExtension`: serde `tag = "extension"`,
+  `content = "state"`):
 
   ```python
-  # Format A: List of dicts with "extension" key
-  extensions = [{"extension": "transferHook", "hookProgramId": "..."}]
-
-  # Format B: List of extension names (less common)
-  extensions = ["transferHook", "metadataPointer"]
+  extensions = [
+      {"extension": "transferHook", "state": {"authority": "...", "programId": "..."}},
+      {"extension": "nonTransferable"},  # extensions without fields carry no "state"
+  ]
   ```
 
-  The check recognizes only format A, as in the logic above. A list of names
-  (format B) would not be flagged; only the empirical check could then catch
-  the hook.
+  The check matches `ext.get("extension") == "transferHook"` on these
+  objects, as in the logic above.
 - **Empirical check timing.** Too early, a pool may not have enough activity
   to show an imbalance; too late, the damage is done if Helios has already
   traded. The window is calibrated to the trading strategy: the Frontier
@@ -380,4 +383,5 @@ helios/security/
 - Mint account layout, validated empirically in
   `token_schema_discovery_report.md`: fields `mintAuthority`,
   `freezeAuthority`, `supply`, `decimals`, `isInitialized`. Token-2022
-  extensions include `transferHook`, `transferFee`, `metadataPointer`.
+  mint extension tags include `transferHook`, `transferFeeConfig`,
+  `metadataPointer`.
