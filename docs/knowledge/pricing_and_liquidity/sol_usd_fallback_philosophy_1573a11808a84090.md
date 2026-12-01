@@ -104,9 +104,10 @@ Each service responds without special handling:
 - **Pipeline service.** Continues collecting all available data, logs the
   degraded state without halting, and keeps a heartbeat showing "alive but
   degraded". Collection is not decision-making. A swap whose USD leg is WSOL
-  is left unpriced (`volume_usd` is `None`, so volume windows leave it out),
-  as backfill does, and the labeller's initial-liquidity check returns no
-  value for WSOL pools.
+  is left unpriced, as backfill does: `volume_usd` is `None`, so volume
+  windows leave it out, and the pool's live snapshots carry zero 15 s
+  volume. The labeller's initial-liquidity check returns no value for WSOL
+  pools.
 - **Prediction service.** A frontier candidate needs a non-null
   `liquidity_usd` in its last `pool_timeseries` row at or before its cutoff.
   For WSOL-quoted pools that value stays `NULL` without the SOL price, so a

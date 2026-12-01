@@ -149,8 +149,12 @@ row via `_to_timeseries_row`. Non-critical: a snapshot error increments
 
 ### PersistenceStage (`stages/persistence_stage.py`)
 
-Enriches snapshots with Volume (15s and 24h) and Unique Trader stats,
-taking the max for `tx_count_15s`. Persists rows via the DAL
+Enriches snapshots with Volume (15s and 24h) and Unique Trader stats. The
+15s volume is written only when the volume calculator's current window is
+the cycle's window (`window_15s_anchor(ctx.slot_time)`, as in
+`MLGridStage`), and `tx_count_15s` then takes the max of the counter and
+the calculator's swap count. Otherwise the 15s volume fields are 0 and
+`tx_count_15s` keeps the counter's value. Persists rows via the DAL
 `store_pool_timeseries_batch` with `WriteContext(source=RPC_LIVE)`, a bulk
 insert with idempotent constraints. Honours `DRYRUN_PIPELINE` (log-only, no
 DB writes). After success, schedules the flush for the Volume and

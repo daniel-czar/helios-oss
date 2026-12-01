@@ -219,7 +219,13 @@ leg semantics as the per-swap aggregation.
 
    A swap with no leg, a WSOL leg without a live SOL/USD price, or pricing
    that raises an exception is marked unpriced: it gets `volume_usd = None`
-   and `is_valid = False`, and `VolumeCalculator.process_swap` skips it.
+   and `is_valid = False`. `VolumeCollector._process_batch` drops it before
+   `VolumeCalculator.process_swap`, which also skips any swap without
+   `volume_usd`. An unpriced swap therefore does not advance the pool's 15 s
+   volume window. `PersistenceStage` writes zero 15 s volume to
+   `pool_timeseries` when the calculator's window is not the cycle's window,
+   so during a SOL/USD outage the snapshots of a WSOL-quoted pool carry zero
+   15 s volume.
 
 For any pool that passes the filter and uses the same decoded swap data,
 backfill and live choose the same leg and amount through

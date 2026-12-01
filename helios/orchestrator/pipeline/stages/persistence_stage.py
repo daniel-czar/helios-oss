@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Coroutine
+from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Optional, cast
 
 from helios.config import AppConfig
@@ -23,9 +25,28 @@ from helios.orchestrator.pipeline.interfaces import (
     RecoverableStageError,
 )
 from helios.monitoring.metrics_base import CounterMetricProtocol, init_metrics
+from helios.utils.time_windows import window_15s_anchor
 
 
 logger = logging.getLogger(__name__)
+
+
+def _is_cycle_window(vol_window_start: object, cycle_window_start: datetime) -> bool:
+    """Return True when the volume window is the cycle's 15 s window.
+
+    The volume calculator's current window rotates only when a priced swap
+    arrives, so for an idle pool, or while WSOL swaps are left unpriced, it
+    stays at an older window; for a busy pool it can already be the next
+    window. A naive start is read as UTC.
+    """
+    if not isinstance(vol_window_start, datetime):
+        return False
+    if (
+        vol_window_start.tzinfo is None
+        or vol_window_start.tzinfo.utcoffset(vol_window_start) is None
+    ):
+        vol_window_start = vol_window_start.replace(tzinfo=timezone.utc)
+    return vol_window_start == cycle_window_start
 
 
 class PersistenceStage(Stage):
@@ -153,6 +174,9 @@ class PersistenceStage(Stage):
         if not snapshots:
             return ctx
 
+        # The cycle's 15 s window, anchored the same way as MLGridStage.
+        cycle_window_start = window_15s_anchor(ctx.slot_time)
+
         # 1) Enrichment from side collectors (mutates snapshot dicts created this cycle)
         for s in snapshots:
             pool_id = s.get("pool_address")
@@ -162,15 +186,24 @@ class PersistenceStage(Stage):
             if self._volume is not None:
                 try:
                     vols = self._volume.get_pool_volumes(pool_id)
-                    s["volume_15s_usd"] = vols.get("volume_15s_usd", 0)
-                    s["buy_volume_15s_usd"] = vols.get("buy_volume_usd", 0)
-                    s["sell_volume_15s_usd"] = vols.get("sell_volume_usd", 0)
+                    if _is_cycle_window(vols.get("window_start"), cycle_window_start):
+                        s["volume_15s_usd"] = vols.get("volume_15s_usd", 0)
+                        s["buy_volume_15s_usd"] = vols.get("buy_volume_usd", 0)
+                        s["sell_volume_15s_usd"] = vols.get("sell_volume_usd", 0)
+                        s["tx_count_15s"] = max(
+                            int(s.get("tx_count_15s") or 0),
+                            int(vols.get("swap_count_15s") or 0),
+                        )
+                    else:
+                        # The calculator holds an older window (no priced swap
+                        # since) or has already rotated past the cycle's window:
+                        # zero 15 s volume; tx_count_15s keeps the counter's value.
+                        s["volume_15s_usd"] = Decimal(0)
+                        s["buy_volume_15s_usd"] = Decimal(0)
+                        s["sell_volume_15s_usd"] = Decimal(0)
+                    # Trailing 24 h totals, not per-window values.
                     s["volume_24h"] = vols.get("volume_24h_usd", 0)
                     s["transaction_count_24h"] = vols.get("swap_count_24h", 0)
-                    s["tx_count_15s"] = max(
-                        int(s.get("tx_count_15s") or 0),
-                        int(vols.get("swap_count_15s") or 0),
-                    )
                 except Exception:
                     pass
 

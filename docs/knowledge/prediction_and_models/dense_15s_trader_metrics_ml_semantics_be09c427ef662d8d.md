@@ -4,7 +4,7 @@ alias: "safe evolve antique tell glare shoot"
 kind: kb
 title: "Dense 15s Trader Metrics and ML Retraining Semantics"
 created: 2026-05-01
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: prediction_and_models
 doc_role: concept
@@ -221,9 +221,12 @@ differently from `unique_traders_15s`:
   `pool_timeseries.unique_traders_15s` if the dense frame mixes sources. Do
   not diagnose this as a PumpSwap AMM quirk until you have checked
   `volume_windows_15s.unique_traders`.
-- `pool_timeseries.volume_15s_usd` can match `volume_windows_15s.volume_usd`
-  in some rows and not in others, because snapshot timing and window
-  rotation interact.
+- `pool_timeseries.volume_15s_usd` is the volume calculator's current
+  window when that window is the cycle's window (`slot_time` floored to
+  15 s), and 0 otherwise: for an idle pool, for a window whose swaps were
+  all unpriced, and for a busy pool whose calculator had already rotated
+  into the next window. It can therefore match
+  `volume_windows_15s.volume_usd` in some rows and be 0 in others.
 - `swap_transactions` is the most raw reconstructable surface when
   populated, but persistence gates mean it may not exist for every live
   pool or window.
