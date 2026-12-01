@@ -118,8 +118,8 @@ Each service responds without special handling:
   `NULL`. USDC- and USD1-quoted entries continue under the default
   `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled` and the default
   `ENABLE_SOL_INPUT=true`, every BUY is rejected
-  (`capital_snapshot_unavailable`). No component sets
-  `trading:paused` on a missing price. The worker still blocks new entries
+  (`capital_snapshot_unavailable`). No component writes `trading:paused`:
+  the global pause is a manual operator key. The worker blocks new entries
   while that key holds `"paused": true`, and treats a read or parse error as
   paused. Existing positions are held: price-based exits on WSOL-quoted
   positions wait for a price, and the max-hold-time exit still fires. When
@@ -171,8 +171,8 @@ price plays three roles:
 
 External SOL/USD prices from CoinGecko (or a similar vendor) serve only
 offline/backfill tooling; `get_best_effort_sol_usd()` no longer uses them on
-the live trading path. The historical divergence
-guard against CoinGecko is currently neutralised. The canary's job is to
+the live trading path, and no divergence guard compares the canary with
+them. The canary's job is to
 provide a venue-aligned on-chain SOL/USD price and to signal uncertainty
 clearly by returning `None` instead of degrading to stale or vendor-only
 data.

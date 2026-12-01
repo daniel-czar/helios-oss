@@ -859,32 +859,22 @@ class AppConfig:
         # Master feature toggles
         # - ENABLE_SOL_USD_CANARY: compute and maintain an in-memory SOL/USD canary
         #   price derived from the configured reference pool (Raydium SOL/USDC).
-        # - ENABLE_SOL_USD_CANARY_GUARD: enable divergence guard that may pause
-        #   new trading entries when external vs canary price diverges beyond
-        #   thresholds for a sustained period (dry-run controlled below).
         # - ENABLE_CANARY_TIMESERIES: persist external/canary snapshots to the
         #   reference_prices table (1-minute buckets) for audit/ops.
-        # - ENABLE_CANARY_ALERTS: send Telegram notifications on guard enter/exit
-        #   and major events; always non-blocking and best-effort.
         self.ENABLE_SOL_USD_CANARY = self._get_bool_env_value(
             "ENABLE_SOL_USD_CANARY", True
-        )
-        self.ENABLE_SOL_USD_CANARY_GUARD = self._get_bool_env_value(
-            "ENABLE_SOL_USD_CANARY_GUARD", True
         )
         self.ENABLE_CANARY_TIMESERIES = self._get_bool_env_value(
             "ENABLE_CANARY_TIMESERIES", True
         )
-        self.ENABLE_CANARY_ALERTS = self._get_bool_env_value(
-            "ENABLE_CANARY_ALERTS", True
-        )
 
         # Timing configuration
         # - SOL_USD_CANARY_TTL_SECONDS: max age to treat canary price as fresh
-        # - REFPRICE_SNAPSHOT_INTERVAL_SECONDS: ops loop cadence (in seconds)
-        #   for persisting last-values, timeseries snapshots, and guard checks.
-        #   Default 60s provides 1-minute monitoring while keeping below
-        #   CoinGecko free tier limits (external fetches remain cached by TTL).
+        # - REFPRICE_SNAPSHOT_INTERVAL_SECONDS: ops loop cadence (in seconds).
+        #   Each cycle writes the oracle (canary) price, timestamp, confidence
+        #   and pools used to pipeline_state, sets helios_sol_usd_divergence_pct
+        #   to 0, and counts cycles without a price in
+        #   helios_sol_usd_unavailable_total. The loop fetches no external price.
         self.SOL_USD_CANARY_TTL_SECONDS = self._get_int_env_value(
             "SOL_USD_CANARY_TTL_SECONDS", 300
         )
@@ -910,38 +900,6 @@ class AppConfig:
         self.MAX_ORACLE_POOL_DEVIATION = self._get_float_env_value(
             "MAX_ORACLE_POOL_DEVIATION", 0.04
         )  # was 0.02
-
-        # Canary guard thresholds (with hysteresis) and sustain times (seconds)
-        # - STOP triggers when divergence >= CANARY_STOP_DIFF_PCT sustained for
-        #   CANARY_STOP_SUSTAIN_SECONDS.
-        # - CLEAR triggers when divergence < CANARY_CLEAR_DIFF_PCT sustained for
-        #   CANARY_CLEAR_SUSTAIN_SECONDS (only if CANARY_GUARD_AUTO_CLEAR enabled).
-        # NOTE: PCT values expressed as decimal fractions (0.05 = 5%).
-        self.CANARY_STOP_DIFF_PCT = self._get_float_env_value(
-            "CANARY_STOP_DIFF_PCT", 0.05
-        )
-        self.CANARY_CLEAR_DIFF_PCT = self._get_float_env_value(
-            "CANARY_CLEAR_DIFF_PCT", 0.02
-        )
-        self.CANARY_STOP_SUSTAIN_SECONDS = self._get_int_env_value(
-            "CANARY_STOP_SUSTAIN_SECONDS", 180
-        )
-        self.CANARY_CLEAR_SUSTAIN_SECONDS = self._get_int_env_value(
-            "CANARY_CLEAR_SUSTAIN_SECONDS", 120
-        )
-        self.CANARY_GUARD_AUTO_CLEAR = self._get_bool_env_value(
-            "CANARY_GUARD_AUTO_CLEAR", True
-        )
-
-        # Deployment controls
-        # - Start in shadow mode (dry-run) to validate thresholds before enforcing
-        # - Optional logging/metrics for analysis during shadow period
-        self.CANARY_GUARD_DRY_RUN = self._get_bool_env_value(
-            "CANARY_GUARD_DRY_RUN", True
-        )
-        self.CANARY_GUARD_LOG_METRICS = self._get_bool_env_value(
-            "CANARY_GUARD_LOG_METRICS", True
-        )
 
         # Display-only fallback (NEVER used for trading decisions). When external
         # and canary prices are both unavailable, UI/logs may use this constant

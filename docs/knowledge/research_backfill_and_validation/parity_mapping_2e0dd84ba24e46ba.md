@@ -3,7 +3,7 @@ id: 2e0dd84ba24e46ba
 kind: kb
 title: "Parity Mapping — Monolith to Pipeline"
 created: 2025-11-25
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: research_backfill_and_validation
 doc_role: reference
@@ -65,7 +65,7 @@ in @doc[7a386f83b9354995].
 | **Background tasks** | | |
 | `_run_lifecycle_processor` | `RpcPipelineOrchestrator._run_lifecycle_processor` | **Retained.** |
 | `_execute_lifecycle_once` | `RpcPipelineOrchestrator._run_lifecycle_once` | **Renamed.** |
-| `_run_ops_guard_loop` | `RpcPipelineOrchestrator._run_ops_guard_loop` | **Retained.** No changes to the canary guard. |
+| `_run_ops_guard_loop` | `RpcPipelineOrchestrator._run_ops_guard_loop` | **Retained.** Persists the SOL/USD oracle state; the divergence guard it once ran was later removed. |
 
 ## Metrics
 

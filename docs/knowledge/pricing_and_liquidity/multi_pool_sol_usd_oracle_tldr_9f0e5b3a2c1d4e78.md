@@ -4,7 +4,7 @@ alias: "chronic foil believe tunnel acoustic invite"
 kind: kb
 title: "Multi-Pool On-Chain SOL/USD Oracle — TL;DR"
 created: 2025-12-12
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: reference
@@ -17,7 +17,7 @@ code_paths:
 links:
   - rel: see_also
     id: 4d7a9f2c6e3b1580
-    note: "KB: Central SOL/USD Price Feed with Canary Guard"
+    note: "KB: Central SOL/USD Price Feed"
   - rel: see_also
     id: 1573a11808a84090
     note: "KB: SOL/USD Price Feed – Fallback Philosophy & System Behavior"

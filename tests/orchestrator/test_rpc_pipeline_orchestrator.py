@@ -7,7 +7,6 @@ helper utilities. All external I/O is mocked.
 from __future__ import annotations
 
 import asyncio
-import json
 import sys
 import types
 from datetime import datetime, timezone
@@ -81,14 +80,8 @@ def _mk_orchestrator_minimal(
     orch._reaper_task = None
     orch._ops_guard_task = None
 
-    orch._breach_start_time = None
-    orch._recovery_start_time = None
-    orch._guard_active = False
-
     orch._g_divergence = None
     orch._c_unavailable = None
-    orch._c_guard_would = None
-    orch._g_guard_active = None
 
     orch._price_oracle = None
 
@@ -1133,10 +1126,8 @@ class TestLifecycleAndGuards:
         assert sleeps == [5]
 
     @pytest.mark.asyncio
-    async def test_ops_guard_loop_persists_oracle_state_and_resets_guard(
-        self, monkeypatch
-    ) -> None:
-        """With canary info, ops guard persists state and resets guard metrics/state."""
+    async def test_ops_guard_loop_persists_oracle_state(self, monkeypatch) -> None:
+        """With canary info, the ops loop persists oracle state and zeroes divergence."""
         orch = _mk_orchestrator_minimal(
             config=SimpleNamespace(REFPRICE_SNAPSHOT_INTERVAL_SECONDS=60)
         )
@@ -1154,7 +1145,6 @@ class TestLifecycleAndGuards:
         orch.pipeline.set_pipeline_state_value = MagicMock()
         orch._g_divergence = MagicMock()
         orch._c_unavailable = MagicMock()
-        orch._g_guard_active = MagicMock()
 
         async def _fake_to_thread(fn, *args, **kwargs):
             fn(*args, **kwargs)
@@ -1178,11 +1168,9 @@ class TestLifecycleAndGuards:
         assert "sol_usd_oracle_timestamp" in keys
         assert "sol_usd_oracle_confidence" in keys
         assert "sol_usd_oracle_pools_used" in keys
+        assert "trading:paused" not in keys
         orch._g_divergence.set.assert_called_with(0.0)
-        orch._g_guard_active.set.assert_called_with(0)
-        assert orch._breach_start_time is None
-        assert orch._recovery_start_time is None
-        assert orch._guard_active is False
+        orch._c_unavailable.inc.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_ops_guard_loop_no_price_increments_unavailable(
@@ -1199,7 +1187,6 @@ class TestLifecycleAndGuards:
 
         orch._c_unavailable = MagicMock()
         orch._g_divergence = MagicMock()
-        orch._g_guard_active = MagicMock()
 
         async def _fake_sleep(_delay: float) -> None:
             orch._running = False
@@ -1210,8 +1197,6 @@ class TestLifecycleAndGuards:
 
         orch._c_unavailable.inc.assert_called_once_with()
         orch._g_divergence.set.assert_called_with(0.0)
-        orch._g_guard_active.set.assert_called_with(0)
-        assert orch._guard_active is False
 
     @pytest.mark.asyncio
     async def test_ops_guard_loop_metric_failure_is_best_effort(
@@ -1228,7 +1213,6 @@ class TestLifecycleAndGuards:
         orch._c_unavailable = MagicMock()
         orch._c_unavailable.inc.side_effect = RuntimeError("metric down")
         orch._g_divergence = MagicMock()
-        orch._g_guard_active = MagicMock()
 
         monkeypatch.setattr(mod.time, "time", lambda: 100.0)
 
@@ -1243,8 +1227,7 @@ class TestLifecycleAndGuards:
         await orch._run_ops_guard_loop()
 
         assert sleeps == [60.0]
-        orch._g_guard_active.set.assert_called_with(0)
-        assert orch._guard_active is False
+        orch._g_divergence.set.assert_called_with(0.0)
 
     @pytest.mark.asyncio
     async def test_ops_guard_loop_exception_sleeps_5s(self, monkeypatch) -> None:
@@ -1294,55 +1277,6 @@ class TestLifecycleAndGuards:
 
         await orch._run_ops_guard_loop()
         assert sleeps == [5]
-
-    @pytest.mark.asyncio
-    async def test_set_pause_state_persists_payload_and_updates_gauge(
-        self, monkeypatch
-    ) -> None:
-        """_set_pause_state stores JSON payload and updates guard gauge."""
-        orch = _mk_orchestrator_minimal()
-        orch.pipeline.set_pipeline_state_value = MagicMock()
-        orch._g_guard_active = MagicMock()
-
-        async def _fake_to_thread(fn, *args, **kwargs):
-            fn(*args, **kwargs)
-
-        monkeypatch.setattr(asyncio, "to_thread", _fake_to_thread)
-
-        now = datetime.now(timezone.utc)
-        await orch._set_pause_state(True, 0.1234, now)
-
-        orch.pipeline.set_pipeline_state_value.assert_called_once()
-        key = orch.pipeline.set_pipeline_state_value.call_args.args[0]
-        payload_json = orch.pipeline.set_pipeline_state_value.call_args.args[1]
-        ts = orch.pipeline.set_pipeline_state_value.call_args.args[2]
-        assert key == "trading:paused"
-        assert ts == now
-        payload = json.loads(payload_json)
-        assert payload["paused"] is True
-        assert payload["reason"] == "sol_usd_divergence"
-        assert "Diff" in payload["details"]
-        orch._g_guard_active.set.assert_called_with(1)
-
-    @pytest.mark.asyncio
-    async def test_set_pause_state_metric_failure_is_best_effort(
-        self, monkeypatch
-    ) -> None:
-        """Pause-state gauge failures do not undo persisted pause state."""
-        orch = _mk_orchestrator_minimal()
-        orch.pipeline.set_pipeline_state_value = MagicMock()
-        orch._g_guard_active = MagicMock()
-        orch._g_guard_active.set.side_effect = RuntimeError("metric down")
-
-        async def _fake_to_thread(fn, *args, **kwargs):
-            fn(*args, **kwargs)
-
-        monkeypatch.setattr(asyncio, "to_thread", _fake_to_thread)
-
-        now = datetime.now(timezone.utc)
-        await orch._set_pause_state(True, 0.1234, now)
-
-        orch.pipeline.set_pipeline_state_value.assert_called_once()
 
 
 class TestInitBehavior:
@@ -2229,8 +2163,6 @@ class TestInitBehavior:
         orch = mod.RpcPipelineOrchestrator(cfg, pipeline, core, reaper_dal)
         assert orch._g_divergence is not None
         assert orch._c_unavailable is not None
-        assert orch._c_guard_would is not None
-        assert orch._g_guard_active is not None
 
     def test_init_metrics_disabled_bootstrap_keeps_rpc_metrics_unexported(
         self, monkeypatch
@@ -2309,8 +2241,6 @@ class TestInitBehavior:
         orch = mod.RpcPipelineOrchestrator(cfg, pipeline, core, reaper_dal)
         orch._g_divergence.set(0.0)
         orch._c_unavailable.inc()
-        orch._c_guard_would.inc()
-        orch._g_guard_active.set(1.0)
 
         assert init_calls[:3] == [
             ("rpc", False),
@@ -2320,8 +2250,6 @@ class TestInitBehavior:
         assert ("rpc", None) in init_calls[3:]
         assert orch._g_divergence is not None
         assert orch._c_unavailable is not None
-        assert orch._c_guard_would is not None
-        assert orch._g_guard_active is not None
         assert generate_latest(registry).decode() == ""
 
         _reset_metrics_base_state()

@@ -473,16 +473,9 @@ class RpcPipelineOrchestrator:
         self._lifecycle_task: Optional[asyncio.Task[None]] = None
         self._ops_guard_task: Optional[asyncio.Task[None]] = None
 
-        # Ops guard state
-        self._breach_start_time: Optional[float] = None
-        self._recovery_start_time: Optional[float] = None
-        self._guard_active: bool = False
-
         # Ops metrics (best-effort)
         self._g_divergence: GaugeMetricProtocol | None
         self._c_unavailable: CounterMetricProtocol | None
-        self._c_guard_would: CounterMetricProtocol | None
-        self._g_guard_active: GaugeMetricProtocol | None
         try:
             fac = init_metrics("rpc")
             self._g_divergence = fac.mk_gauge(
@@ -491,17 +484,9 @@ class RpcPipelineOrchestrator:
             self._c_unavailable = fac.mk_counter(
                 "helios_sol_usd_unavailable_total", "Price unavailable"
             )
-            self._c_guard_would = fac.mk_counter(
-                "helios_canary_guard_would_trigger_total", "Dry run trigger"
-            )
-            self._g_guard_active = fac.mk_gauge(
-                "helios_canary_guard_active", "Guard active"
-            )
         except Exception:
             self._g_divergence = None
             self._c_unavailable = None
-            self._c_guard_would = None
-            self._g_guard_active = None
 
         # Pipeline (lazy)
         self._pipeline: Optional[CyclePipeline] = None
@@ -1042,7 +1027,7 @@ class RpcPipelineOrchestrator:
             await asyncio.sleep(interval)
 
     async def _run_ops_guard_loop(self) -> None:
-        """Background ops loop for SOL/USD oracle state persistence and guard."""
+        """Background ops loop that persists SOL/USD oracle state to pipeline_state."""
         interval = int(getattr(self.config, "REFPRICE_SNAPSHOT_INTERVAL_SECONDS", 60))
         while self._running:
             start_time = time.time()
@@ -1122,53 +1107,8 @@ class RpcPipelineOrchestrator:
                             _reset_divergence,
                         )
 
-                # With the multi-pool oracle as the sole source of truth, the
-                # divergence-based pause guard becomes a no-op. Ensure guard
-                # state/metrics are reset.
-                self._breach_start_time = None
-                self._recovery_start_time = None
-                guard_active_metric = self._g_guard_active
-                if guard_active_metric is not None:
-                    metric = guard_active_metric
-
-                    def _reset_guard_active() -> None:
-                        metric.set(0)
-
-                    _record_metric_best_effort(
-                        "ops_guard active_reset",
-                        _reset_guard_active,
-                    )
-                self._guard_active = False
-
                 elapsed = time.time() - start_time
                 await asyncio.sleep(max(0.0, interval - elapsed))
             except Exception as e:
                 _log_best_effort(logger.error, f"Ops guard loop error: {e}")
                 await asyncio.sleep(5)
-
-    async def _set_pause_state(self, paused: bool, diff: float, now: datetime) -> None:
-        import json
-
-        payload = {
-            "paused": paused,
-            "reason": "sol_usd_divergence",
-            "set_at": now.isoformat(),
-            "details": f"Diff {diff:.2%}",
-        }
-        await asyncio.to_thread(
-            self.pipeline.set_pipeline_state_value,
-            "trading:paused",
-            json.dumps(payload),
-            now,
-        )
-        guard_active_metric = self._g_guard_active
-        if guard_active_metric is not None:
-            metric = guard_active_metric
-
-            def _set_guard_active() -> None:
-                metric.set(1 if paused else 0)
-
-            _record_metric_best_effort(
-                "pause_state active",
-                _set_guard_active,
-            )

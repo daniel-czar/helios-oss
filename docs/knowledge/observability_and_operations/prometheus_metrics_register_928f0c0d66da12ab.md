@@ -4,7 +4,7 @@ alias: "myth journey addict soap patrol few"
 kind: kb
 title: "Prometheus Metrics Register and Gap Snapshot"
 created: 2026-04-28
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: observability_and_operations
 doc_role: reference
@@ -167,7 +167,7 @@ touched. Exposure is `live scrape` unless the notes say otherwise.
 | Token-age metrics | Counters/gauge/histogram | classification/source/decision labels | Yes | Mostly | OK | `helios/monitoring/metrics_token_age.py` (`token_age_verification_duration` and siblings) | Good coverage for verification, classification, cap hits, blocktime source, decisions, gating state and risk-diff counts. Cached/TTL short-circuits are not fully represented. |
 | SOL/USD oracle metrics | Gauges/counters | confidence/pool/reason labels | Yes | Mostly | OK | `helios/monitoring/metrics_oracle.py` (`sol_usd_oracle_price` and siblings) | Price/timestamp are the "last accepted result"; operators must use timestamp age to detect staleness. |
 | Volume collector pricing/reserve-source metrics | Counters | component/status/source/vault-source labels | Yes | Mostly | OK | `helios/collectors/volume_collector.py` (`VolumeCollector.__init__`) | Live scrape when the side collector is enabled. Pricing decision/volume counters and reserve-source counters under the RPC namespace; component/status/source enums are meant to keep label sets bounded. |
-| Legacy canary guard metrics | Gauges/counters | none | Partial | Partial | OK | `helios/orchestrator/rpc_pipeline_orchestrator.py` (`RpcPipelineOrchestrator.__init__`) | Divergence, unavailable, guard-would-trigger and active state. `helios_canary_guard_would_trigger_total` is created but never incremented. |
+| `helios_sol_usd_divergence_pct`, `helios_sol_usd_unavailable_total` | Gauge/counter | none | Yes | Partial | OK | `helios/orchestrator/rpc_pipeline_orchestrator.py` (`RpcPipelineOrchestrator.__init__`, `RpcPipelineOrchestrator._run_ops_guard_loop`) | Ops-loop metrics. The counter counts loop cycles without a fresh canary. The divergence gauge is always 0: there is no external price to compare with. |
 | `helios.orchestrator.metrics.RPCMetrics` helper | Counters/gauges/histogram | reason/status labels | Partial | Mostly | OK | `helios/orchestrator/metrics.py` (`RPCMetrics`, `init_rpc_metrics`); `rg init_rpc_metrics` | Test/helper only: nothing outside `tests/orchestrator/` imports it. Pipeline stages create the equivalent names. |
 
 RPC and provider gaps:

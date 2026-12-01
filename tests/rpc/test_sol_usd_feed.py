@@ -19,16 +19,8 @@ def mock_config():
     # Defaults for SOL/USD feed
     conf.SOL_USD_CANARY_TTL_SECONDS = 300
     conf.REFPRICE_SNAPSHOT_INTERVAL_SECONDS = 1
-    conf.CANARY_STOP_DIFF_PCT = 0.05
-    conf.CANARY_CLEAR_DIFF_PCT = 0.02
-    conf.CANARY_STOP_SUSTAIN_SECONDS = 3  # keep small for tests
-    conf.CANARY_CLEAR_SUSTAIN_SECONDS = 2
-    conf.CANARY_GUARD_AUTO_CLEAR = True
-    conf.CANARY_GUARD_DRY_RUN = True  # override per-test when needed
     conf.ENABLE_SOL_USD_CANARY = True
     conf.ENABLE_CANARY_TIMESERIES = True
-    conf.ENABLE_SOL_USD_CANARY_GUARD = True
-    conf.ENABLE_CANARY_ALERTS = False
     conf.COINGECKO_API_BASE_URL = "https://mock"
     conf.COINGECKO_CB_FAILURES = 3
     conf.COINGECKO_CB_RECOVERY_SECONDS = 5

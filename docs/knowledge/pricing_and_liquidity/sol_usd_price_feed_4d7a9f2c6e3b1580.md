@@ -1,15 +1,15 @@
 ---
 id: 4d7a9f2c6e3b1580
 kind: kb
-title: "Central SOL/USD Price Feed with Canary Guard"
+title: "Central SOL/USD Price Feed"
 created: 2025-01-20
 updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
 canon_status: current
-summary: "Multi-protocol on-chain SOL/USD oracle (Raydium/Meteora/Orca committee) with venue-aligned pricing, divergence guard, and circuit breaker."
-tags: [pricing, oracle, sol, canary, divergence]
+summary: "Multi-protocol on-chain SOL/USD oracle (Raydium/Meteora/Orca committee) with venue-aligned pricing, the ops loop that records its state, and the manual trading pause."
+tags: [pricing, oracle, sol, canary]
 projects: [project_helios]
 code_paths:
   - helios/pricing/
@@ -21,9 +21,9 @@ anchors:
   - id: 4d7a9f2c6e3b1580-ARCH
     key: architecture
     heading: "Architecture"
-  - id: 4d7a9f2c6e3b1580-GUARD
-    key: guard-logic
-    heading: "Divergence guard"
+  - id: 4d7a9f2c6e3b1580-PAUSE
+    key: trading-pause
+    heading: "Trading pause"
 ---
 
 # Central SOL/USD price feed
@@ -38,13 +38,12 @@ committee pools' latest `pool_timeseries` rows.
 
 External vendor prices (CoinGecko or a similar source) are not part of the
 live decision path, and `get_best_effort_sol_usd()` does not consult them.
-They remain only for offline/backfill tooling. The historical divergence
-guard against external prices is effectively neutralised, but kept in code
-for potential future use.
+They remain only for offline/backfill tooling. With no external price on the
+live path, there is no divergence guard comparing the canary with one.
 
-This page covers the pipeline-owned price infrastructure, divergence
-detection, circuit-breaker mechanics and operational procedures. It does not
-cover ML model inputs, position sizing logic or Jupiter routing specifics.
+This page covers the pipeline-owned price infrastructure, the ops loop, the
+trading pause and operational procedures. It does not cover ML model inputs,
+position sizing logic or Jupiter routing specifics.
 
 ## Why a central feed
 
@@ -58,9 +57,10 @@ calls, no systematic divergence detection and so a risk of trading on bad
 data, and a forced choice between external accuracy and on-chain reality.
 The feed centralises price management in the pipeline service and returns
 `None` when uncertain, in line with the asymmetric trading strategy. The
-first version also added a circuit breaker (now neutralised; see Divergence
-guard) and combined external and on-chain sources with clear precedence; the
-multi-pool oracle later made the on-chain committee the only live source.
+first version also added a divergence circuit breaker and combined external
+and on-chain sources with clear precedence; the multi-pool oracle later made
+the on-chain committee the only live source, and the circuit breaker was
+removed (see History).
 
 ## Architecture
 
@@ -122,7 +122,9 @@ Every 60 seconds (ops loop):
    - sol_usd_oracle_timestamp
    - sol_usd_oracle_confidence
    - sol_usd_oracle_pools_used (JSON list)
-3. Reset divergence/guard state and metrics (no `trading:paused` writes).
+   With no fresh canary, skip this step and increment
+   helios_sol_usd_unavailable_total instead.
+3. Set helios_sol_usd_divergence_pct to 0. The loop never writes `trading:paused`.
 
 Note: External vendor fetches (CoinGecko) are confined to backfill/auxiliary paths. The ops loop no longer fetches external prices or writes to reference_prices.
 ```
@@ -187,25 +189,22 @@ During a Solana outage, committee snapshots go stale, the oracle can degrade
 toward lower confidence or `None`, and downstream consumers naturally stop
 treating the oracle as fresh.
 
-## Divergence guard
+## Trading pause
 
-The guard is an automated circuit breaker built to pause trading on
-sustained *divergence*, the percentage difference between the canary and
-external prices. It uses *hysteresis*, different thresholds for entering and
-leaving the pause state, to prevent flapping, and has a *shadow mode*, a dry
-run that logs but does not enforce pauses.
+The global trading pause is the `trading:paused` key in `pipeline_state`. It
+is a manual operator control (ADR-066): no Helios component writes it, and
+the SOL/USD feed never sets it. `SafetyGatekeeper.is_trading_paused()` blocks
+new entries while the key holds `"paused": true` and treats a read or parse
+error as paused. A missing key or null value means unpaused. Exits continue
+during a pause.
 
-With the multi-pool oracle, the guard is historical context only on the live
-path:
+A missing SOL/USD price does not pause trading. It skips SOL-quoted BUYs one
+at a time (`SOL_PRICE_UNAVAILABLE`), as described under Fallback behaviour.
 
-- the ops loop resets guard state to "inactive" every cycle;
-- it does not write `trading:paused` from SOL/USD divergence;
-- it does not persist fresh `reference_prices` rows for live oracle
-  operation.
-
-The divergence metric is neutralised but retained for possible future guard
-behaviour. Guard- and `reference_prices`-related environment variables still
-exist in config, for historical compatibility only (see Pitfalls).
+The ops loop sets `helios_sol_usd_divergence_pct` to 0 on every cycle: with
+no external price on the live path there is nothing to diverge from. The
+`reference_prices` toggle `ENABLE_CANARY_TIMESERIES` is still defined in
+config, but no code reads it.
 
 ## Configuration
 
@@ -312,11 +311,11 @@ first, then restart the pipeline so the committee is re-resolved.
   );
   ```
 
-- **Treating legacy guard config as live protection.** The old
-  guard/reference-price toggles are not the live oracle control plane, nor
-  the authoritative live-proof surface. Use `sol_usd_oracle_*` state,
-  committee row verification and the oracle pool exclusion metrics as the
-  authoritative operator surface.
+- **Expecting an automatic pause on a bad price.** Nothing sets
+  `trading:paused`. A missing SOL/USD price skips SOL-quoted BUYs per trade;
+  only an operator can pause all entries. Judge oracle health from
+  `sol_usd_oracle_*` state, committee row verification and the oracle pool
+  exclusion metrics.
 
 ## History
 
@@ -343,6 +342,14 @@ first, then restart the pipeline so the committee is re-resolved.
   Freshness, confidence, outlier rejection and emitted metrics stayed
   unchanged; USD1 peg validation and divergence-guard logic were not
   reintroduced.
+- **Divergence guard removed.** The guard compared the canary with an
+  external price and could write `trading:paused`, with hysteresis
+  (ADR-115) and a shadow mode (ADR-116). Once the live path stopped fetching
+  an external price, nothing called its pause writer. Its flags
+  (`ENABLE_SOL_USD_CANARY_GUARD`, `CANARY_*`, `ENABLE_CANARY_ALERTS`), its
+  metrics `helios_canary_guard_active` and
+  `helios_canary_guard_would_trigger_total`, and the pause writer were then
+  removed.
 
 ## References
 

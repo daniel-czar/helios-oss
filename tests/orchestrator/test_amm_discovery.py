@@ -64,9 +64,7 @@ def _make_config(**overrides):
         "CREATOR_FUNDING_JOB_BATCH_SIZE": 25,
         # Canary toggles (not used in __init__ paths under test)
         "ENABLE_SOL_USD_CANARY": False,
-        "ENABLE_SOL_USD_CANARY_GUARD": False,
         "ENABLE_CANARY_TIMESERIES": False,
-        "ENABLE_CANARY_ALERTS": False,
     }
     base.update(overrides)
     return SimpleNamespace(**base)
