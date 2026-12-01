@@ -159,12 +159,16 @@ high-frequency observations.
 | Production code, `helios/`            | ~64.7k lines of Python · 246 files                                             |
 | Research control plane, `dev/ml_lab/` | ~50k lines of Python · 132 files                                               |
 | Tests, `tests/`                       | ~147k lines · 335 files · 6,200+ tests · ≈ 1.2 : 1 against all shipped Python  |
+| Mutation testing, `helios/trading`    | 88.2% of 5,894 mutants killed · Cosmic Ray                                     |
 | Architecture decision records         | 167                                                                            |
 | Knowledge base                        | 119 pages · 14 runbooks                                                        |
 | Pool decoders                         | Raydium V4, Raydium CPMM, Raydium CLMM, Meteora DAMM, PumpSwap, Orca Whirlpool |
 | Direct-swap builders                  | Raydium V4, Raydium CPMM, Meteora DAMM v2, PumpSwap                            |
 
-Line counts by `cloc`.
+Line counts by `cloc`. The mutation score comes from the private repository
+Helios was published from, measured on 2026-04-16 over the whole
+`helios/trading` package with its unit tests and nine trading integration
+test files.
 
 ## Included and withheld
 
