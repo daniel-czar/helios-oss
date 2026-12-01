@@ -3,7 +3,7 @@ id: 3d7535bb537549eb
 kind: kb
 title: "Multi-Currency Trading (USDC + SOL) — Architecture & Operations"
 created: 2025-11-30
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: trading_and_execution
 doc_role: concept
@@ -246,12 +246,15 @@ self-stranding guards. It runs every `REBALANCE_CHECK_INTERVAL_SECONDS`:
   snapshot plus the price oracle. Without a fresh snapshot, it logs and skips rather than
   use stale cached balances.
 - If drift from `TARGET_SOL_ALLOCATION_PCT` exceeds
-  `REBALANCE_DRIFT_THRESHOLD_PCT` and NAV is above a minimum, it executes at
-  most one maintenance swap.
+  `REBALANCE_DRIFT_THRESHOLD_PCT` and NAV is above a minimum, it plans at
+  most one maintenance swap and executes it when `TRADING_DRY_RUN=false`.
+- With `TRADING_DRY_RUN=true` (the default), it logs the planned swap at info
+  level ("DRY RUN: Skipping maintenance swap"), sends nothing, and waits a
+  full `REBALANCE_CHECK_INTERVAL_SECONDS` before it plans again.
 - A self-stranding guard requires
   `(sol_lamports - estimated_fee) > SOL_MIN_FEE_BUFFER_LAMPORTS` before any
   swap.
-- It records `rebalance_skip_total{reason="SELF_STRAND_GUARD"}` and
+- It records `rebalance_skip_total{reason="SELF_STRAND_GUARD"|"DRY_RUN"}` and
   `rebalance_triggered_total{direction="BUY_SOL"|"SELL_SOL"}`.
 
 ## Metrics and heartbeat

@@ -4,7 +4,7 @@ alias: "surface olympic inside execute nerve lottery"
 kind: architecture
 title: "Architecture Overview: Project Helios"
 created: 2025-11-12
-updated: 2026-11-28
+updated: 2026-12-01
 summary: "Helios runtime architecture in the reference configuration: three services on PostgreSQL, the decision_funnel_v1 scaffold, Render deployment, observability, the Model Observatory and the ML Lab research control plane."
 links:
   - rel: see_also
@@ -40,9 +40,9 @@ To learn how to work in the code, read the
   entries, no startup reservation reconciliation, no stale-claim reaping and
   no wallet rebalancing. The price monitor's exits and position monitoring
   still run.
-- `TRADING_DRY_RUN` defaults to `true` and gates entry buys only: it skips
-  each entry buy even with entries enabled. Exits still execute, and so do
-  the trading worker's wallet-rebalance swaps once entries are enabled.
+- `TRADING_DRY_RUN` defaults to `true`. It skips each entry buy and each of
+  the trading worker's wallet-rebalance swaps, even with entries enabled.
+  Exits still execute.
 - The data pipeline and the prediction service run independently of
   `TRADING_ENABLED`.
 - The prediction service runs the `legacy_prediction_set` runtime family by

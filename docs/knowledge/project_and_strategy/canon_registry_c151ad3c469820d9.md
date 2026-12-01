@@ -4,7 +4,7 @@ alias: "scout miracle excuse minor link hold"
 kind: kb
 title: "Helios Canon Registry — Current Strategy and Runtime"
 created: 2026-04-13
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: project_and_strategy
 doc_role: reference
@@ -52,8 +52,8 @@ with the prior canon and superseded postures, is in
 
 - New trading entries are off by default (`TRADING_ENABLED=false`,
   `TRADING_DRY_RUN=true`); exits and position monitoring still run.
-  `TRADING_DRY_RUN` skips entry buys only: exits and, with entries enabled,
-  wallet-rebalance swaps execute on chain.
+  `TRADING_DRY_RUN` skips entry buys and wallet-rebalance swaps; exits
+  still execute on chain.
 - Prediction runs independently of `TRADING_ENABLED`, with the
   `legacy_prediction_set` runtime family by default.
 - `decision_funnel_v1` is the intended next production architecture
