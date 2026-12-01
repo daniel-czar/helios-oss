@@ -150,6 +150,18 @@ class RpcPipelineOrchestrator:
         except Exception:
             _metrics_factory = None
 
+        # Attach the rpc factory to DbCore so PipelineDataAccess emits its DAL
+        # counters (helios_rpc_dal_*). PipelineDataAccess reads core._metrics
+        # at emit time; ReaperDataAccess copies it at construction, which
+        # happens before this point, so it does not see the factory.
+        if _metrics_factory is not None:
+            try:
+                self.core.set_metrics(_metrics_factory)
+            except Exception as exc:
+                _log_best_effort(
+                    logger.warning, "Failed to attach DAL metrics: %s", exc
+                )
+
         # Helius + RPC
         self._helius = HeliusClient(
             HeliusConfig(

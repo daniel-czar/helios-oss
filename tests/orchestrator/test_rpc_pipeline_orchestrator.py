@@ -2164,6 +2164,104 @@ class TestInitBehavior:
         assert orch._g_divergence is not None
         assert orch._c_unavailable is not None
 
+    @staticmethod
+    def _stub_init_collaborators(monkeypatch, init_metrics: MagicMock) -> None:
+        """Replace I/O-bound collaborators so ``__init__`` runs in isolation."""
+
+        class _Helius:
+            def __init__(self, _cfg):
+                self.rpc = MagicMock()
+
+            def get_websocket_url(self):
+                return "wss://test"
+
+        class _WS:
+            def __init__(self, **_kwargs):
+                pass
+
+        monkeypatch.setattr(mod, "HeliusClient", _Helius)
+        monkeypatch.setattr(mod, "WebSocketConnectionManager", _WS)
+        monkeypatch.setattr(mod, "WebSocketMetrics", MagicMock())
+        for name in (
+            "CycleState",
+            "DecoderProbeCache",
+            "DecimalsCache",
+            "SlotTracker",
+            "TransactionCounter",
+            "PoolSnapshotter",
+            "PoolReaper",
+        ):
+            monkeypatch.setattr(mod, name, lambda *_args, **_kwargs: SimpleNamespace())
+        monkeypatch.setattr(
+            mod,
+            "PoolLabeller",
+            lambda *_args, **_kwargs: SimpleNamespace(
+                start=AsyncMock(), stop=AsyncMock()
+            ),
+        )
+        monkeypatch.setattr(
+            mod, "PoolDiscoveryCollector", MagicMock(return_value=SimpleNamespace())
+        )
+        monkeypatch.setattr(mod, "init_metrics", init_metrics)
+
+    def test_init_attaches_rpc_metrics_factory_to_db_core(self, monkeypatch) -> None:
+        """The rpc metrics factory is attached to DbCore so DAL counters emit."""
+        fac = SimpleNamespace(
+            mk_gauge=MagicMock(return_value=MagicMock()),
+            mk_counter=MagicMock(return_value=MagicMock()),
+        )
+        self._stub_init_collaborators(monkeypatch, MagicMock(return_value=fac))
+        core = MagicMock()
+
+        mod.RpcPipelineOrchestrator(
+            _mk_config(ENABLE_DISCOVERY_RAYDIUM_V4=True),
+            MagicMock(),
+            core,
+            MagicMock(),
+        )
+
+        core.set_metrics.assert_called_once_with(fac)
+
+    def test_init_leaves_db_core_metrics_unset_without_factory(
+        self, monkeypatch
+    ) -> None:
+        """If the rpc metrics factory cannot be built, DbCore gets no metrics."""
+        self._stub_init_collaborators(
+            monkeypatch, MagicMock(side_effect=RuntimeError("metrics down"))
+        )
+        core = MagicMock()
+
+        mod.RpcPipelineOrchestrator(
+            _mk_config(ENABLE_DISCOVERY_RAYDIUM_V4=True),
+            MagicMock(),
+            core,
+            MagicMock(),
+        )
+
+        core.set_metrics.assert_not_called()
+
+    def test_init_db_core_metrics_attach_failure_is_best_effort(
+        self, monkeypatch
+    ) -> None:
+        """A DbCore that rejects metrics does not stop orchestrator construction."""
+        fac = SimpleNamespace(
+            mk_gauge=MagicMock(return_value=MagicMock()),
+            mk_counter=MagicMock(return_value=MagicMock()),
+        )
+        self._stub_init_collaborators(monkeypatch, MagicMock(return_value=fac))
+        core = MagicMock()
+        core.set_metrics.side_effect = RuntimeError("no metrics here")
+
+        orch = mod.RpcPipelineOrchestrator(
+            _mk_config(ENABLE_DISCOVERY_RAYDIUM_V4=True),
+            MagicMock(),
+            core,
+            MagicMock(),
+        )
+
+        core.set_metrics.assert_called_once_with(fac)
+        assert orch.core is core
+
     def test_init_metrics_disabled_bootstrap_keeps_rpc_metrics_unexported(
         self, monkeypatch
     ) -> None:

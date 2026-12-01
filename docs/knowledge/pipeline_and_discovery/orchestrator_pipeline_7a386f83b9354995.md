@@ -195,6 +195,12 @@ notifications when enabled. Non-critical.
 - Counters: `snapshots_success_total` (snapshots persisted),
   `snapshot_errors_total{reason}` (decode/persist errors) and
   `skipped_snapshots_total{status}` (sampling filter).
+- DAL counters: the orchestrator attaches the `rpc` factory to `DbCore`, so
+  `PipelineDataAccess` emits `dal_writes_total{table,source}` and
+  `dal_conflicts_total{table,source}` for `pool_timeseries` writes, and
+  `dal_dedup_dropped_total{table,source}` for duplicate `swap_transactions`
+  rows. `pipeline_write_meta_total{status}` needs write meta, which the RPC
+  process does not enable.
 - Gauges: `slot_lag` (SyncStateStage), `monitored_pools` (TxDrainStage),
   and the ops-loop gauge `helios_sol_usd_divergence_pct`, which is always 0.
 - Histograms: `stage_duration_seconds{stage}` (per-stage timings),

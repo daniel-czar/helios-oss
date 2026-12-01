@@ -59,11 +59,11 @@ code to branch on the flag.
 | Shared `/metrics` renderer | trading, prediction, RPC | Yes | Yes | OK | `helios/monitoring/metrics_base.py` (`render_metrics_response`) | Disabled mode returns `# metrics disabled\n` without calling `generate_latest`. Enabled generation failures return an error exposition response rather than raising into the app. |
 | Trading exporter | live scrape | Yes | Yes | OK | `helios/trading/main.py` (`TradingService.initialize`) | Creates `TradingMetricsManager`, initializes shared `rpc`, `jito` and `direct_swap` factories, then starts the HTTP server. Startup exceptions around the HTTP server are logged and absorbed. |
 | Prediction exporter | live scrape | Yes | Partial | OK | `helios/prediction/main.py` (`_main_async`) | Exporter wiring works; several prediction metric labels/counters are semantically loose. Constructor failures outside the central factory would still abort startup. |
-| RPC pipeline exporter | live scrape | Yes | Partial | OK | `helios/orchestrator/rpc_main.py` (`_amain`); `helios/orchestrator/rpc_pipeline_orchestrator.py` (`RpcPipelineOrchestrator.__init__`) | Starts `/metrics`, initializes the `rpc`, `token_age` and `sol_usd_oracle` namespaces with the runtime enabled mode, and attaches WS/shared-transaction metrics. |
+| RPC pipeline exporter | live scrape | Yes | Partial | OK | `helios/orchestrator/rpc_main.py` (`_amain`); `helios/orchestrator/rpc_pipeline_orchestrator.py` (`RpcPipelineOrchestrator.__init__`) | Starts `/metrics`, initializes the `rpc`, `token_age` and `sol_usd_oracle` namespaces with the runtime enabled mode, and attaches WS/shared-transaction metrics and, through `DbCore`, the DAL counters. |
 | Prometheus scrape config | deployment template | Yes | Yes | OK | `deploy/observability/prometheus/prometheus.yml.tmpl` | Three DNS-based jobs in the stack template: `helios-pipeline:9002`, `helios-prediction:9001`, `helios-trading:9000`. |
 | Backfill metrics | process-local | Partial | Mostly | OK for metric writes; exposure deferred | `helios/backfill/main.py` (`main`); `helios/backfill/orchestrator.py` (`BackfillOrchestrator.__init__`, `BackfillOrchestrator._inc_metric`) | Registered under `backfill`; the CLI starts no HTTP exporter, so operators should not expect live Prometheus series from normal backfill CLI runs. The metrics can still serve tests or future push/export modes. |
 | Validation harness backfill metrics | process-local | Partial | Mostly | Follows backfill | `helios/validation/harness.py` (`ValidationHarness._run_backfill`) | Validation can pass `METRICS_ENABLED` into backfill runs, but creates no scrape endpoint. |
-| DAL/reaper optional metrics | optional | Partial | Partial | Mostly OK | `helios/database/pipeline.py` (`PipelineDataAccess.__init__`); `helios/database/reaper.py` (`ReaperDataAccess.__init__`) | Work only if `core._metrics` is set; current production-oriented construction does not appear to attach such an adapter. |
+| DAL/reaper optional metrics | RPC live scrape (DAL); none (reaper) | Partial | Partial | Mostly OK | `helios/orchestrator/rpc_pipeline_orchestrator.py` (`RpcPipelineOrchestrator.__init__`); `helios/database/pipeline.py` (`PipelineDataAccess.__init__`); `helios/database/reaper.py` (`ReaperDataAccess.__init__`) | Work only if `core._metrics` is set. The RPC orchestrator attaches its `rpc` factory to `DbCore`, so the pipeline DAL counters emit there. `ReaperDataAccess` copies `core._metrics` when it is built, before the orchestrator attaches the factory, so reaper metrics stay off. |
 
 ## Boundary risks
 
@@ -192,16 +192,16 @@ attached.
 | `helios_backfill_pools_processed_total`, `swaps_parsed_total`, `errors_total`, `pool_duration_seconds`, `decimals_unknown_total`, `pricing_events_total`, `pricing_volume_usd_total` | Counters/histogram | dex/component/status/source/kind | process-local | Partial | Mostly | OK for metric writes; exposure deferred | `helios/backfill/orchestrator.py` (`BackfillOrchestrator.__init__`; updates in `_process_row` and `_persist`) | Registration works through the central seam; updates are best-effort. |
 | Backfill `METRICS_ENABLED` pass-through | config seam | none | process-local | Yes | Yes | OK | `helios/backfill/main.py` (`main`) | Dry-run uses env parsing; DB-backed runs use `AppConfig().METRICS_ENABLED`. |
 | Validation harness backfill metrics | config seam | none | process-local | Partial | Mostly | follows backfill | `helios/validation/harness.py` (`ValidationHarness._run_backfill`) | Validation can enable no-op/live registration for backfill, but still lacks scrape exposure. |
-| DAL write/conflict metrics | Counter | table/source | optional | Partial | Partial | OK | `helios/database/pipeline.py` (`PipelineDataAccess.__init__`, `PipelineDataAccess.store_pool_timeseries_batch`) | Emitted only if a metrics factory/adapter is attached to `core._metrics`; no live caller was found attaching one. |
-| Reaper metrics | Counter/gauge | reason or none | optional | Partial | Partial | OK | `helios/database/reaper.py` (`ReaperDataAccess.__init__`, `ReaperDataAccess.reap_manual`) | Same optional adapter pattern as the DAL metrics; live `ReaperDataAccess(core)` attaches none by itself. When the optional adapter exists, the reaper-owned creator-funding action path emits `pools_reaped_total{reason="creator_funding_blacklist"}`. |
+| `helios_rpc_dal_writes_total`, `helios_rpc_dal_conflicts_total`, `helios_rpc_dal_dedup_dropped_total`, `helios_rpc_pipeline_write_meta_total` | Counter | table/source; status | RPC live scrape | Yes | Mostly | OK | `helios/orchestrator/rpc_pipeline_orchestrator.py` (`RpcPipelineOrchestrator.__init__`); `helios/database/pipeline.py` (`PipelineDataAccess.store_pool_timeseries_batch`, `PipelineDataAccess.store_swap_transactions`, `PipelineDataAccess._upsert_write_meta_bulk`) | The orchestrator attaches the `rpc` factory to `DbCore`. `dal_writes_total` and `dal_conflicts_total` count `pool_timeseries` rows every cycle; `dal_dedup_dropped_total` counts duplicate `swap_transactions` rows, which exist only while swap persistence is on. `pipeline_write_meta_total` needs `enable_write_meta`, which the RPC process does not set. Other processes attach no factory. Emission is best-effort. |
+| Reaper metrics | Counter/gauge | reason or none | none | Partial | Partial | OK | `helios/database/reaper.py` (`ReaperDataAccess.__init__`, `ReaperDataAccess.reap_manual`); `helios/orchestrator/rpc_main.py` (`_amain`) | Same optional adapter pattern as the DAL metrics, but `ReaperDataAccess` copies `core._metrics` at construction. `rpc_main` builds it before the orchestrator attaches the factory, so none of these emit. With an adapter in place, the reaper-owned creator-funding action path would emit `pools_reaped_total{reason="creator_funding_blacklist"}`. |
 
-Backfill and DAL gaps:
+Backfill and reaper gaps:
 
 | Gap | Why useful | Suggested shape and guardrail |
 |---|---|---|
 | Backfill scrape or push story | Process-local metrics are hard to observe during long runs. | Either a deliberate CLI exporter flag/port, or a Pushgateway/textfile path documented as separate from live services. Export failure must not change the backfill success/failure outcome. |
 | Backfill progress | Operators need run progress and stuck-run clues. | Gauges for pools remaining, current concurrency, oldest pending pool age, tx pages scanned, truncated windows and rows written by table. |
-| DAL adapter wiring | The optional counters are mostly invisible. | Decide whether the live RPC process should attach a factory to `DbCore`, or retire/convert the optional metrics. If attached, creation/update must be wrapped and label sets bounded. |
+| Reaper adapter wiring | Reaper counters exist in code but never emit. | Give `ReaperDataAccess` the factory after the orchestrator attaches it, or have it read `core._metrics` at emit time as `PipelineDataAccess` does. Creation and updates are already wrapped. |
 | Reaper summary | Reaper decisions affect lifecycle cleanliness but are not scrape-visible. | Counters/gauges for candidates, reaped by reason, dry-run candidates and skipped reasons. Reaper DB decisions must remain primary; metrics are secondary. |
 
 ## Documentation drift
@@ -216,7 +216,7 @@ before anyone relies on them for counter semantics.
 
 Remaining work is mostly coverage depth, naming and documentation drift
 outside the current Prometheus KB, and deciding whether process-local
-backfill and DAL metrics should become operator-visible. In order:
+backfill and reaper metrics should become operator-visible. In order:
 
 1. **Correct the remaining misleading prediction metrics and docs.** Bad
    labels and stale docs make dashboards lie. The main remaining honesty
@@ -224,9 +224,10 @@ backfill and DAL metrics should become operator-visible. In order:
    `deploy/DEPLOY.md` counter semantics.
 2. **Add the missing funnel and backlog metrics.** They give the highest
    operator value for trading, prediction and RPC.
-3. **Decide the backfill/DAL exposure model.** These metrics are real but
-   not operator-visible; choose exporter, push, textfile or retire before
-   adding more.
+3. **Decide the backfill and reaper exposure model.** These metrics are
+   real but not operator-visible; choose exporter, push, textfile or retire
+   before adding more. The RPC process already exports the pipeline DAL
+   counters.
 4. **Expand operator-facing coverage after the boundary is preserved.** The
    guardrail now covers the known risks; future additions should keep it
    that way.
