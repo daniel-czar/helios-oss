@@ -189,7 +189,9 @@ On the aggregator path, `TradeExecutor._calculate_trade_value_usd()` values a
 swap with no stable leg but a WSOL leg (token → WSOL exits, WSOL input) at
 this same SOL price and passes the price on to the sender. The tip cap is
 then the swap's SOL amount × `JITO_MAX_TIP_PCT`, whatever the price's
-accuracy.
+accuracy. When Jito is not configured (`JitoAdapter.is_configured` is false,
+as with the default `JITO_ENABLED=false`), the value is unused and the
+method returns 0 for a WSOL leg without looking up a SOL price.
 
 ### Tip floors and fallback values
 

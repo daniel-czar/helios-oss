@@ -685,7 +685,9 @@ class TradeExecutor:
         A stable leg is its own USD value, and no SOL price is returned. A WSOL
         leg is valued at the SOL price the Jito adapter sizes tips with; the
         caller passes that same price to the sender, so the tip cap is the SOL
-        amount times JITO_MAX_TIP_PCT whatever the price's accuracy.
+        amount times JITO_MAX_TIP_PCT whatever the price's accuracy. Without
+        Jito configured the value is unused, so a WSOL leg returns 0 and no
+        price is looked up.
         """
         if self._is_usd_like_mint(input_mint):
             input_decimals = self._get_usd_like_decimals(input_mint)
@@ -704,6 +706,8 @@ class TradeExecutor:
             )
 
         if WSOL_MINT_ADDRESS in (input_mint, output_mint):
+            if not self._jito.is_configured:
+                return Decimal("0"), None
             if input_mint == WSOL_MINT_ADDRESS:
                 sol_raw = str(amount_lamports)
             else:
