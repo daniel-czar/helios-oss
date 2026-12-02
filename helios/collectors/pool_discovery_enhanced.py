@@ -1062,15 +1062,13 @@ class EnhancedPoolDiscoveryCollector:
                     token_age_pool_decisions.labels(decision=decision).inc()
                 except Exception:
                     pass
-                # Ensure pool is ACTIVE when gating disabled
-                try:
-                    self.pipeline.update_pool_status(pool.pool_id, "ACTIVE")
-                except Exception:
-                    pass
+                # No status change: the pool was inserted ACTIVE, and a demotion
+                # made since then (lifecycle, reaper, manual) must stand.
                 if self.logger:
                     try:
                         self.logger.info(
-                            f"Age gating disabled - pool {pool.pool_id} remains ACTIVE despite {res.classification.value}"
+                            f"Age gating disabled - no status change for pool {pool.pool_id} "
+                            f"(inserted ACTIVE) despite {res.classification.value}"
                         )
                     except Exception:
                         pass
@@ -1097,11 +1095,5 @@ class EnhancedPoolDiscoveryCollector:
             if self.logger:
                 try:
                     self.logger.error(f"Age verification error for {pool.pool_id}: {e}")
-                except Exception:
-                    pass
-            # Fail-open when gating disabled: ensure ACTIVE
-            if not getattr(self.config, "TOKEN_AGE_GATING_ENABLED", True):
-                try:
-                    self.pipeline.update_pool_status(pool.pool_id, "ACTIVE")
                 except Exception:
                     pass

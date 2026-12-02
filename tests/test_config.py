@@ -1070,16 +1070,12 @@ class TestCircuitBreakersAndSlippageDefaults:
             _base_env(
                 JUPITER_CB_FAILURES="10",
                 JUPITER_CB_RECOVERY_SECONDS="120",
-                COINGECKO_CB_FAILURES="7",
-                COINGECKO_CB_RECOVERY_SECONDS="90",
             ),
             clear=True,
         ):
             config = AppConfig()
         assert config.JUPITER_CB_FAILURES == 10
         assert config.JUPITER_CB_RECOVERY_SECONDS == 120
-        assert config.COINGECKO_CB_FAILURES == 7
-        assert config.COINGECKO_CB_RECOVERY_SECONDS == 90
 
     def test_slippage_retry_base_defaults_to_max_slippage(self) -> None:
         with patch.dict(os.environ, _base_env(), clear=True):
@@ -1545,12 +1541,24 @@ class TestAdditionalEdgeCases:
             "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2"
         ]
 
+    def test_sol_usd_fallback_display_default(self) -> None:
+        with patch.dict(os.environ, _base_env(), clear=True):
+            config = AppConfig()
+        assert config.SOL_USD_FALLBACK_DISPLAY == 70.0
+
+    def test_sol_usd_fallback_display_env_override(self) -> None:
+        with patch.dict(
+            os.environ, _base_env(SOL_USD_FALLBACK_DISPLAY="85.5"), clear=True
+        ):
+            config = AppConfig()
+        assert config.SOL_USD_FALLBACK_DISPLAY == 85.5
+
     def test_sol_usd_fallback_display_invalid_uses_default(self) -> None:
         with patch.dict(
             os.environ, _base_env(SOL_USD_FALLBACK_DISPLAY="nope"), clear=True
         ):
             config = AppConfig()
-        assert config.SOL_USD_FALLBACK_DISPLAY == 200.0
+        assert config.SOL_USD_FALLBACK_DISPLAY == 70.0
 
     def test_allowed_monitor_quotes_all_invalid_warns_and_falls_back(
         self, caplog: pytest.LogCaptureFixture

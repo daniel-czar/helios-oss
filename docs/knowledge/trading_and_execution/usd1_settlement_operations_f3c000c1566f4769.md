@@ -3,7 +3,7 @@ id: f3c000c1566f4769
 kind: kb
 title: "USD1 Settlement Operations"
 created: 2026-04-19
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: trading_and_execution
 doc_role: reference
@@ -71,15 +71,17 @@ All of these must hold before you set `ENABLE_USD1_SETTLEMENT=true`:
 - **Logs:** periodic inventory snapshots show a non-zero USD1 balance.
 - **Trades:** USD1-quoted BUY signals execute directly as `USD1 -> token`;
   matching-quote exits return to USD1.
-- **Maintenance:** a stable-bucket rebalance triggers when USDC/USD1 drift
-  exceeds the threshold. The top-level SOL/stable rebalance uses the most
-  overweight or underweight rail.
+- **Maintenance:** with `TRADING_DRY_RUN=false`, a stable-bucket rebalance
+  triggers when USDC/USD1 drift exceeds the threshold. The top-level
+  SOL/stable rebalance uses the most overweight or underweight rail. With
+  `TRADING_DRY_RUN=true` (the default), the worker logs the planned swap and
+  records `rebalance_skip_total{reason="DRY_RUN"}` instead.
 
 ## Failure modes
 
 | Symptom | Meaning | Action |
 | :-- | :-- | :-- |
-| `stablecoin_operational_floor_breach{mint=<USD1_MINT>}` = `1` | The USD1 rail is below its configured operational floor. The runtime emits no dedicated `RAIL_BELOW_OPERATIONAL_FLOOR` trade-skip reason: the floor gauges are the rail-health signal, and the trade-skip reason is the concrete runtime outcome. | Background maintenance attempts a rebalance. If it cannot run, or the gauge stays breached, a manual wallet top-up may be needed. |
+| `stablecoin_operational_floor_breach{mint=<USD1_MINT>}` = `1` | The USD1 rail is below its configured operational floor. The runtime emits no dedicated `RAIL_BELOW_OPERATIONAL_FLOOR` trade-skip reason: the floor gauges are the rail-health signal, and the trade-skip reason is the concrete runtime outcome. | With `TRADING_DRY_RUN=false`, background maintenance attempts a rebalance. If it cannot run, or the gauge stays breached, a manual wallet top-up may be needed. |
 | `trade_skip_total{side="BUY", quote="USD1", reason="USD1_INVENTORY_UNAVAILABLE"}` rising | Fresh wallet balances for the USD1 rail were unavailable, or the rail could not be represented in the spendable-inventory snapshot. | Check wallet-cache freshness, RPC health, and whether the USD1 rail is present in the inventory snapshot. |
 | `trade_skip_total{side="BUY", quote="USD1", reason="INSUFFICIENT_USD1_SPENDABLE_INVENTORY"}` rising | The rail exists, but spendable capacity is negative after subtracting outstanding rail locks and the configured operational floor. | Wait for outstanding intents to reconcile, reduce `MIN_STABLECOIN_OPERATIONAL_FLOOR_USD` if appropriate, or top up the USD1 rail. |
 | `maintenance_swap_total{direction=<dir>, result="failure"}` rising | A background rebalance could not execute; rail drift persists until the next cycle. | Check provider health, the SOL fee buffer and the self-stranding guard. `rebalance_skip_total{reason="SELF_STRAND_GUARD"}` marks fee-buffer protection; `rebalance_skip_total{reason="OUTSTANDING_MAINTENANCE_RECOVERY"}` marks cycles in which a previously sent maintenance intent blocked fresh maintenance work. |
@@ -140,5 +142,5 @@ trade-decision edge.
 | `maintenance_swap_total` | `direction`, `result` | Maintenance swap outcomes |
 | `maintenance_recovery_blocked` | — | 1 while outstanding maintenance recovery is blocking fresh maintenance work, 0 when clear |
 | `recovery_outcome_total` | `stage`, `result` | Recovery outcomes including `unknown_timeout_escalated` |
-| `rebalance_skip_total` | `reason` | Rebalance operations skipped. Maintenance-related reasons include `SELF_STRAND_GUARD` and `OUTSTANDING_MAINTENANCE_RECOVERY`. |
+| `rebalance_skip_total` | `reason` | Rebalance operations skipped. Maintenance-related reasons include `SELF_STRAND_GUARD`, `OUTSTANDING_MAINTENANCE_RECOVERY` and `DRY_RUN`. |
 | `rebalance_triggered_total` | `direction` | Rebalance operations triggered |

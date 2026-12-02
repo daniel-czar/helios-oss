@@ -3,7 +3,7 @@ id: f3a6c8579acf4067
 kind: kb
 title: "Mint-Aware Volume Leg Selection & Allowed Quote Filter"
 created: 2025-12-05
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: reference
@@ -199,8 +199,10 @@ leg semantics as the per-swap aggregation.
            usd = await self.price_oracle.lamports_to_usd(leg.amount_raw)
    ```
 
-   `lamports_to_usd` falls back to `SOL_USD_FALLBACK_DISPLAY` when the oracle
-   has no price, so a WSOL leg always gets a USD value.
+   `lamports_to_usd` falls back to `SOL_USD_FALLBACK_DISPLAY` (70.0) when the
+   oracle has no price, so a WSOL leg always gets a USD value. During a
+   SOL/USD outage, live WSOL volume is therefore valued at that fixed price,
+   and the pool's 15 s window keeps rotating.
 
 3. Takes `price_per_token` from `calculate_swap_price(...)`
    (`helios/utils/swap_pricing.py`).

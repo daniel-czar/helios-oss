@@ -173,12 +173,6 @@ class DatabaseHandler:
     def get_token_decimals_batch(self, addresses):
         return self.pipeline.get_token_decimals_batch(addresses)
 
-    def update_token_decimals_bulk(self, updates):
-        return self.pipeline.update_token_decimals_bulk(updates)
-
-    def store_token_timeseries_batch(self, timeseries_data_list):
-        return self.pipeline.store_token_timeseries_batch(timeseries_data_list)
-
     def store_pool(self, pool_data):
         return self.pipeline.store_pool(pool_data)
 
@@ -221,10 +215,6 @@ class DatabaseHandler:
 
     def update_pools_last_collection_ts_bulk(self, pool_timestamps):
         return self.pipeline.update_pools_last_collection_ts_bulk(pool_timestamps)
-
-    # Reference prices (external + canary)
-    def upsert_reference_price(self, row):
-        return self.pipeline.upsert_reference_price(row)
 
     def update_pool_potentially_established(
         self, pool_address, potentially_established
@@ -391,12 +381,6 @@ class DatabaseHandler:
     ) -> Optional[Dict[str, Any]]:
         """Delegate to trading repo: Get liquidity with timestamp."""
         return await self.trading.get_latest_liquidity_with_timestamp(pool_address)
-
-    async def get_latest_token_price_with_timestamp(
-        self, token_address: str
-    ) -> Optional[Dict[str, Any]]:
-        """Delegate to trading repo: Get token price with timestamp."""
-        return await self.trading.get_latest_token_price_with_timestamp(token_address)
 
     async def get_latest_pool_snapshot_with_tokens(
         self, pool_address: str

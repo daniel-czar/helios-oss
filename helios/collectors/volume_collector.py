@@ -1573,7 +1573,10 @@ class VolumeCollector:
                     amount_ui = Decimal(leg.amount_raw) / Decimal(10**leg.decimals)
                     usd = amount_ui
                 elif leg.mint == WSOL_MINT_ADDRESS:
-                    # SOL leg: convert lamports to USD via oracle.
+                    # SOL leg: convert lamports to USD via oracle. Without a
+                    # live SOL/USD price this uses SOL_USD_FALLBACK_DISPLAY,
+                    # so the swap stays priced and the 15s window keeps
+                    # rotating during an oracle outage.
                     usd = await self.price_oracle.lamports_to_usd(leg.amount_raw)
 
             raw_vault_source = getattr(swap, "vault_source", None)

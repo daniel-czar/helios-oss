@@ -59,8 +59,9 @@ class PriceOracle:
     """Provides SOL/USD price conversions using multi-protocol on-chain oracle.
 
     This class receives SOL/USD prices from the RPC pipeline's MultiPoolOracleStage,
-    which aggregates data from a 4-pool committee (Raydium V4, Raydium CLMM,
-    Meteora DAMM v2, Orca Whirlpool). The price is stored in-memory (canary) and
+    which aggregates data from a five-pool committee (Raydium V4, Raydium CLMM,
+    Meteora DAMM v2 and Orca Whirlpool SOL/USDC pools, plus a Raydium CLMM
+    WSOL/USD1 pool). The price is stored in-memory (canary) and
     updated every 15 seconds.
 
     For trading decisions, returns None when price is unavailable to force explicit
@@ -425,8 +426,8 @@ class PriceOracle:
     async def lamports_to_usd(self, lamports: int) -> Decimal:
         """Convert lamports to USD using multi-protocol oracle.
 
-        Uses canary price if fresh; falls back to display constant
-        for non-critical fee calculations when unavailable.
+        Uses canary price if fresh; falls back to SOL_USD_FALLBACK_DISPLAY
+        when unavailable. Callers are fee USD and live WSOL-leg volume.
 
         Args:
             lamports: The amount in lamports.
@@ -446,7 +447,7 @@ class PriceOracle:
         if sol_price is None:
             sol_price = Decimal(str(self.config.SOL_USD_FALLBACK_DISPLAY))
             self._warn_best_effort(
-                f"SOL price unavailable for fee calculation; using fallback ${sol_price}"
+                f"SOL price unavailable for lamports_to_usd; using fallback ${sol_price}"
             )
 
         return sol_amount * sol_price

@@ -664,10 +664,14 @@ class TestEnhancedDiscoveryTokenAgeGating:
         assert logger.info.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_verify_age_background_gating_disabled_forces_active_and_emits_decision_metric(
+    async def test_verify_age_background_gating_disabled_leaves_status_and_emits_decision_metric(
         self, deps, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """When gating disabled, always keep pool ACTIVE and emit what decision would be."""
+        """When gating disabled, emit what the decision would be and leave status alone.
+
+        The pool was inserted ACTIVE; lifecycle owns every later transition, so a
+        demotion made while verification ran must not be undone here.
+        """
         ws, rpc, slots, pipeline, config = deps
         config.TOKEN_AGE_GATING_ENABLED = False
         logger = MagicMock()
@@ -689,7 +693,7 @@ class TestEnhancedDiscoveryTokenAgeGating:
 
         await collector._verify_age_background(_pool(pool_id="p_gate_off"))  # type: ignore[attr-defined]
         inc.assert_called_once()
-        pipeline.update_pool_status.assert_called_once_with("p_gate_off", "ACTIVE")
+        pipeline.update_pool_status.assert_not_called()
         assert logger.info.call_count == 1
 
     @pytest.mark.asyncio
@@ -715,32 +719,13 @@ class TestEnhancedDiscoveryTokenAgeGating:
         )
 
         await collector._verify_age_background(_pool(pool_id="p_metrics"))  # type: ignore[attr-defined]
-        pipeline.update_pool_status.assert_called_once_with("p_metrics", "ACTIVE")
+        pipeline.update_pool_status.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_verify_age_background_gating_disabled_swallows_update_pool_status_errors(
+    async def test_verify_age_background_logs_error_without_status_change_when_disabled(
         self, deps
     ) -> None:
-        """Status update failures are swallowed when gating is disabled."""
-        ws, rpc, slots, pipeline, config = deps
-        config.TOKEN_AGE_GATING_ENABLED = False
-        collector = EnhancedPoolDiscoveryCollector(
-            ws, rpc, slots, pipeline, config, None
-        )
-
-        collector._age = MagicMock()
-        collector._age.verify_age_for_pool = AsyncMock(  # type: ignore[assignment]
-            return_value=SimpleNamespace(classification=TokenAge.OLD)
-        )
-        pipeline.update_pool_status.side_effect = RuntimeError("db down")
-
-        await collector._verify_age_background(_pool(pool_id="p_status_fail"))  # type: ignore[attr-defined]
-
-    @pytest.mark.asyncio
-    async def test_verify_age_background_logs_error_and_fail_opens_when_disabled(
-        self, deps
-    ) -> None:
-        """If gating disabled and verification errors, ensure pool remains ACTIVE and log error."""
+        """If gating disabled and verification errors, log the error and leave status alone."""
         ws, rpc, slots, pipeline, config = deps
         config.TOKEN_AGE_GATING_ENABLED = False
         logger = MagicMock()
@@ -756,26 +741,7 @@ class TestEnhancedDiscoveryTokenAgeGating:
         await collector._verify_age_background(_pool(pool_id="p_err"))  # type: ignore[attr-defined]
 
         assert logger.error.call_count == 1
-        pipeline.update_pool_status.assert_called_once_with("p_err", "ACTIVE")
-
-    @pytest.mark.asyncio
-    async def test_verify_age_background_fail_open_swallows_update_pool_status_errors(
-        self, deps
-    ) -> None:
-        """Fail-open path swallows update_pool_status exceptions."""
-        ws, rpc, slots, pipeline, config = deps
-        config.TOKEN_AGE_GATING_ENABLED = False
-        collector = EnhancedPoolDiscoveryCollector(
-            ws, rpc, slots, pipeline, config, None
-        )
-
-        collector._age = MagicMock()
-        collector._age.verify_age_for_pool = AsyncMock(
-            side_effect=RuntimeError("rpc down")
-        )  # type: ignore[assignment]
-        pipeline.update_pool_status.side_effect = RuntimeError("db down")
-
-        await collector._verify_age_background(_pool(pool_id="p_err2"))  # type: ignore[attr-defined]
+        pipeline.update_pool_status.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_verify_age_background_old_enrichment_swallows_update_errors(

@@ -620,43 +620,6 @@ class PipelineDataAccess:
             )
             return False
 
-    def update_token_decimals_bulk(self, updates: List[Tuple[str, int]]) -> int:
-        """Persist decimals for tokens where current value is NULL or <= 0."""
-        if not updates:
-            return 0
-        sanitized: List[Tuple[str, int]] = []
-        for addr, dec in updates:
-            if not addr:
-                continue
-            try:
-                idec = int(dec)
-            except Exception:
-                continue
-            if 1 <= idec <= 24:
-                sanitized.append((addr, idec))
-        if not sanitized:
-            return 0
-
-        query = """
-            INSERT INTO tokens (address, decimals)
-            VALUES %s
-            ON CONFLICT (address) DO UPDATE
-            SET decimals = EXCLUDED.decimals,
-                updated_at = NOW()
-            WHERE tokens.decimals IS NULL OR tokens.decimals <= 0
-            RETURNING address
-            """
-        try:
-            results = self.core._execute_bulk_upsert_with_results(
-                query, sanitized, use_dict_cursor=True
-            )
-            return len(results or [])
-        except QueryError:
-            raise
-        except Exception as e:
-            logger.error(f"Failed to update token decimals in bulk: {e}", exc_info=True)
-            return 0
-
     def update_token_decimals_and_supply_bulk(
         self,
         updates: List[Tuple[str, int, str]],  # (address, decimals, supply)
@@ -718,59 +681,6 @@ class PipelineDataAccess:
         result = self.core._execute_query(query, (addresses,), fetch="all")
         existing_set = {row["address"] for row in result}
         return [addr for addr in addresses if addr not in existing_set]
-
-    # TODO: ORPHANED FUNCTION - No callers found, BATCH_SIZE_TOKEN_TIMESERIES config removed
-    # Write functionality disabled (ENABLE_TOKEN_TIMESERIES_WRITE removed)
-    # Table has stale data (last update Sep 2025) but keep table as ENABLE_TOKEN_TIMESERIES_READ still used
-    def store_token_timeseries_batch(
-        self, timeseries_data_list: List[Dict[str, Any]]
-    ) -> bool:
-        """
-        Phase 5 Optimized: Stores a batch of time-based token metrics in 'token_timeseries'.
-        """
-        if not timeseries_data_list:
-            logger.debug("No token timeseries data to store.")
-            return True
-
-        created_at = datetime.now(timezone.utc)
-        sql = """
-            INSERT INTO token_timeseries (token_address, timestamp, price, holder_count, volume_24h, market_cap, price_change_24h, supply, created_at)
-            VALUES %s
-            ON CONFLICT (token_address, timestamp) DO NOTHING
-        """
-        batch_params = []
-        for data in timeseries_data_list:
-            batch_params.append(
-                (
-                    data.get("token_address"),
-                    data.get("timestamp"),
-                    data.get("price"),
-                    data.get("holder_count"),
-                    data.get("volume_24h"),
-                    data.get("market_cap"),
-                    data.get("price_change_24h"),
-                    data.get("supply"),
-                    created_at,
-                )
-            )
-
-        try:
-            return self.core._execute_bulk_insert_optimized(
-                query_template=sql,
-                data_list=batch_params,
-                operation_name="token_timeseries",
-                batch_size=self.core.batch_size_token_timeseries,
-            )
-        except QueryError as e:
-            logger.error(f"Failed to store token timeseries batch: {e}")
-            raise
-        except Exception as e:
-            logger.error(
-                f"Unexpected error storing token timeseries batch: {e}", exc_info=True
-            )
-            raise QueryError(
-                f"Unexpected error storing token timeseries batch: {e}"
-            ) from e
 
     # ========== Token Age Helpers ==========
 
@@ -2147,44 +2057,6 @@ class PipelineDataAccess:
         finally:
             if conn:
                 self.core._release_connection(conn)
-
-    # ========== Reference Prices (External + Canary) ==========
-
-    def upsert_reference_price(self, row: Dict[str, Any]) -> bool:
-        """
-        Upsert a reference price snapshot.
-        """
-        sql = (
-            "INSERT INTO reference_prices (ts, external_price, canary_price, diff_pct, external_stale, canary_stale) "
-            "VALUES (%s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (ts) DO UPDATE SET "
-            "external_price = EXCLUDED.external_price, "
-            "canary_price = EXCLUDED.canary_price, "
-            "diff_pct = EXCLUDED.diff_pct, "
-            "external_stale = EXCLUDED.external_stale, "
-            "canary_stale = EXCLUDED.canary_stale"
-        )
-        params = (
-            row.get("ts"),
-            row.get("external_price"),
-            row.get("canary_price"),
-            row.get("diff_pct"),
-            bool(row.get("external_stale", False)),
-            bool(row.get("canary_stale", False)),
-        )
-        try:
-            self.core._execute_query(sql, params)
-            return True
-        except QueryError:
-            raise
-        except Exception as e:
-            logger.error(
-                f"Unexpected error upserting reference_price for ts={row.get('ts')}: {e}",
-                exc_info=True,
-            )
-            raise QueryError(
-                f"Unexpected error upserting reference_price for ts={row.get('ts')}: {e}"
-            ) from e
 
     def update_pool_potentially_established(
         self, pool_address: str, potentially_established: bool

@@ -4,7 +4,7 @@ alias: "material ice thunder circle session catch"
 kind: runbook
 title: "Running Validation Harness for Pre-Production Testing"
 created: 2025-12-11
-updated: '2026-11-28'
+updated: '2026-12-01'
 doc_status: final
 
 links:
@@ -123,14 +123,16 @@ python -m helios.validation.main \
   --minutes 30
 ```
 
-The harness sets `VALIDATION_HARNESS_MODE=true` automatically. It records
-these flags in the report but does not set them; each defaults to `false`:
+The harness sets `VALIDATION_HARNESS_MODE=true` automatically. For its own
+process it also sets these freshness bypasses to `true`, so historical pools
+pass the live freshness guards, and records all four flags in the report:
 
 - `SKIP_PREDICTION_TIME_WINDOW`
 - `SKIP_LIQUIDITY_FRESHNESS_CHECK`
 - `SKIP_PRICE_FRESHNESS_CHECK`
 
-To test historical pools, export the three flags as `true` before the run.
+A value already set in the shell or in `.env` takes precedence. To keep one
+guard on during a run, export that flag as `false`.
 
 ## Expected output
 
@@ -177,7 +179,7 @@ jq '.phase_validations[] | select(.passed==false)' reports/validation_*.json
 | `Database URL appears to be production!` | Use a test database URL, not production. |
 | `Pool not found in DB` errors | Check that the Helius API key is valid and has credits. |
 | `No predictions generated` | Verify that model artifacts exist in the `MODEL_DIR` path. |
-| All trades rejected as `stale_liquidity_data` | `SKIP_LIQUIDITY_FRESHNESS_CHECK` is not `true`; check the config. |
+| All trades rejected as `stale_liquidity_data` | The report shows `SKIP_LIQUIDITY_FRESHNESS_CHECK` as `false`: the shell or `.env` sets it. Unset it or set it to `true`. |
 | `psycopg2.OperationalError` | The test database is not accessible; check the connection string. |
 
 For detailed troubleshooting, run in debug mode:

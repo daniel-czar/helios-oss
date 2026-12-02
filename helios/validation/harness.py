@@ -60,6 +60,15 @@ class ValidationHarness:
         # Override DATABASE_URL for this process
         os.environ["DATABASE_URL"] = db_url
         os.environ["VALIDATION_HARNESS_MODE"] = "true"
+        # Historical pools fail the live freshness guards, so the harness turns
+        # the bypasses on for its own process. setdefault keeps an operator's
+        # explicit value (shell or .env, loaded when helios.config is imported).
+        for flag in (
+            "SKIP_PREDICTION_TIME_WINDOW",
+            "SKIP_LIQUIDITY_FRESHNESS_CHECK",
+            "SKIP_PRICE_FRESHNESS_CHECK",
+        ):
+            os.environ.setdefault(flag, "true")
 
         # Reinitialize config with overrides
         self.config = AppConfig()

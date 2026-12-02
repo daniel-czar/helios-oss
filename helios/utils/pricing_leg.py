@@ -49,8 +49,9 @@ def _detect_base_currency_side(
     """Detect which side carries a canonical base-currency mint.
 
     This is a mint-only check (no swap amounts) used as a building block for
-    `select_base_currency_leg`. It mirrors the backfill `_detect_canonical_leg`
-    behaviour:
+    `select_base_currency_leg`. It matches the backfill `_detect_canonical_leg`
+    except for stable/WSOL pools: this helper picks the stable leg, while
+    backfill `liquidity_usd` finds no leg and stays NULL for them. The rules:
 
     - Recognised base-currency mints: USDC, USDT, USD1, WSOL.
     - If neither side is a base-currency mint → (None, None).

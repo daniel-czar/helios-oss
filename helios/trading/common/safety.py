@@ -27,18 +27,18 @@ def _log_best_effort(
 
 
 class SafetyGatekeeper:
-    """Manages global safety checks and trading pauses with a FAIL-CLOSED design.
+    """Reads the global trading pause; read and parse errors count as paused.
 
-    This class provides a centralized mechanism to check if trading should be
-    paused globally. It implements a fail-closed design where ANY error condition
-    (database errors, parse errors, etc.) results in trading being paused.
+    The pause is the ``trading:paused`` key in ``pipeline_state``. Only an
+    operator writes it; no Helios component sets it. Its value is a JSON object
+    such as ``{"paused": true, "reason": "..."}``.
 
-    CRITICAL SAFETY FEATURE - FAIL-CLOSED BEHAVIOR:
-    - Returns True (paused) on ANY error condition
-    - Database connection errors → PAUSED
-    - JSON parse errors → PAUSED
-    - Missing/malformed data → PAUSED
-    - Only returns False when explicitly confirmed unpaused
+    Outcomes of ``is_trading_paused``:
+    - Database query error → PAUSED
+    - Value that is not valid JSON or not a JSON object → PAUSED
+    - ``"force_clear": true`` → unpaused (operator override)
+    - ``"paused": true`` → PAUSED
+    - Missing key, null value, or object without ``paused`` → unpaused (default)
     """
 
     def __init__(self, db_core: DbCore):
@@ -46,13 +46,14 @@ class SafetyGatekeeper:
         self.logger = logging.getLogger(self.__class__.__name__)
 
     async def is_trading_paused(self) -> bool:
-        """Check if global trading pause is active (FAIL-CLOSED SAFETY).
+        """Check if the global trading pause is active.
 
-        Returns True (paused) on ANY error condition (DB error, parse error, etc).
-        Only returns False when explicitly confirmed unpaused.
+        Returns True (paused) on a database error or an unparseable value.
+        A missing key or null value means unpaused, because nothing writes
+        the key until an operator does.
 
         Returns:
-            bool: True if paused or any error occurs, False only if confirmed unpaused
+            bool: True if paused or the state cannot be read, False otherwise
 
         Note:
             This only affects NEW ENTRIES. Exits/monitoring continue regardless.

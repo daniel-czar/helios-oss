@@ -185,6 +185,8 @@ def _make_worker_config(mock_app_config: MagicMock) -> MagicMock:
     mock_app_config.EMPIRICAL_WINDOW_MINUTES = 30
 
     mock_app_config.TRADING_ENABLED = True
+    # Worker tests exercise live execution; dry-run tests opt back in.
+    mock_app_config.TRADING_DRY_RUN = False
     mock_app_config.ENABLE_SOL_INPUT = True
     mock_app_config.SOL_REPLENISHMENT_THRESHOLD_LAMPORTS = 25_000_000
     mock_app_config.SOL_MIN_FEE_BUFFER_LAMPORTS = 50_000_000
@@ -3474,6 +3476,113 @@ class TestRebalancing:
             result="success",
         )
         assert worker._inventory_swap_in_flight is False
+        assert _rebalance_delay_seconds(worker) == 3600
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("sol_lamports", "direction"),
+        [(1_000_000_000, "BUY_SOL"), (10_000_000_000, "SELL_SOL")],
+    )
+    async def test_check_and_rebalance_dry_run_skips_maintenance_swap(
+        self, mock_app_config, mock_db_core, sol_lamports: int, direction: str
+    ):
+        """Dry run logs and skips a selected plan without sending a swap."""
+        from helios.trading.worker import TradingWorker
+
+        config = _make_worker_config(mock_app_config)
+        config.TRADING_DRY_RUN = True
+        config.REBALANCE_CHECK_INTERVAL_SECONDS = 3600
+        wallet_cache = create_autospec(WalletCachePort, instance=True, spec_set=True)
+        wallet_cache.get_fresh_balances = AsyncMock(
+            return_value=WalletBalanceSnapshot(
+                sol_lamports=sol_lamports,
+                stable_balances_lamports={USDC_MINT_ADDRESS: 200_000_000},
+            )
+        )
+        price_oracle = create_autospec(PriceOraclePort, instance=True, spec_set=True)
+        price_oracle.get_best_effort_sol_usd = AsyncMock(return_value=Decimal("50.00"))
+
+        db = AsyncMock(spec=TradingDalPort)
+        db.get_unreconciled_intents_for_scope = AsyncMock(return_value=[])
+        db.get_unreconciled_rail_locks = AsyncMock(
+            return_value={USDC_MINT_ADDRESS: Decimal("0")}
+        )
+        metrics = create_autospec(MetricsPort, instance=True, spec_set=True)
+        worker = _make_worker_minimal(
+            config=config,
+            db_core=mock_db_core,
+            db=db,
+            bankroll=AsyncMock(spec=BankrollPort),
+            metrics=metrics,
+            wallet_cache=wallet_cache,
+            price_oracle=price_oracle,
+        )
+        worker._last_rebalance_check = datetime.now(timezone.utc) - timedelta(days=1)
+
+        await TradingWorker._check_and_rebalance(worker)
+
+        worker.execution_handler.execute_maintenance_buy.assert_not_awaited()
+        worker.execution_handler.execute_maintenance_sell.assert_not_awaited()
+        db.create_execution_intent.assert_not_awaited()
+        metrics.increment_rebalance_triggered.assert_not_awaited()
+        metrics.increment_rebalance_skip.assert_awaited_once_with(reason="DRY_RUN")
+        dry_run_logs = [
+            call
+            for call in worker.logger.info.call_args_list
+            if str(call.args[0]).startswith("DRY RUN")
+        ]
+        assert len(dry_run_logs) == 1
+        assert direction in dry_run_logs[0].args
+        assert worker._inventory_swap_in_flight is False
+        # A skipped plan consumes the normal cadence, not the failure backoff.
+        assert _rebalance_delay_seconds(worker) == 3600
+
+    @pytest.mark.asyncio
+    async def test_check_and_rebalance_dry_run_skip_metric_failure_is_best_effort(
+        self, mock_app_config, mock_db_core
+    ):
+        """A failing skip metric must not let the dry-run plan through."""
+        from helios.trading.worker import TradingWorker
+
+        config = _make_worker_config(mock_app_config)
+        config.TRADING_DRY_RUN = True
+        config.REBALANCE_CHECK_INTERVAL_SECONDS = 3600
+        wallet_cache = create_autospec(WalletCachePort, instance=True, spec_set=True)
+        wallet_cache.get_fresh_balances = AsyncMock(
+            return_value=WalletBalanceSnapshot(
+                sol_lamports=1_000_000_000,
+                stable_balances_lamports={USDC_MINT_ADDRESS: 200_000_000},
+            )
+        )
+        price_oracle = create_autospec(PriceOraclePort, instance=True, spec_set=True)
+        price_oracle.get_best_effort_sol_usd = AsyncMock(return_value=Decimal("50.00"))
+
+        db = AsyncMock(spec=TradingDalPort)
+        db.get_unreconciled_intents_for_scope = AsyncMock(return_value=[])
+        db.get_unreconciled_rail_locks = AsyncMock(
+            return_value={USDC_MINT_ADDRESS: Decimal("0")}
+        )
+        metrics = create_autospec(MetricsPort, instance=True, spec_set=True)
+        metrics.increment_rebalance_skip = AsyncMock(
+            side_effect=RuntimeError("metrics down")
+        )
+        worker = _make_worker_minimal(
+            config=config,
+            db_core=mock_db_core,
+            db=db,
+            bankroll=AsyncMock(spec=BankrollPort),
+            metrics=metrics,
+            wallet_cache=wallet_cache,
+            price_oracle=price_oracle,
+        )
+        worker._last_rebalance_check = datetime.now(timezone.utc) - timedelta(days=1)
+
+        await TradingWorker._check_and_rebalance(worker)
+
+        worker.execution_handler.execute_maintenance_buy.assert_not_awaited()
+        worker.execution_handler.execute_maintenance_sell.assert_not_awaited()
+        metrics.increment_rebalance_skip.assert_awaited_once_with(reason="DRY_RUN")
+        worker.logger.exception.assert_called()
         assert _rebalance_delay_seconds(worker) == 3600
 
     @pytest.mark.asyncio

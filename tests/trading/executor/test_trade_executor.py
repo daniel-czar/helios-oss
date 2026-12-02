@@ -132,6 +132,7 @@ def tx_sender():
 def jito_adapter():
     jito = create_autospec(JitoAdapter, instance=True)
     jito.is_available.return_value = True
+    jito.get_effective_sol_price.return_value = Decimal("200")
     return jito
 
 
@@ -1478,6 +1479,91 @@ class TestMutationCoverage:
         assert tx_sender.send_and_confirm.call_args.kwargs[
             "trade_value_usd"
         ] == Decimal("3")
+
+    @pytest.mark.asyncio
+    async def test_stable_leg_trade_value_does_not_fetch_sol_price(
+        self, executor, quote_service, tx_sender, jito_adapter
+    ) -> None:
+        """A stable leg values the trade on its own; no SOL price is passed."""
+        quote_service.get_quote.return_value = {
+            "slippageBps": 30,
+            "inAmount": "1000000000",
+            "outAmount": "7500000",  # 7.5 USDC
+        }
+        await executor.sell(
+            input_mint="TokenMint",
+            output_mint=USDC_MINT_ADDRESS,
+            qty_token=1_000_000_000,
+            slippage_bps=50,
+        )
+        assert tx_sender.send_and_confirm.call_args.kwargs["sol_price_usd"] is None
+        jito_adapter.get_effective_sol_price.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_sell_to_wsol_trade_value_from_sol_output(
+        self, executor, quote_service, tx_sender, jito_adapter
+    ) -> None:
+        """Token → WSOL: value = SOL out x the tip strategy's SOL price, passed along."""
+        jito_adapter.is_configured = True
+        quote_service.get_quote.return_value = {
+            "slippageBps": 30,
+            "inAmount": "1000000000",
+            "outAmount": "500000000",  # 0.5 SOL
+        }
+        await executor.sell(
+            input_mint="TokenMint",
+            output_mint=WSOL_MINT_ADDRESS,
+            qty_token=1_000_000_000,
+            slippage_bps=50,
+        )
+        kwargs = tx_sender.send_and_confirm.call_args.kwargs
+        # 0.5 SOL x $200; the tip cap is then 0.5 SOL x JITO_MAX_TIP_PCT
+        assert kwargs["trade_value_usd"] == Decimal("100")
+        assert kwargs["sol_price_usd"] == Decimal("200")
+        jito_adapter.get_effective_sol_price.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_wsol_input_trade_value_from_input_lamports(
+        self, executor, quote_service, tx_sender, jito_adapter
+    ) -> None:
+        """WSOL → token: value = SOL in x the tip strategy's SOL price."""
+        jito_adapter.is_configured = True
+        quote_service.get_quote.return_value = {
+            "slippageBps": 30,
+            "inAmount": "250000000",
+            "outAmount": "99000000000",  # token amount; must not be used
+        }
+        await executor.swap_lamports(
+            input_mint=WSOL_MINT_ADDRESS,
+            output_mint="TokenMint",
+            qty_lamports=250_000_000,  # 0.25 SOL
+            slippage_bps=50,
+        )
+        kwargs = tx_sender.send_and_confirm.call_args.kwargs
+        assert kwargs["trade_value_usd"] == Decimal("50")
+        assert kwargs["sol_price_usd"] == Decimal("200")
+
+    @pytest.mark.asyncio
+    async def test_wsol_leg_skips_sol_price_when_jito_not_configured(
+        self, executor, quote_service, tx_sender, jito_adapter
+    ) -> None:
+        """Without Jito the tip cap is unused, so no SOL price is fetched."""
+        jito_adapter.is_configured = False
+        quote_service.get_quote.return_value = {
+            "slippageBps": 30,
+            "inAmount": "1000000000",
+            "outAmount": "500000000",  # 0.5 SOL
+        }
+        await executor.sell(
+            input_mint="TokenMint",
+            output_mint=WSOL_MINT_ADDRESS,
+            qty_token=1_000_000_000,
+            slippage_bps=50,
+        )
+        kwargs = tx_sender.send_and_confirm.call_args.kwargs
+        assert kwargs["trade_value_usd"] == Decimal("0")
+        assert kwargs["sol_price_usd"] is None
+        jito_adapter.get_effective_sol_price.assert_not_awaited()
 
     # ── Cluster 4: _build_receipt arithmetic (lines 457-470) ────────────
 

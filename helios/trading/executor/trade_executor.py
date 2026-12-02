@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from helios.constants import (
     MAX_SLIPPAGE_BPS,
+    SOL_DECIMALS,
     USDC_DECIMALS,
     USDC_MINT_ADDRESS,
     USD1_DECIMALS,
@@ -595,7 +596,7 @@ class TradeExecutor:
                 quote_response, str(self._wallet.pubkey())
             )
 
-            trade_value_usd = self._calculate_trade_value_usd(
+            trade_value_usd, sol_price_usd = await self._calculate_trade_value_usd(
                 input_mint, output_mint, amount_lamports, quote_response
             )
 
@@ -607,6 +608,7 @@ class TradeExecutor:
             ) = await self._tx_sender.send_and_confirm(
                 swap_tx_str,
                 trade_value_usd=trade_value_usd,
+                sol_price_usd=sol_price_usd,
                 attempt=attempt,
                 tx_sig_hook=tx_sig_hook,
             )
@@ -671,27 +673,50 @@ class TradeExecutor:
         except Exception as e:
             self._log_best_effort(self.logger.debug, f"Dust guard check skipped: {e}")
 
-    def _calculate_trade_value_usd(
+    async def _calculate_trade_value_usd(
         self,
         input_mint: str,
         output_mint: str,
         amount_lamports: int,
         quote_response: dict,
-    ) -> Decimal:
+    ) -> tuple[Decimal, Decimal | None]:
+        """Return the trade's USD value for the Jito tip cap and the SOL price used.
+
+        A stable leg is its own USD value, and no SOL price is returned. A WSOL
+        leg is valued at the SOL price the Jito adapter sizes tips with; the
+        caller passes that same price to the sender, so the tip cap is the SOL
+        amount times JITO_MAX_TIP_PCT whatever the price's accuracy. Without
+        Jito configured the value is unused, so a WSOL leg returns 0 and no
+        price is looked up.
+        """
         if self._is_usd_like_mint(input_mint):
             input_decimals = self._get_usd_like_decimals(input_mint)
-            return Decimal(amount_lamports) / (Decimal(10) ** input_decimals)
+            return Decimal(amount_lamports) / (Decimal(10) ** input_decimals), None
 
         if self._is_usd_like_mint(output_mint):
             out_amount_str = quote_response.get("outAmount", "0")
             output_decimals = self._get_usd_like_decimals(output_mint)
             return (
-                Decimal(out_amount_str) / (Decimal(10) ** output_decimals)
-                if out_amount_str
-                else Decimal("0")
+                (
+                    Decimal(out_amount_str) / (Decimal(10) ** output_decimals)
+                    if out_amount_str
+                    else Decimal("0")
+                ),
+                None,
             )
 
-        return Decimal("0")
+        if WSOL_MINT_ADDRESS in (input_mint, output_mint):
+            if not self._jito.is_configured:
+                return Decimal("0"), None
+            if input_mint == WSOL_MINT_ADDRESS:
+                sol_raw = str(amount_lamports)
+            else:
+                sol_raw = str(quote_response.get("outAmount", "0") or "0")
+            sol_amount = Decimal(sol_raw) / (Decimal(10) ** SOL_DECIMALS)
+            sol_price_usd = await self._jito.get_effective_sol_price()
+            return sol_amount * sol_price_usd, sol_price_usd
+
+        return Decimal("0"), None
 
     async def _build_receipt(
         self,

@@ -18,12 +18,14 @@ from prometheus_client import REGISTRY, generate_latest
 import pytest
 
 import helios.workers.pool_labeller as pool_labeller_module
+from helios.config import AppConfig
 from helios.constants import USD1_MINT_ADDRESS, WSOL_MINT_ADDRESS
 from helios.scam_gate.predicates import (
     LABEL_BLACKLISTED_CREATOR,
     LABEL_SAME_SLOT_WHALE,
     LABEL_SUPPLY_OUTSIDE_POOL,
 )
+from helios.trading.price_oracle import PriceOracle
 from helios.workers.pool_labeller import PoolLabeller
 from helios.database.pipeline import PipelineDataAccess
 
@@ -66,9 +68,9 @@ def mock_labeller_pipeline_dal():
 
 @pytest.fixture
 def mock_price_oracle():
-    """Mock price oracle for USD conversions."""
+    """Mock price oracle for USD conversions (live SOL/USD price)."""
     oracle = MagicMock()
-    oracle.lamports_to_usd = AsyncMock(return_value=Decimal("100.0"))
+    oracle.get_best_effort_sol_usd = AsyncMock(return_value=Decimal("100.0"))
     return oracle
 
 
@@ -785,7 +787,7 @@ class TestHighInitialLiquidityHeuristic:
     async def test_high_liq_uses_price_oracle_for_sol(
         self, pool_labeller_with_oracle, mock_price_oracle
     ):
-        """Should use price oracle for non-stablecoin quotes."""
+        """WSOL quotes are valued with the oracle's live SOL/USD price."""
         pool = {
             "init_pc_amount": "10000000000",  # 10 SOL in lamports
             "quote_mint": "So11111111111111111111111111111111111111112",
@@ -793,15 +795,39 @@ class TestHighInitialLiquidityHeuristic:
         }
         params = {"threshold_usd": 50000}
 
-        # Mock oracle to return high USD value
-        mock_price_oracle.lamports_to_usd.return_value = Decimal("100000.0")
+        # 10 SOL at $10,000 = $100,000
+        mock_price_oracle.get_best_effort_sol_usd.return_value = Decimal("10000")
 
         result, evidence = await pool_labeller_with_oracle._eval_high_initial_liquidity(
             pool, params
         )
 
         assert result is True
-        mock_price_oracle.lamports_to_usd.assert_called_once()
+        assert evidence["usd_value"] == 100000.0
+        mock_price_oracle.get_best_effort_sol_usd.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_high_liq_values_wsol_in_sol_decimals_whatever_is_stored(
+        self, pool_labeller_with_oracle, mock_price_oracle
+    ):
+        """A stored quote_decimals of 0 must not inflate a WSOL amount by 10^9."""
+        assert pool_labeller_with_oracle._use_resolved_risk_mint is False
+        pool = {
+            "init_pc_amount": "10000000000",  # 10 SOL in lamports
+            "quote_mint": WSOL_MINT_ADDRESS,
+            "quote_decimals": 0,  # wrong stored value; legacy mode passes it through
+        }
+        params = {"threshold_usd": 50000}
+        mock_price_oracle.get_best_effort_sol_usd.return_value = Decimal("100")
+
+        result, evidence = await pool_labeller_with_oracle._eval_high_initial_liquidity(
+            pool, params
+        )
+
+        # 10 SOL at $100 = $1,000
+        assert result is False
+        assert evidence["usd_value"] == 1000.0
+        assert evidence["init_pc_amount_ui"] == 10.0
 
     @pytest.mark.asyncio
     async def test_high_liq_uses_resolved_settlement_side_when_flag_enabled(
@@ -814,7 +840,8 @@ class TestHighInitialLiquidityHeuristic:
             mock_labeller_config,
             mock_price_oracle,
         )
-        mock_price_oracle.lamports_to_usd.return_value = Decimal("75000.0")
+        # 3 SOL at $25,000 = $75,000
+        mock_price_oracle.get_best_effort_sol_usd.return_value = Decimal("25000")
 
         pool = {
             "init_coin_amount": "3000000000",  # 3 SOL on token1/base side
@@ -835,7 +862,8 @@ class TestHighInitialLiquidityHeuristic:
         assert evidence["quote_mint"] == WSOL_MINT_ADDRESS
         assert evidence["init_pc_amount_raw"] == "3000000000"
         assert evidence["init_pc_amount_source"] == "init_coin_amount"
-        mock_price_oracle.lamports_to_usd.assert_called_once_with(3000000000)
+        assert evidence["usd_value"] == 75000.0
+        mock_price_oracle.get_best_effort_sol_usd.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_high_liq_returns_none_without_oracle(
@@ -857,6 +885,58 @@ class TestHighInitialLiquidityHeuristic:
         assert result is None
         assert "error" in evidence
         assert "no_price_oracle" in evidence["error"]
+
+    @pytest.mark.asyncio
+    async def test_high_liq_returns_none_for_wsol_without_live_sol_price(
+        self, mock_labeller_pipeline_dal, mock_labeller_config
+    ):
+        """A WSOL settlement without a live SOL/USD price is left undetermined."""
+        oracle_config = AppConfig()
+        oracle_config.SOL_USD_CANARY_TTL_SECONDS = 300
+        oracle_config.SOL_USD_FALLBACK_DISPLAY = 200.0
+        # Set explicitly: another test can leave VALIDATION_HARNESS_MODE=true in the env.
+        oracle_config.VALIDATION_HARNESS_MODE = False
+        labeller = PoolLabeller(
+            mock_labeller_pipeline_dal,
+            mock_labeller_config,
+            PriceOracle(oracle_config),
+        )
+        pool = {
+            "init_pc_amount": "300000000000",  # 300 SOL
+            "quote_mint": WSOL_MINT_ADDRESS,
+            "quote_decimals": 9,
+        }
+        params = {"threshold_usd": 50000}
+
+        result, evidence = await labeller._eval_high_initial_liquidity(pool, params)
+
+        assert result is None
+        assert evidence == {
+            "error": "cannot_determine_usd_value",
+            "quote_mint": WSOL_MINT_ADDRESS,
+        }
+
+    @pytest.mark.asyncio
+    async def test_high_liq_rejects_non_sol_non_stable_quote(
+        self, pool_labeller_with_oracle, mock_price_oracle
+    ):
+        """Only WSOL is converted through the SOL price; other quotes are unsupported."""
+        pool = {
+            "init_pc_amount": "10000000000",
+            "quote_mint": "SomeOtherQuoteMint",
+            "quote_decimals": 9,
+        }
+        params = {"threshold_usd": 50000}
+
+        result, evidence = await pool_labeller_with_oracle._eval_high_initial_liquidity(
+            pool, params
+        )
+
+        assert result is None
+        assert evidence == {
+            "error": "unsupported_quote_mint",
+            "quote_mint": "SomeOtherQuoteMint",
+        }
 
     @pytest.mark.asyncio
     async def test_high_liq_returns_none_on_missing_data(self, pool_labeller):

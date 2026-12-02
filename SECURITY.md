@@ -34,9 +34,12 @@ If you operate the service on purpose:
 
 ## Token screening
 
-The pre-trade screening integrations (TokenSniffer, RugCheck) are advisory
-inputs, not guarantees. Solana token markets are adversarial: assume any external token
-contract may be malicious.
+The in-house pre-trade token checks (`helios/security/token_safety_checker.py`)
+catch only the mechanisms they test for: a freeze authority, a Token-2022
+transfer hook and, with per-swap persistence on, a pool with buys and no
+sells. If the checker cannot be initialised, screening is bypassed
+(`not_initialized`) and buys proceed. Solana token markets are adversarial:
+assume any external token contract may be malicious.
 
 ## Impersonation
 

@@ -3,7 +3,7 @@ id: 433ed3acd37947b7
 kind: kb
 title: "Trading Worker Refactor — Modular Three-Phase Architecture"
 created: 2025-11-28
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: trading_and_execution
 doc_role: concept
@@ -181,7 +181,8 @@ settings, with consistent logging that carries context identifiers.
 `SafetyGatekeeper.is_trading_paused()` returns `True` (paused) on a database
 query failure, a JSON parse error or any unexpected exception, so any
 ambiguity halts entries. A missing key is the one exception: it defaults to
-unpaused.
+unpaused. Only an operator writes the `trading:paused` key; no component
+sets it automatically.
 
 The pause covers entries only; the monitor and enrichment tasks run without
 checking it.

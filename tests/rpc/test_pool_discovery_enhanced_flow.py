@@ -119,7 +119,7 @@ async def test_prune_signatures_ttl(mock_deps):
 
 @pytest.mark.asyncio
 async def test_age_verification_fail_open(mock_deps):
-    """Verify that if age gating is disabled, pool is set to ACTIVE even if age check fails."""
+    """With age gating disabled, a failed age check leaves the inserted-ACTIVE status alone."""
     ws, rpc, slots, pipeline, config = mock_deps
     config.TOKEN_AGE_GATING_ENABLED = False
 
@@ -153,8 +153,8 @@ async def test_age_verification_fail_open(mock_deps):
 
     await collector._verify_age_background(mock_pool)
 
-    # Should force update to ACTIVE because gating is disabled
-    pipeline.update_pool_status.assert_called_with("pool_fail_open", "ACTIVE")
+    # The pool was inserted ACTIVE; lifecycle owns later transitions.
+    pipeline.update_pool_status.assert_not_called()
 
 
 @pytest.mark.asyncio

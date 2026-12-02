@@ -3,7 +3,7 @@ id: 1573a11808a84090
 kind: kb
 title: "SOL/USD Price Feed — Fallback Philosophy & System Behavior"
 created: 2025-01-20
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pricing_and_liquidity
 doc_role: concept
@@ -103,7 +103,10 @@ Each service responds without special handling:
 
 - **Pipeline service.** Continues collecting all available data, logs the
   degraded state without halting, and keeps a heartbeat showing "alive but
-  degraded". Collection is not decision-making.
+  degraded". Collection is not decision-making. Live volume for a swap whose
+  USD leg is WSOL is valued at `SOL_USD_FALLBACK_DISPLAY`, so the pool's
+  volume windows keep rotating; backfill leaves the same swap unpriced. The
+  labeller's initial-liquidity check returns no value for WSOL pools.
 - **Prediction service.** A frontier candidate needs a non-null
   `liquidity_usd` in its last `pool_timeseries` row at or before its cutoff.
   For WSOL-quoted pools that value stays `NULL` without the SOL price, so a
@@ -115,8 +118,8 @@ Each service responds without special handling:
   `NULL`. USDC- and USD1-quoted entries continue under the default
   `LIVE_BUY_CAPITAL_SOURCE=ledger`; with `wallet_reconciled` and the default
   `ENABLE_SOL_INPUT=true`, every BUY is rejected
-  (`capital_snapshot_unavailable`). No component sets
-  `trading:paused` on a missing price. The worker still blocks new entries
+  (`capital_snapshot_unavailable`). No component writes `trading:paused`:
+  the global pause is a manual operator key. The worker blocks new entries
   while that key holds `"paused": true`, and treats a read or parse error as
   paused. Existing positions are held: price-based exits on WSOL-quoted
   positions wait for a price, and the max-hold-time exit still fires. When
@@ -137,7 +140,7 @@ prices in volatile crypto are meaningless, the chain creates false
 confidence in bad data, and it adds complexity without value.
 
 The one exception is a display fallback constant, `SOL_USD_FALLBACK_DISPLAY`
-(default 200.0):
+(default 70.0, a ballpark of the SOL price in December 2026):
 
 ```python
 async def get_sol_usd_display() -> Decimal:
@@ -146,8 +149,8 @@ async def get_sol_usd_display() -> Decimal:
 ```
 
 The code also uses this constant when `lamports_to_usd` has no price (fee
-USD, live WSOL-leg `volume_usd`, the labeller's initial-liquidity check), for
-Jito tip sizing and for the estimated SELL FX rate.
+USD and live WSOL-leg `volume_usd`), for Jito tip sizing and for the
+estimated SELL FX rate.
 
 ## The canary's role
 
@@ -167,10 +170,10 @@ price plays three roles:
    committee cannot produce a trustworthy price, for example when all pools
    are stale or deeply inconsistent.
 
-External SOL/USD prices from CoinGecko (or a similar vendor) serve only
-offline/backfill tooling; `get_best_effort_sol_usd()` no longer uses them on
-the live trading path. The historical divergence
-guard against CoinGecko is currently neutralised. The canary's job is to
+External SOL/USD prices serve only offline backfill tooling (the Bitquery
+ingest into `sol_usd_historical`); `get_best_effort_sol_usd()` does not use
+them on the live trading path, and no divergence guard compares the canary
+with them. The canary's job is to
 provide a venue-aligned on-chain SOL/USD price and to signal uncertainty
 clearly by returning `None` instead of degrading to stale or vendor-only
 data.

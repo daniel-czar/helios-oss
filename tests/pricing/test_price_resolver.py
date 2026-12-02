@@ -255,8 +255,8 @@ class TestGetTokenPriceUsd:
         oracle.get_best_effort_sol_usd.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_custom_ttl_parameter_overrides_config(self, frozen_time) -> None:
-        """freshness_ttl_seconds overrides config-derived TTL."""
+    async def test_custom_ttl_parameter_overrides_default(self, frozen_time) -> None:
+        """freshness_ttl_seconds overrides the default TTL."""
         with frozen_time("2024-01-15 12:00:00"):
             ts = datetime.now(timezone.utc) - timedelta(seconds=45)
 
@@ -267,7 +267,7 @@ class TestGetTokenPriceUsd:
                 timestamp=ts,
             )
             oracle = create_autospec(_Oracle, instance=True, spec_set=True)
-            config = SimpleNamespace(LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS=60)
+            config = SimpleNamespace()
             resolver = PriceResolver(trading, oracle, config)
 
             stale_out = await resolver.get_token_price_usd(
@@ -281,12 +281,12 @@ class TestGetTokenPriceUsd:
         assert fresh_out is not None
 
     @pytest.mark.asyncio
-    async def test_sol_quote_freshness_threshold_takes_priority(
+    async def test_config_freshness_attributes_do_not_change_default_ttl(
         self, frozen_time
     ) -> None:
-        """SOL_QUOTE_FRESHNESS_THRESHOLD is preferred over LIQUIDITY_* when present."""
+        """Config attributes named like freshness thresholds do not loosen the TTL."""
         with frozen_time("2024-01-15 12:00:00"):
-            ts = datetime.now(timezone.utc) - timedelta(seconds=45)
+            ts = datetime.now(timezone.utc) - timedelta(seconds=120)
 
             trading = create_autospec(TradingDataAccess, instance=True, spec_set=True)
             trading.get_latest_pool_snapshot_with_tokens.return_value = _make_snapshot(
@@ -296,14 +296,39 @@ class TestGetTokenPriceUsd:
             )
             oracle = create_autospec(_Oracle, instance=True, spec_set=True)
             config = SimpleNamespace(
-                SOL_QUOTE_FRESHNESS_THRESHOLD=30,
-                LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS=120,
+                SOL_QUOTE_FRESHNESS_THRESHOLD=300,
+                LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS=300,
             )
             resolver = PriceResolver(trading, oracle, config)
 
             out = await resolver.get_token_price_usd("POOL", "TOKEN")
 
         assert out is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("age_seconds", "accepted"), [(59, True), (61, False)])
+    async def test_default_ttl_is_price_resolver_freshness_constant(
+        self, frozen_time, age_seconds: int, accepted: bool
+    ) -> None:
+        """Without an explicit TTL the resolver accepts snapshots up to 60 s old."""
+        from helios.constants import PRICE_RESOLVER_FRESHNESS_TTL_SECONDS
+
+        assert PRICE_RESOLVER_FRESHNESS_TTL_SECONDS == 60
+        with frozen_time("2024-01-15 12:00:00"):
+            ts = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
+
+            trading = create_autospec(TradingDataAccess, instance=True, spec_set=True)
+            trading.get_latest_pool_snapshot_with_tokens.return_value = _make_snapshot(
+                token1_address="TOKEN",
+                token2_address=USDC_MINT_ADDRESS,
+                timestamp=ts,
+            )
+            oracle = create_autospec(_Oracle, instance=True, spec_set=True)
+            resolver = PriceResolver(trading, oracle, SimpleNamespace())
+
+            out = await resolver.get_token_price_usd("POOL", "TOKEN")
+
+        assert (out is not None) is accepted
 
     @pytest.mark.asyncio
     async def test_naive_timestamp_is_assumed_utc(self, frozen_time) -> None:
@@ -362,7 +387,7 @@ class TestGetTokenPriceUsd:
                 timestamp=ts,
             )
             oracle = create_autospec(_Oracle, instance=True, spec_set=True)
-            config = SimpleNamespace(LIQUIDITY_FRESHNESS_THRESHOLD_SECONDS=60)
+            config = SimpleNamespace()
             resolver = PriceResolver(trading, oracle, config)
 
             out = await resolver.get_token_price_usd(
@@ -485,26 +510,6 @@ class TestGetTokenPriceUsd:
 
         out = await resolver.get_token_price_usd("POOL", "TOKEN")
         assert out is None
-
-    @pytest.mark.asyncio
-    async def test_invalid_config_ttl_falls_back_to_default(self, frozen_time) -> None:
-        """Non-int config TTL values fall back to the internal default."""
-        with frozen_time("2024-01-15 12:00:00"):
-            ts = datetime.now(timezone.utc) - timedelta(seconds=30)
-
-            trading = create_autospec(TradingDataAccess, instance=True, spec_set=True)
-            trading.get_latest_pool_snapshot_with_tokens.return_value = _make_snapshot(
-                token1_address="TOKEN",
-                token2_address=USDC_MINT_ADDRESS,
-                timestamp=ts,
-            )
-            oracle = create_autospec(_Oracle, instance=True, spec_set=True)
-            config = SimpleNamespace(SOL_QUOTE_FRESHNESS_THRESHOLD="sixty")
-            resolver = PriceResolver(trading, oracle, config)
-
-            out = await resolver.get_token_price_usd("POOL", "TOKEN")
-
-        assert out is not None
 
     @pytest.mark.asyncio
     async def test_invalid_timestamp_type_returns_none(self) -> None:

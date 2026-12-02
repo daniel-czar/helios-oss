@@ -3,7 +3,7 @@ id: f8f8603743d84b21
 kind: kb
 title: "Jito/Helius Sender Integration — MEV-Protected Transaction Submission"
 created: 2025-11-28
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: trading_and_execution
 doc_role: concept
@@ -174,15 +174,24 @@ p95_tip = ~1,000,000 lamports (0.001 SOL)
 actual_tip = min(1_000_000, 10_000_000) = 1,000,000 lamports
 
 # In production:
-#   - trade_value_usd comes from the executor's existing USD sizing
+#   - trade_value_usd comes from the swap's stable leg (USDC/USD1 amount),
+#     or from its WSOL leg valued at sol_price_usd
 #   - sol_price_usd is resolved via PriceOracle (best-effort SOL/USD feed)
 #   - SOL_USD_FALLBACK_DISPLAY is used only as a last-resort safety net
 ```
 
 The SOL price comes from the shared `PriceOracle` (best-effort SOL/USD). Only
 when that is unavailable does `JitoAdapter.get_effective_sol_price()` fall
-back to `SOL_USD_FALLBACK_DISPLAY` (default 200.0, env-overridable, in
+back to `SOL_USD_FALLBACK_DISPLAY` (default 70.0, env-overridable, in
 `helios/config.py`). Update the fallback periodically.
+
+On the aggregator path, `TradeExecutor._calculate_trade_value_usd()` values a
+swap with no stable leg but a WSOL leg (token → WSOL exits, WSOL input) at
+this same SOL price and passes the price on to the sender. The tip cap is
+then the swap's SOL amount × `JITO_MAX_TIP_PCT`, whatever the price's
+accuracy. When Jito is not configured (`JitoAdapter.is_configured` is false,
+as with the default `JITO_ENABLED=false`), the value is unused and the
+method returns 0 for a WSOL leg without looking up a SOL price.
 
 ### Tip floors and fallback values
 

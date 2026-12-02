@@ -4,7 +4,7 @@ alias: "safe evolve antique tell glare shoot"
 kind: kb
 title: "Dense 15s Trader Metrics and ML Retraining Semantics"
 created: 2026-05-01
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: prediction_and_models
 doc_role: concept
@@ -223,7 +223,10 @@ differently from `unique_traders_15s`:
   `volume_windows_15s.unique_traders`.
 - `pool_timeseries.volume_15s_usd` can match `volume_windows_15s.volume_usd`
   in some rows and not in others, because snapshot timing and window
-  rotation interact.
+  rotation interact. The volume calculator's window rotates only when a
+  priced swap arrives, so the snapshots of an idle pool repeat its last
+  window's volume until its next swap; `volume_windows_15s` has no row for
+  those windows, and the dense frame reads `pool_timeseries` there.
 - `swap_transactions` is the most raw reconstructable surface when
   populated, but persistence gates mean it may not exist for every live
   pool or window.

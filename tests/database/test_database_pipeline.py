@@ -446,83 +446,6 @@ class TestTokenOperations:
         assert missing == []
         mock_core._execute_query.assert_not_called()
 
-    def test_store_token_timeseries_batch(self, pipeline_dao, mock_core):
-        """Test batch storage of token time-series data."""
-        # GIVEN: Time-series data
-        timeseries_data = [
-            {
-                "token_address": "Token1",
-                "timestamp": datetime.now(timezone.utc),
-                "price": Decimal("1.23"),
-                "holder_count": 100,
-                "volume_24h": Decimal("10000.00"),
-                "market_cap": Decimal("1000000.00"),
-                "price_change_24h": Decimal("5.5"),
-                "supply": 1000000,
-            }
-        ]
-
-        # WHEN: Store time-series batch
-        result = pipeline_dao.store_token_timeseries_batch(timeseries_data)
-
-        # THEN: Should call bulk insert
-        assert result is True
-        mock_core._execute_bulk_insert_optimized.assert_called_once()
-        call_kwargs = mock_core._execute_bulk_insert_optimized.call_args[1]
-        assert call_kwargs["operation_name"] == "token_timeseries"
-        assert call_kwargs["batch_size"] == 100
-
-    def test_store_token_timeseries_batch_empty(self, pipeline_dao, mock_core):
-        """Test token time-series storage with empty data."""
-        # GIVEN: Empty data list
-        # WHEN: Store empty list
-        result = pipeline_dao.store_token_timeseries_batch([])
-
-        # THEN: Should return True without database call
-        assert result is True
-        mock_core._execute_bulk_insert_optimized.assert_not_called()
-
-    def test_store_token_timeseries_batch_error_handling(self, pipeline_dao, mock_core):
-        """Test both QueryError and Exception handling in token timeseries (lines 419-423)."""
-        # Test 1: QueryError path (lines 419-420)
-        data = [
-            {
-                "token_address": "Token1",
-                "timestamp": datetime.now(timezone.utc),
-                "price": Decimal("1.0"),
-            }
-        ]
-        mock_core._execute_bulk_insert_optimized.side_effect = QueryError(
-            "Connection lost"
-        )
-
-        with patch("helios.database.pipeline.logger") as mock_logger:
-            with pytest.raises(QueryError) as exc_info:
-                pipeline_dao.store_token_timeseries_batch(data)
-
-        mock_logger.error.assert_called_once_with(
-            "Failed to store token timeseries batch: Connection lost"
-        )
-        assert "Connection lost" in str(exc_info.value)
-
-        # Test 2: Unexpected Exception path (lines 421-423)
-        mock_core._execute_bulk_insert_optimized.side_effect = ValueError(
-            "Invalid decimal value"
-        )
-
-        with patch("helios.database.pipeline.logger") as mock_logger:
-            with pytest.raises(QueryError) as exc_info:
-                pipeline_dao.store_token_timeseries_batch(data)
-
-        mock_logger.error.assert_called_once()
-        assert (
-            "Unexpected error storing token timeseries batch"
-            in mock_logger.error.call_args[0][0]
-        )
-        assert mock_logger.error.call_args[1]["exc_info"] is True
-        assert "Unexpected error storing token timeseries batch" in str(exc_info.value)
-        assert isinstance(exc_info.value.__cause__, ValueError)
-
 
 class TestTokenReadAndUpdateHelpers:
     """Test token read/update helper methods that sanitize inputs."""
@@ -599,36 +522,6 @@ class TestTokenReadAndUpdateHelpers:
         mock_core._execute_query.side_effect = QueryError("db down")
         with pytest.raises(QueryError):
             pipeline_dao.get_token_supply("MINT")
-
-    def test_update_token_decimals_bulk_sanitizes_and_counts(
-        self, pipeline_dao, mock_core
-    ) -> None:
-        """Only valid decimal updates are sent; return value matches rows returned."""
-        mock_core._execute_bulk_upsert_with_results.return_value = [
-            {"address": "A"},
-            {"address": "B"},
-        ]
-        out = pipeline_dao.update_token_decimals_bulk(
-            [
-                ("A", 6),
-                ("", 6),
-                ("B", "9"),
-                ("C", 0),
-                ("D", 25),
-                ("E", "bad"),
-            ]
-        )
-        assert out == 2
-        args = mock_core._execute_bulk_upsert_with_results.call_args[0]
-        assert "INSERT INTO tokens (address, decimals)" in args[0]
-        assert args[1] == [("A", 6), ("B", 9)]
-
-    def test_update_token_decimals_bulk_empty_returns_zero(
-        self, pipeline_dao, mock_core
-    ) -> None:
-        """Empty updates list returns 0 without calling the core."""
-        assert pipeline_dao.update_token_decimals_bulk([]) == 0
-        mock_core._execute_bulk_upsert_with_results.assert_not_called()
 
     def test_update_token_decimals_and_supply_bulk_sanitizes_and_counts(
         self, pipeline_dao, mock_core
@@ -1935,32 +1828,6 @@ class TestEdgeCases:
         assert "WHERE pool_address = %s AND status = %s" in query
         # Should not have the potentially_established condition
         assert "potentially_established" not in query
-
-    def test_store_token_timeseries_large_batch(self, pipeline_dao, mock_core):
-        """Test time-series storage with large batch."""
-        # GIVEN: Large batch of time-series data
-        large_batch = [
-            {
-                "token_address": f"Token{i}",
-                "timestamp": datetime.now(timezone.utc),
-                "price": Decimal(str(i * 0.1)),
-                "holder_count": i * 10,
-                "volume_24h": Decimal(str(i * 1000)),
-                "market_cap": Decimal(str(i * 10000)),
-                "price_change_24h": Decimal(str(i * 0.5)),
-                "supply": i * 100000,
-            }
-            for i in range(200)
-        ]
-
-        # WHEN: Store large batch
-        result = pipeline_dao.store_token_timeseries_batch(large_batch)
-
-        # THEN: Should handle large batch
-        assert result is True
-        mock_core._execute_bulk_insert_optimized.assert_called_once()
-        call_kwargs = mock_core._execute_bulk_insert_optimized.call_args[1]
-        assert len(call_kwargs["data_list"]) == 200
 
     def test_acquire_lock_with_invalid_time_string(self, pipeline_dao, mock_core):
         """Test lock acquisition with unparseable time string."""

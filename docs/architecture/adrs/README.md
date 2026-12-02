@@ -4,7 +4,7 @@ alias: "evoke profit immense siren nerve silk"
 kind: index
 title: "Helios Architecture Decision Records"
 created: 2026-05-04
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: project_and_strategy
 doc_role: index
@@ -31,7 +31,7 @@ ADRs are *normative* (they record what was decided). The wiki at [`docs/knowledg
 
 If you only need the current repo-declared truth, use this posture:
 
-- **Trading status:** new entries off by default (`TRADING_ENABLED=false`, `TRADING_DRY_RUN=true`); exits and position monitoring still run. `TRADING_DRY_RUN` skips entry buys only; exits and, with entries enabled, wallet-rebalance swaps execute.
+- **Trading status:** new entries off by default (`TRADING_ENABLED=false`, `TRADING_DRY_RUN=true`); exits and position monitoring still run. `TRADING_DRY_RUN` skips entry buys and wallet-rebalance swaps; exits still execute.
 - **Prediction status:** independent of `TRADING_ENABLED`; the default runtime family is `legacy_prediction_set`, which loads the superseded XGB-040 pair.
 - **Next runtime architecture:** `decision_funnel_v1` scaffold, in the code.
 - **Activation status:** off by default; `FRONTIER_RUNTIME_FAMILY=decision_funnel_v1` selects it, and startup stops unless a promoted manifest in `model_registry` passes the activation verifier.

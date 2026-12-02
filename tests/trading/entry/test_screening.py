@@ -179,6 +179,7 @@ class TestTradeScreenerCheckTokenSecurity:
             "has_transfer_hook": False,
             "no_observed_sells": False,
             "sell_count_30m": 3,
+            "mint_info_unavailable": False,
         }
         checker.check_token_safety.assert_awaited_once_with(
             token_mint="token_1",

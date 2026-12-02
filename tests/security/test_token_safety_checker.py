@@ -206,14 +206,15 @@ class TestCheckContractSafety:
 
     @pytest.mark.asyncio
     async def test_mint_not_in_cache(self, checker, mock_mint_source):
-        """When mint info is not cached, assume worst case."""
+        """When mint info is unavailable, flag it instead of inventing authorities."""
         # Don't add mint to cache
 
         flags = await checker.check_contract_safety("UnknownMint123")
 
-        # Should fail safe - assume worst case
-        assert flags.has_freeze_authority is True
-        assert flags.has_mint_authority is True
+        # Fail safe through its own flag; the authorities are unknown, not observed
+        assert flags.mint_info_unavailable is True
+        assert flags.has_freeze_authority is False
+        assert flags.has_mint_authority is False
 
     @pytest.mark.asyncio
     async def test_mint_not_in_cache_logging_failure_is_best_effort(
@@ -225,8 +226,7 @@ class TestCheckContractSafety:
 
         flags = await checker.check_contract_safety("UnknownMint123")
 
-        assert flags.has_freeze_authority is True
-        assert flags.has_mint_authority is True
+        assert flags.mint_info_unavailable is True
 
 
 # =============================================================================
@@ -665,6 +665,30 @@ class TestConfigurationOptions:
         assert result.safe is False
         assert "empirical_honeypot_no_sells" in result.block_reasons
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("block_on_freeze_authority", [True, False])
+    async def test_missing_mint_info_blocks_regardless_of_freeze_toggle(
+        self, mock_mint_source, block_on_freeze_authority: bool
+    ):
+        """Missing mint info blocks with its own reason, whatever the freeze toggle."""
+        # Mint not in the source; sells exist, so the empirical check passes
+        mock_db = MockDbCore({"sells": {"count": 5}, "buys": {"count": 10}})
+
+        checker = TokenSafetyChecker(
+            mint_info_source=mock_mint_source,
+            db_core=mock_db,
+            block_on_freeze_authority=block_on_freeze_authority,
+        )
+
+        result = await checker.check_token_safety(
+            token_mint="UnknownMint123",
+            pool_address="PoolAddress123",
+        )
+
+        assert result.safe is False
+        assert result.block_reasons == ["mint_info_unavailable"]
+        assert result.flags.mint_info_unavailable is True
+
 
 # =============================================================================
 # Test: Data Classes
@@ -684,6 +708,7 @@ class TestDataClasses:
         assert flags.has_transfer_hook is False
         assert flags.no_observed_sells is False
         assert flags.sell_count_30m == 0
+        assert flags.mint_info_unavailable is False
 
     def test_token_safety_result_structure(self):
         """TokenSafetyResult should contain expected fields."""

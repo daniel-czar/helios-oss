@@ -48,8 +48,8 @@ class SwapLogEntry:
     # Common fields
     direction: SwapDirection
     user_source: int
-    pool_coin_after: int  # Base reserves after swap
-    pool_pc_after: int  # Quote reserves after swap
+    pool_coin_after: int  # Base reserves as logged by ray_log (pre-swap for Raydium V4)
+    pool_pc_after: int  # Quote reserves as logged by ray_log (pre-swap for Raydium V4)
     # SwapBaseIn specific
     amount_in: Optional[int] = None
     minimum_out: Optional[int] = None
@@ -98,9 +98,11 @@ class SwapTransaction:
     price_per_token: Optional[Decimal] = None
     volume_usd: Optional[Decimal] = None
 
-    # Optional post-swap reserves (raw) parsed from ray_log
-    pool_coin_after: Optional[int] = None  # Base reserve after swap
-    pool_pc_after: Optional[int] = None  # Quote reserve after swap
+    # Optional pool reserves (raw). vault_source says where they came from:
+    # postTokenBalances holds true post-swap balances; ray_log holds the
+    # pre-swap reserves despite the field names.
+    pool_coin_after: Optional[int] = None  # Base reserve
+    pool_pc_after: Optional[int] = None  # Quote reserve
     # Provenance for reserve fields (e.g., "postTokenBalances", "ray_log", "none")
     vault_source: Optional[str] = None
 

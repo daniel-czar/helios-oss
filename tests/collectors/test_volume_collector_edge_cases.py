@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from pathlib import Path
 
 from helios.collectors.volume_collector import VolumeCollector
+from helios.config import AppConfig
 from helios.schemas.volume import SwapTransaction, InstructionType, SwapDirection
 from helios.constants import (
     RAYDIUM_V4_PROGRAM_DEFAULT,
@@ -14,6 +15,7 @@ from helios.constants import (
     USDC_MINT_ADDRESS,
     USD1_MINT_ADDRESS,
 )
+from helios.trading.price_oracle import PriceOracle
 
 
 def _make_swap(**overrides):
@@ -746,3 +748,55 @@ async def test_dust_swap_falls_back_to_reserves_when_available():
     await vc._calculate_usd_value(swap)
     assert swap.price_per_token == Decimal("1")
     assert swap.volume_usd == Decimal("0.5")
+
+
+def _pipeline_oracle_without_canary() -> PriceOracle:
+    """Pipeline-style PriceOracle (no committee reader) with no SOL/USD canary."""
+    config = AppConfig()
+    config.SOL_USD_CANARY_TTL_SECONDS = 300
+    config.SOL_USD_FALLBACK_DISPLAY = 70.0
+    # Set explicitly: another test can leave VALIDATION_HARNESS_MODE=true in the env.
+    config.VALIDATION_HARNESS_MODE = False
+    return PriceOracle(config)
+
+
+def _wsol_sell_of_one_sol() -> SwapTransaction:
+    return _make_swap(
+        quote_mint=WSOL_MINT_ADDRESS,
+        base_decimals=6,
+        quote_decimals=9,
+        direction=SwapDirection.BASE_TO_QUOTE,
+        input_amount_raw=1_000_000,
+        output_amount_raw=1_000_000_000,  # 1 SOL to the seller
+        input_amount_ui=Decimal("1"),
+        output_amount_ui=Decimal("1"),
+        pool_coin_after=1_000_000,
+        pool_pc_after=1_000_000_000,
+    )
+
+
+@pytest.mark.asyncio
+async def test_wsol_leg_uses_display_fallback_without_live_sol_price():
+    """Without a live SOL/USD price a WSOL leg is valued at SOL_USD_FALLBACK_DISPLAY."""
+    oracle = _pipeline_oracle_without_canary()
+    vc = VolumeCollector(None, None, _collector_config(), oracle, None)
+    swap = _wsol_sell_of_one_sol()
+
+    await vc._calculate_usd_value(swap)
+
+    assert swap.volume_usd == Decimal("70")
+    assert swap.is_valid is True
+
+
+@pytest.mark.asyncio
+async def test_wsol_leg_uses_live_sol_price():
+    """With a fresh canary the WSOL leg is valued at the canary price."""
+    oracle = _pipeline_oracle_without_canary()
+    oracle.update_canary(Decimal("150"), datetime.now(timezone.utc))
+    vc = VolumeCollector(None, None, _collector_config(), oracle, None)
+    swap = _wsol_sell_of_one_sol()
+
+    await vc._calculate_usd_value(swap)
+
+    assert swap.volume_usd == Decimal("150")
+    assert swap.is_valid is True

@@ -142,8 +142,6 @@ def _derive_raw_solana_rpc_endpoints(
 class AppConfig:
     """Centralized configuration management for Helios trading system."""
 
-    COINGECKO_API_KEY: str | None
-    COINGECKO_API_BASE_URL: str
     DUNE_API_KEY: str | None
     WORKER_ID: str | None
     PREDICTION_WORKER_BACKOFF_ENABLED: bool
@@ -238,14 +236,7 @@ class AppConfig:
         # =====================================================================
         # Only Jupiter remains as external dependency for trading
         self.JUPITER_API_KEY = os.getenv("JUPITER_API_KEY", "")
-        self.COINGECKO_API_KEY = os.getenv("COINGECKO_API_KEY")
         self.DUNE_API_KEY = os.getenv("DUNE_API_KEY")
-        self.COINGECKO_API_BASE_URL = (
-            os.getenv(
-                "COINGECKO_API_BASE_URL", "https://api.coingecko.com/api/v3"
-            ).strip()
-            or "https://api.coingecko.com/api/v3"
-        )
 
         # Helius (optional unless PIPELINE_PROVIDER=helius)
         self.HELIUS_API_KEY = os.getenv("HELIUS_API_KEY")
@@ -496,7 +487,9 @@ class AppConfig:
         self.PERSIST_TRADER_WINDOWS = (
             False  # Always false - trader windows not persisted
         )
-        # 24h unique traders via HyperLogLog when available; reduces memory footprint (ADR-102/Issue #18)
+        # 24h unique traders use exact sets. The collector can use a
+        # HyperLogLog sketch instead (ADR-097), but it is pinned off here and
+        # the `hyperloglog` package is not a dependency.
         self.USE_HLL_FOR_24H = False  # Always false - HLL not used for 24h
         self.MEMORY_THRESHOLD_MB = self._get_int_env_value("MEMORY_THRESHOLD_MB", 1000)
         self.HLL_ERROR_RATE = float(os.getenv("HLL_ERROR_RATE", "0.02"))
@@ -566,12 +559,6 @@ class AppConfig:
         self.DB_CONNECTION_TIMEOUT = self._get_float_env_value(
             "DB_CONNECTION_TIMEOUT", 5.0
         )
-        # Backfill RPC throttling (Developer tier-safe defaults)
-        # Backfill RPC throttling (hardcoded tuning constants)
-        self.BACKFILL_MAX_CONCURRENT_RPC = (
-            25  # Max concurrent RPC calls during backfill
-        )
-        self.BACKFILL_RPC_DELAY_MS = 25  # Delay between RPC calls in milliseconds
 
         # =====================================================================
         # PIPELINE SERVICE CONFIGURATION
@@ -854,37 +841,24 @@ class AppConfig:
         )
 
         # ---------------------------------------------------------------------
-        # SOL/USD Reference Price Feed (External + Canary)
+        # SOL/USD Oracle (Canary) and Ops Loop
         # ---------------------------------------------------------------------
-        # Master feature toggles
-        # - ENABLE_SOL_USD_CANARY: compute and maintain an in-memory SOL/USD canary
-        #   price derived from the configured reference pool (Raydium SOL/USDC).
-        # - ENABLE_SOL_USD_CANARY_GUARD: enable divergence guard that may pause
-        #   new trading entries when external vs canary price diverges beyond
-        #   thresholds for a sustained period (dry-run controlled below).
-        # - ENABLE_CANARY_TIMESERIES: persist external/canary snapshots to the
-        #   reference_prices table (1-minute buckets) for audit/ops.
-        # - ENABLE_CANARY_ALERTS: send Telegram notifications on guard enter/exit
-        #   and major events; always non-blocking and best-effort.
+        # - ENABLE_SOL_USD_CANARY: run the ops loop that copies the in-memory
+        #   oracle (canary) price, timestamp, confidence and pools used into
+        #   pipeline_state for ops/audit. It also needs a reference pool row.
+        #   The price itself comes from the five-pool on-chain committee
+        #   (MultiPoolOracleStage) and does not depend on this flag.
         self.ENABLE_SOL_USD_CANARY = self._get_bool_env_value(
             "ENABLE_SOL_USD_CANARY", True
-        )
-        self.ENABLE_SOL_USD_CANARY_GUARD = self._get_bool_env_value(
-            "ENABLE_SOL_USD_CANARY_GUARD", True
-        )
-        self.ENABLE_CANARY_TIMESERIES = self._get_bool_env_value(
-            "ENABLE_CANARY_TIMESERIES", True
-        )
-        self.ENABLE_CANARY_ALERTS = self._get_bool_env_value(
-            "ENABLE_CANARY_ALERTS", True
         )
 
         # Timing configuration
         # - SOL_USD_CANARY_TTL_SECONDS: max age to treat canary price as fresh
-        # - REFPRICE_SNAPSHOT_INTERVAL_SECONDS: ops loop cadence (in seconds)
-        #   for persisting last-values, timeseries snapshots, and guard checks.
-        #   Default 60s provides 1-minute monitoring while keeping below
-        #   CoinGecko free tier limits (external fetches remain cached by TTL).
+        # - REFPRICE_SNAPSHOT_INTERVAL_SECONDS: ops loop cadence (in seconds).
+        #   Each cycle writes the oracle (canary) price, timestamp, confidence
+        #   and pools used to pipeline_state, sets helios_sol_usd_divergence_pct
+        #   to 0, and counts cycles without a price in
+        #   helios_sol_usd_unavailable_total. The loop fetches no external price.
         self.SOL_USD_CANARY_TTL_SECONDS = self._get_int_env_value(
             "SOL_USD_CANARY_TTL_SECONDS", 300
         )
@@ -911,48 +885,24 @@ class AppConfig:
             "MAX_ORACLE_POOL_DEVIATION", 0.04
         )  # was 0.02
 
-        # Canary guard thresholds (with hysteresis) and sustain times (seconds)
-        # - STOP triggers when divergence >= CANARY_STOP_DIFF_PCT sustained for
-        #   CANARY_STOP_SUSTAIN_SECONDS.
-        # - CLEAR triggers when divergence < CANARY_CLEAR_DIFF_PCT sustained for
-        #   CANARY_CLEAR_SUSTAIN_SECONDS (only if CANARY_GUARD_AUTO_CLEAR enabled).
-        # NOTE: PCT values expressed as decimal fractions (0.05 = 5%).
-        self.CANARY_STOP_DIFF_PCT = self._get_float_env_value(
-            "CANARY_STOP_DIFF_PCT", 0.05
-        )
-        self.CANARY_CLEAR_DIFF_PCT = self._get_float_env_value(
-            "CANARY_CLEAR_DIFF_PCT", 0.02
-        )
-        self.CANARY_STOP_SUSTAIN_SECONDS = self._get_int_env_value(
-            "CANARY_STOP_SUSTAIN_SECONDS", 180
-        )
-        self.CANARY_CLEAR_SUSTAIN_SECONDS = self._get_int_env_value(
-            "CANARY_CLEAR_SUSTAIN_SECONDS", 120
-        )
-        self.CANARY_GUARD_AUTO_CLEAR = self._get_bool_env_value(
-            "CANARY_GUARD_AUTO_CLEAR", True
-        )
-
-        # Deployment controls
-        # - Start in shadow mode (dry-run) to validate thresholds before enforcing
-        # - Optional logging/metrics for analysis during shadow period
-        self.CANARY_GUARD_DRY_RUN = self._get_bool_env_value(
-            "CANARY_GUARD_DRY_RUN", True
-        )
-        self.CANARY_GUARD_LOG_METRICS = self._get_bool_env_value(
-            "CANARY_GUARD_LOG_METRICS", True
-        )
-
-        # Display-only fallback (NEVER used for trading decisions). When external
-        # and canary prices are both unavailable, UI/logs may use this constant
-        # to display an approximate value. Trading logic MUST always use
-        # get_best_effort_sol_usd() which returns None when uncertain.
+        # Fallback SOL/USD constant for when the oracle has no price; it is not
+        # a live price. Buy sizing and entry paths use get_best_effort_sol_usd(),
+        # which returns None when uncertain. This constant sizes the Jito tip
+        # cap (JitoAdapter.get_effective_sol_price), sets the estimated FX rate
+        # for SOL-quoted SELLs, feeds display and logging
+        # (get_sol_usd_display), and values fee USD and live WSOL-leg volume
+        # through lamports_to_usd. With
+        # VALIDATION_HARNESS_MODE=true it also stands in for the live price in
+        # get_best_effort_sol_usd() and the snapshot liquidity USD. The
+        # default, 70.0, is a ballpark of the SOL price in December 2026; set
+        # the SOL_USD_FALLBACK_DISPLAY environment variable to keep it near
+        # the market price.
         try:
             self.SOL_USD_FALLBACK_DISPLAY = float(
-                os.getenv("SOL_USD_FALLBACK_DISPLAY", "200.0")
+                os.getenv("SOL_USD_FALLBACK_DISPLAY", "70.0")
             )
         except Exception:
-            self.SOL_USD_FALLBACK_DISPLAY = 200.0
+            self.SOL_USD_FALLBACK_DISPLAY = 70.0
 
         # =====================================================================
         # PREDICTION SERVICE CONFIGURATION
@@ -1213,9 +1163,6 @@ class AppConfig:
         self.SOL_TRADE_PRICE_MAX_AGE_SECONDS = self._get_int_env_value(
             "SOL_TRADE_PRICE_MAX_AGE_SECONDS", 120
         )  # 2 min for BUY sizing
-        self.SOL_USD_FALLBACK = self._get_decimal_env_value(
-            "SOL_USD_FALLBACK", Decimal("150.0")
-        )  # Emergency fallback
 
         # Dust guards
         self.SOL_MIN_TRADE_LAMPORTS = self._get_int_env_value(
@@ -1406,13 +1353,6 @@ class AppConfig:
         )  # Default circuit breaker failures
         self.JUPITER_CB_RECOVERY_SECONDS = self._get_int_env_value(
             "JUPITER_CB_RECOVERY_SECONDS",
-            60,  # Default recovery seconds
-        )
-        self.COINGECKO_CB_FAILURES = self._get_int_env_value(
-            "COINGECKO_CB_FAILURES", 5
-        )  # Default circuit breaker failures
-        self.COINGECKO_CB_RECOVERY_SECONDS = self._get_int_env_value(
-            "COINGECKO_CB_RECOVERY_SECONDS",
             60,  # Default recovery seconds
         )
 

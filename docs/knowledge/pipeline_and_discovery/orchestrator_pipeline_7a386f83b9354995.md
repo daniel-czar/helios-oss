@@ -3,7 +3,7 @@ id: 7a386f83b9354995
 kind: kb
 title: "RPC Orchestrator — Staged Pipeline Architecture (Deep Dive)"
 created: 2025-11-25
-updated: 2026-11-28
+updated: 2026-12-01
 domain: technical
 subsystem: pipeline_and_discovery
 doc_role: concept
@@ -189,13 +189,27 @@ notifications when enabled. Non-critical.
 ## Observability
 
 - `MetricsFactory` registers the metric names below with the prefix
-  `helios_rpc_` (for example `helios_rpc_slot_lag`);
-  `helios_canary_guard_active` keeps its full name.
+  `helios_rpc_` (for example `helios_rpc_slot_lag`); a name that already
+  starts with `helios_`, such as the ops-loop metrics
+  `helios_sol_usd_divergence_pct` and `helios_sol_usd_unavailable_total`,
+  keeps its full name.
 - Counters: `snapshots_success_total` (snapshots persisted),
-  `snapshot_errors_total{reason}` (decode/persist errors) and
-  `skipped_snapshots_total{status}` (sampling filter).
+  `snapshot_errors_total{reason}` (decode/persist errors),
+  `skipped_snapshots_total{status}` (sampling filter) and the ops-loop
+  counter `helios_sol_usd_unavailable_total` (loop cycles without a fresh
+  canary).
+- DAL counters: the orchestrator attaches the `rpc` factory to `DbCore`, so
+  `PipelineDataAccess` emits `dal_writes_total{table,source}` and
+  `dal_conflicts_total{table,source}` for `pool_timeseries` writes, and
+  `dal_dedup_dropped_total{table,source}` for duplicate `swap_transactions`
+  rows, which the RPC process writes only with
+  `PERSIST_INDIVIDUAL_SWAPS=true` (default false).
+  `pipeline_write_meta_total{status}` needs write meta, which the RPC
+  process does not enable. `ReaperDataAccess` reads the same factory when it
+  emits `pools_reaped_total{reason}` and, in reaper dry run only, the gauge
+  `reaper_candidates`.
 - Gauges: `slot_lag` (SyncStateStage), `monitored_pools` (TxDrainStage),
-  and the canary guard `helios_canary_guard_active`.
+  and the ops-loop gauge `helios_sol_usd_divergence_pct`, which is always 0.
 - Histograms: `stage_duration_seconds{stage}` (per-stage timings),
   `cycle_duration_seconds` (end-to-end cycle time).
 - Logs: structured INFO for the persistence summary, WARN on recoverable
@@ -210,8 +224,8 @@ notifications when enabled. Non-critical.
 - `ENABLE_DECIMALS_PERSISTENCE`: async persistence of discovered decimals.
 - `ENABLE_CYCLE_INDEX_PERSISTENCE`: persist the cycle index to pipeline
   state.
-- `ENABLE_SOL_USD_CANARY`: canary ops loop; `CANARY_*` thresholds control
-  the guard.
+- `ENABLE_SOL_USD_CANARY`: starts the ops loop that writes the
+  `sol_usd_oracle_*` state to `pipeline_state`.
 - `DRYRUN_PIPELINE`: persistence dry run (enrichment still runs).
 - Bounds: `DECIMALS_CACHE_MAX_SIZE`, `PROBE_CACHE_MAX_SIZE`.
 

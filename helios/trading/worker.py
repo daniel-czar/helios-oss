@@ -2637,7 +2637,10 @@ class TradingWorker:
             self._inventory_swap_in_flight = False
 
     async def _check_and_rebalance(self) -> None:
-        """Check inventory drift and execute at most one maintenance swap."""
+        """Check inventory drift and execute at most one maintenance swap.
+
+        With ``TRADING_DRY_RUN`` set, a selected swap is logged and skipped.
+        """
         now = datetime.now(timezone.utc)
         if not hasattr(self, "_next_rebalance_eligible_at"):
             if hasattr(self, "_last_rebalance_check"):
@@ -2801,6 +2804,30 @@ class TradingWorker:
                     "debug",
                     "Rebalance not needed after evaluating top-level and stable-bucket drift",
                 )
+                return
+
+            if self.config.TRADING_DRY_RUN:
+                amount_display = (
+                    f"${plan.amount_usd:.2f}"
+                    if plan.amount_usd is not None
+                    else f"{plan.amount_lamports} lamports"
+                )
+                self._log_best_effort(
+                    "info",
+                    "DRY RUN: Skipping maintenance swap %s (%s).",
+                    plan.direction,
+                    amount_display,
+                )
+                try:
+                    await self.metrics.increment_rebalance_skip(reason="DRY_RUN")
+                except Exception:
+                    self._log_best_effort(
+                        "exception",
+                        "Failed to record rebalance_skip metric for dry run",
+                    )
+                # A skipped plan is a no-op outcome: wait the normal cadence
+                # rather than re-planning every loop or applying failure backoff.
+                self._set_next_rebalance_interval(now)
                 return
 
             try:

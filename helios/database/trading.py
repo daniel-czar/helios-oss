@@ -1268,49 +1268,6 @@ class TradingDataAccess:
                 f"Failed to get latest liquidity with timestamp for pool {pool_address}"
             ) from e
 
-    async def get_latest_token_price_with_timestamp(
-        self, token_address: str
-    ) -> Optional[Dict[str, Any]]:
-        """Get latest token USD price with its timestamp for exit decisions.
-
-        Args:
-            token_address: The token mint address
-
-        Returns:
-            Dict with 'price' (Decimal) and 'timestamp' (datetime), or None if no data
-        """
-        query = """
-            SELECT price, timestamp
-            FROM token_timeseries
-            WHERE token_address = %s
-            ORDER BY timestamp DESC
-            LIMIT 1
-        """
-        try:
-            result = await self.core._execute_query_async(
-                query, (token_address,), fetch="one"
-            )
-            if result:
-                return {
-                    "price": (
-                        Decimal(str(result["price"]))
-                        if result["price"] is not None
-                        else None
-                    ),
-                    "timestamp": result["timestamp"],
-                }
-            return None
-        except Exception as e:
-            try:
-                self.logger.error(
-                    f"Failed to get latest token price with timestamp for token {token_address}: {e}"
-                )
-            except Exception:
-                pass
-            raise QueryError(
-                f"Failed to get latest token price with timestamp for token {token_address}"
-            ) from e
-
     async def get_latest_pool_snapshot_with_tokens(
         self,
         pool_address: str,
@@ -1468,13 +1425,14 @@ class TradingDataAccess:
     ) -> None:
         """Update security check results for a prediction.
 
-        Stores the full TokenSniffer response and status for audit trail.
+        Stores the full in-house token safety result and status for audit trail.
         Uses _json_sanitize to handle MagicMock objects in tests.
 
         Args:
             pool_address: Pool to update
             security_check_result: Full security check response (will be sanitized)
-            security_check_status: Status code ('pass', 'block', 'bypass')
+            security_check_status: Status code written by the caller
+                ('blocked' or 'completed')
             session: Optional transaction session
 
         Raises:
@@ -1482,7 +1440,8 @@ class TradingDataAccess:
 
         Note:
             The security_check_result is stored as JSONB for rich querying.
-            Status values: 'pass' (safe), 'block' (dangerous), 'bypass' (API error).
+            Status values written today (ReconciliationHandler): 'blocked' when the
+            entry result carries a block reason, otherwise 'completed'.
         """
         query = """
             UPDATE predictions_outbox
